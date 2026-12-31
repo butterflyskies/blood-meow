@@ -31,6 +31,7 @@ static _Noreturn void stop(unsigned int result) {
 
 static void decimal(word n);
 extern void fond_tasks(void);
+extern word kitchen_line;
 
 // Trap CSRs describe the crash only when the panic came from kitchen_trap.
 // After an acknowledged alarm they still hold that alarm, so say "runtime".
@@ -48,6 +49,9 @@ _Noreturn void panic(void) {
         uart(':'); decimal(trap_tval);
     } else out("@fond:runtime");
     uart('\n');
+    if (kitchen_line) { // unknown before the first instruction: leave it out
+        out("@line:"); decimal(kitchen_line); uart('\n');
+    }
     fond_tasks();
     stop(0x13333); // SiFive test device FAIL, exit code 1
 }

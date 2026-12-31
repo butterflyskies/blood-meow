@@ -114,19 +114,24 @@ rc=0
 timeout 10 sh rv64/boot.sh "$work/trap.elf" > "$work/serial" || rc=$?
 test "$rc" = 1
 sed -n 2p "$work/serial" | grep -Eqx '@fond:trap:2:[0-9]+:3221229683'
-# A crash in a child: both slots appear, the star is on slot 1, and the
-# root's 7 survives. Same fond from the kitchen and the compiled image.
+# A crash in a child ends the child only (#20): the root keeps its 7 and goes
+# on. The kitchen and the compiled image must say exactly what the hosted VM says.
 "$work/meow" -a tests/child-crash.masm > "$work/child.meow"
-printf '!\n@fond:runtime\n@task:0:0:1:0:0:0\n@stack:0:7\n@task*:1:0:0:0:1:0\n@stack:1\n' > "$work/child.fond"
-rc=0
-timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/child.meow" > "$work/serial" || rc=$?
-test "$rc" = 1
-cmp "$work/child.fond" "$work/serial"
+"$work/meow" "$work/child.meow" > "$work/child.expected"
+grep -Fx 'still here' "$work/child.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/child.meow" > "$work/serial"
+cmp "$work/child.expected" "$work/serial"
 sh rv64/build.sh "$work/child.meow" "$work/child.elf"
+timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial"
+cmp "$work/child.expected" "$work/serial"
+# Running out of fuel isn't contained: the fond names the line and stars slot 1.
+"$work/meow" -a tests/child-spin.masm > "$work/spin.meow"
 rc=0
-timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial" || rc=$?
+timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/spin.meow" > "$work/serial" || rc=$?
 test "$rc" = 1
-cmp "$work/child.fond" "$work/serial"
+printf '@fond:runtime\n@line:7\n' > "$work/spin.fond"
+sed -n 2,3p "$work/serial" | cmp "$work/spin.fond" -
+grep -q '^@task\*:1:' "$work/serial"
 # One acknowledged alarm, then a runtime fault: the fond must not blame the
 # alarm's leftover trap CSRs. sys10 consumes the deadline, so drop underflows.
 printf 'sys8\nsys9\nnum 1000000\nadd\nsys10\ndrop\n' > "$work/stale.masm"

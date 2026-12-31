@@ -248,11 +248,19 @@ the hart goes to sleep. The delivery window after WFI lets the machine trap
 acknowledge the alarm and return. Unexpected traps panic. There is no
 preemption: a fiber that never yields still monopolizes the machine.
 
+**Faults in a cat.** A checked fault in a cat other than the root, such as an
+empty stack, a bad handle, a full collection or an unset slot, ends that cat
+only. Its parent's `resume` pushes the diagnostic, then -1, exactly as the
+hosted VM does (`line 14 (drop): pop from empty list`), and the parent carries
+on. The failing instruction is abandoned. A fault in the root, running out of
+fuel, or any machine trap still stops the machine with a fond.
+
 **Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
 
 ```
 !
 @fond:runtime                      or  @fond:trap:mcause:mepc:mtval
+@line:N                                source line, left out if none ran yet
 @task*:slot:pid:sp:fp:active:closed    (* marks the running slot)
 @stack:slot:value...                   bottom first, raw 64-bit words
 ```

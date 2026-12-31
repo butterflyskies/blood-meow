@@ -2,6 +2,7 @@
 // fiber need the continuation table. Static MEOW branches stay direct.
 fn lower(p:Program) -> str fails { std.Malformed } {
     let ir = "declare void @push(i64)\ndeclare i64 @pop()\ndeclare void @text(ptr)\ndeclare void @op(i64,i64,i64)\n"
+    ir.push("declare i64 @kitchen_catch() returns_twice\n@kitchen_line = external global i64\n@kitchen_op = external global i64\n")
     ir.push("declare void @call_at(i64)\ndeclare i64 @return_to()\ndeclare i64 @resume_at(i64)\ndeclare i64 @yield_at(i64)\ndeclare i64 @fail_at(i64)\ndeclare void @panic() noreturn\n")
     let labels = "define i64 @resolve(i64 %label) {\n  switch i64 %label, label %bad [\n"
     let targets = ""
@@ -23,7 +24,9 @@ fn lower(p:Program) -> str fails { std.Malformed } {
         }
     }
     ir.push("$labels  ]\nbad:\n  ret i64 -1\n$targets}\n")
-    ir.push("define void @julia() {\nentry:\n  %dest = alloca i64\n  br label %p0\ndispatch:\n  %pc = load i64, ptr %dest\n  switch i64 %pc, label %bad [\n    i64 -1, label %finished\n")
+    // A contained fault in a child comes back through kitchen_catch with the
+    // parent's next PC plus one (see trip() in runtime.c).
+    ir.push("define void @julia() {\nentry:\n  %dest = alloca i64\n  %thrown = call i64 @kitchen_catch()\n  %first = icmp eq i64 %thrown, 0\n  br i1 %first, label %p0, label %caught\ncaught:\n  %back = sub i64 %thrown, 1\n  store i64 %back, ptr %dest\n  br label %dispatch\ndispatch:\n  %pc = load i64, ptr %dest\n  switch i64 %pc, label %bad [\n    i64 -1, label %finished\n")
     for i in 0..n { ir.push("    i64 $i, label %p$i\n") }
     ir.push("  ]\nbad:\n  call void @panic()\n  unreachable\nfinished:\n  ret void\n")
     for i in 0..n {
@@ -32,7 +35,7 @@ fn lower(p:Program) -> str fails { std.Malformed } {
         let a = ins.arg
         let line = ins.line
         let next = i+1
-        ir.push("p$i:\n")
+        ir.push("p$i:\n  store volatile i64 $line, ptr @kitchen_line\n  store volatile i64 $k, ptr @kitchen_op\n")
         if k == 0 { ir.push("  call void @push(i64 $a)\n") }
         else if k == 1 { ir.push("  call void @text(ptr @s$i)\n") }
         else if k >= 7 && k <= 9 {
