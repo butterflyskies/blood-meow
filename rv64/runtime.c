@@ -1,0 +1,223 @@
+// Freestanding RV64 helpers for the Julia MEOW subset. The compiled program
+// chooses every task and queue operation. No allocator, scheduler or libc.
+// Start with zeroed .bss. Integers and map keys in Julia fit in 32 bits;
+// the high byte distinguishes handles and low-address string literals.
+typedef unsigned long word;
+_Static_assert(sizeof(word) == 8, "RV64 required");
+extern void event(word kind, word pid);
+extern void uart(word byte);
+extern _Noreturn void panic(void);
+extern word resolve(word label);
+
+enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
+enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
+#define STRING (0x81UL << 56)
+#define VECTOR (0x82UL << 56)
+#define TABLE  (0x83UL << 56)
+#define FIBER  (0x84UL << 56)
+#define KIND(x) ((x) & (0xffUL << 56))
+#define END (~0UL)
+typedef struct { word back, valid, slot[SLOTS]; } Frame;
+typedef struct {
+    word dest, sp, fp, parent, pending, pid, active, closed;
+    word stack[STACK];
+    Frame frames[FRAMES];
+    char diagnostic[160];
+} Task;
+typedef struct { word len, kind, key[WIDTH], val[WIDTH]; } Object;
+static Task tasks[TASKS];
+static Object pool[OBJECTS];
+static Frame globals;
+static word current, children, used;
+
+static Task *task(void) { return &tasks[current]; }
+word pc(void) { return task()->dest; }
+void push(word x) {
+    Task *t = task();
+    if (t->sp >= STACK) panic();
+    t->stack[t->sp++] = x;
+}
+word pop(void) {
+    Task *t = task();
+    if (!t->sp) panic();
+    return t->stack[--t->sp];
+}
+void text(const char *s) {
+    if (KIND((word)s)) panic();
+    push(STRING | (word)s);
+}
+static const char *string(word x) {
+    if (KIND(x) != STRING) panic();
+    return (const char *)(x ^ STRING);
+}
+static char *decimal(char *p, word x) {
+    char digits[20];
+    word i=0;
+    do { digits[i++] = (char)('0' + x%10); x /= 10; } while (x);
+    while (i) *p++ = digits[--i];
+    return p;
+}
+static void show(word x) {
+    char buf[22], *p=buf;
+    const char *s;
+    if (KIND(x) == STRING) s=string(x);
+    else {
+        if (x>>63) { *p++='-'; x=0-x; }
+        *decimal(p,x)=0;
+        s=buf;
+    }
+    while (*s) uart((unsigned char)*s++);
+}
+
+static Object *object(word id) {
+    word n=id ^ KIND(id);
+    if (n >= used || pool[n].kind != KIND(id)) panic();
+    return &pool[n];
+}
+static word find(Object *o, word key) {
+    if (o->kind == VECTOR) return key;
+    for (word i=0;i<o->len;i++) if (o->key[i]==key) return i;
+    return o->len;
+}
+static void erase(Object *o, word i) {
+    if (i >= o->len) panic();
+    for (--o->len; i<o->len;i++) {
+        o->key[i]=o->key[i+1];
+        o->val[i]=o->val[i+1];
+    }
+}
+
+void op(word opcode, word arg, word line) {
+    (void)line;
+    Task *t=task();
+    if (opcode >= 2 && opcode <= 5) {
+        Frame *f=opcode < 4 ? &t->frames[t->fp] : &globals;
+        if (arg >= SLOTS) panic();
+        word bit=1UL<<arg;
+        if (opcode & 1) { f->slot[arg]=pop(); f->valid |= bit; }
+        else {
+            if (!(f->valid & bit)) panic();
+            push(f->slot[arg]);
+        }
+        return;
+    }
+    if (opcode==11 || opcode==12) {
+        show(pop());
+        if (opcode==11) uart(10);
+        return;
+    }
+    if (opcode==18 || opcode==19) {
+        if (used >= OBJECTS) panic();
+        word tag=opcode==18 ? VECTOR : TABLE;
+        pool[used].kind=tag;
+        push(tag | used++);
+        return;
+    }
+    if (opcode==27) {
+        word value=pop();
+        word dest=resolve(pop());
+        if (dest==END || children+1 >= TASKS) panic();
+        Task *child=&tasks[++children];
+        child->dest=dest;
+        child->stack[child->sp++]=value;
+        push(FIBER | children);
+        return;
+    }
+    word value=opcode==21 ? pop() : 0;
+    word key=(opcode==24 || opcode==26) ? 0 : pop();
+    word id=pop();
+    Object *o=object(id);
+    int queue=id==globals.slot[2];
+    if (opcode==26) { push(o->len); return; }
+    if (opcode>=20 && opcode<=22) {
+        word i=find(o,key);
+        if (opcode==21 && o->kind==TABLE && i==o->len && i<WIDTH) {
+            o->key[o->len++]=key;
+        }
+        if (i>=o->len) panic();
+        if (opcode==20) push(o->val[i]);
+        else if (opcode==21) o->val[i]=value;
+        else erase(o,i);
+        return;
+    }
+    if (o->kind!=VECTOR) panic();
+    if (opcode==23) {
+        if (o->len>=WIDTH) panic();
+        o->val[o->len++]=key;
+        if (queue) event(ENQUEUE,key);
+    } else if (opcode==24) {
+        if (!o->len) panic();
+        push(o->val[0]);
+        if (queue) t->pending=o->val[0];
+        erase(o,0);
+    } else if (opcode==25) {
+        word i=0;
+        while (i<o->len && o->val[i]!=key) ++i;
+        erase(o,i);
+        if (queue) event(CANCEL,key);
+    } else panic();
+}
+
+void call_at(word back) {
+    Task *t=task();
+    if (++t->fp >= FRAMES) panic();
+    t->frames[t->fp].back=back;
+    t->frames[t->fp].valid=0;
+}
+static word leave(word reason) {
+    Task *t=task();
+    t->active=0;
+    t->closed=reason!=YIELD;
+    if (t->pid) event(reason,t->pid);
+    current=t->parent;
+    if (reason==FAULT) text(t->diagnostic);
+    push(reason==FAULT ? END : reason==YIELD);
+    return pc();
+}
+word return_to(void) {
+    Task *t=task();
+    if (t->fp) return t->frames[t->fp--].back;
+    return current ? leave(DONE) : END;
+}
+word resume_at(word next) {
+    word handle=pop();
+    word child=handle ^ FIBER;
+    if (!child || child>children || tasks[child].active) panic();
+    Task *parent=task(), *t=&tasks[child];
+    parent->dest=next;
+    t->parent=current;
+    t->active=1;
+    t->pid=0;
+    if (parent->pending && KIND(globals.slot[1])==TABLE) {
+        Object *table=object(globals.slot[1]);
+        word i=find(table,parent->pending);
+        if (i<table->len && KIND(table->val[i])==VECTOR) {
+            Object *record=object(table->val[i]);
+            if (record->len>2 && record->val[2]==handle) {
+                t->pid=parent->pending;
+                parent->pending=0;
+                event(RESUME,t->pid);
+            }
+        }
+    }
+    current=child;
+    return t->closed ? leave(DONE) : pc();
+}
+word yield_at(word next) {
+    task()->dest=next;
+    return current ? leave(YIELD) : next;
+}
+word fail_at(word line) {
+    if (!current) panic();
+    const char *message=string(pop());
+    char *p=task()->diagnostic;
+    for (const char *s="line "; *s;) *p++=*s++;
+    p=decimal(p,line);
+    for (const char *s=" (fail): "; *s;) *p++=*s++;
+    while (*message) {
+        if (p==task()->diagnostic+sizeof task()->diagnostic-1) panic();
+        *p++=*message++;
+    }
+    *p=0;
+    return leave(FAULT);
+}

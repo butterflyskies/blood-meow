@@ -103,3 +103,39 @@ The optional output directory keeps both modules. No npm packages or WASI.
 Call purrf_probe(0, kind, pid, now_ns) with BigInt for the last three arguments.
 The resume module has no imports. The wait module uses the five host helpers
 in wasm/replay.mjs. Only probes compile to WebAssembly, not the VM.
+
+## Julia on bare-metal RV64
+
+```sh
+sh rv64/build.sh
+sh rv64/boot.sh
+sh rv64/test.sh
+```
+
+Requires Blood 0.0.29, Clang with RISC-V support, ld.lld and
+qemu-system-riscv64. Tests also use Python 3 and GNU timeout/sed.
+[QEMU virt](https://www.qemu.org/docs/master/system/riscv/virt.html), one hart,
+128 MiB RAM, no firmware, disk, network, libc or guest interpreter. Entry at
+0x80000000 sets the stack, clears BSS and enters compiled Julia. The default
+output is out/julia.elf. To compile another trusted input in the same subset,
+run sh rv64/build.sh INPUT.meow OUTPUT.elf and sh rv64/boot.sh OUTPUT.elf.
+
+Blood runs on the host. It lowers MEOW to LLVM blocks, including arithmetic,
+branches and calls. Returns and fiber changes dispatch by saved continuation.
+Freestanding C helpers provide tagged values, fixed storage, fiber state,
+tracing, serial output and the QEMU finisher. Julia owns the process table,
+scheduling, cancellation, fault handling and reaping. Cooperative only; no
+interrupts, preemption, memory isolation or general-purpose OS services.
+
+This is a trusted Julia demo profile, **not a sandbox**. Use small integers
+(32-bit including intermediate results), integer tests and keys, NUL-free
+text and numeric or handle equality. No arbitrary arithmetic on handles.
+Unlike the host VM, collection errors and resource exhaustion panic.
+Limits: 8 task slots including main, 8 frames and 32 operands per task,
+8 slots per frame, 16 collections of 16 entries, no reclamation.
+The guest records up to 256 events and prints @kind:pid:cycle after boot;
+the counter is guest rdcycle, **not nanoseconds**. No wall-time claim.
+
+The tests boot Julia at -O0 and -O2 and compare all 499 bytes and 26 events.
+Then they cancel the soufflé instead of the vacuum in MEOW alone. The vacuum
+must run, and the new transcript must match the host VM.
