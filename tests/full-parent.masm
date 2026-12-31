@@ -1,6 +1,6 @@
 # The parent holds 31 values when it resumes a child that faults (#22
 # review). It has no room for the diagnostic and -1, so it faults at its own
-# resume, line 37, and the machine stops.
+# resume, line 37. The parent is the root, so the machine stops.
 num 1
 num 5
 fiber

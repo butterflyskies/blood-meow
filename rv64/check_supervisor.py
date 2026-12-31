@@ -7,7 +7,7 @@ import sys
 # diagnostic, root retained 7, sleeper ran again and completed with 0.
 data = Path(sys.argv[1]).read_bytes()
 boot = re.match(
-    rb'(0|[1-9][0-9]*)\n1\n-1\n[^\n\r]*[a-zA-Z][^\n\r]*\n7\nawake 2\n0\n'
+    rb'(0|[1-9][0-9]*)\n1\n-1\nline 53 \(drop\): pop from empty list\n7\nawake 2\n0\n'
     rb'@clock:mtime:10000000\n@enqueue:recipe\n', data)
 if not boot:
     raise ValueError(f"wrong supervisor transcript: {data[:160]!r}")

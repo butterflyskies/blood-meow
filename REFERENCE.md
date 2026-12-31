@@ -154,8 +154,9 @@ This is a trusted Julia demo profile, **not a sandbox**. Use small integers
 text and numeric or handle equality. No arbitrary arithmetic on handles.
 A checked fault in a child, collection errors and full stacks included,
 ends that child; its `resume` gets the diagnostic and -1, as on the host
-VM, though the wording can differ. In the root, or when the parent has no
-room for those two words, it panics, as do fuel exhaustion and traps.
+VM, though the wording can differ. Nothing the child changed is rolled
+back. A parent with no room for those two words faults instead, at its own
+`resume`. A fault in the root panics, as do fuel exhaustion and traps.
 Limits: 8 task slots including main, 8 frames and 32 operands per task,
 8 slots per frame, 16 collections of 16 entries, no reclamation.
 The guest records up to 256 events and prints @kind:pid:cycle after boot;

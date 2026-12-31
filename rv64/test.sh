@@ -141,6 +141,19 @@ for boot in "$work/kitchen.bin $work/full.meow" "$work/full.elf"; do
     test "$rc" = 1
     sed -n 2,3p "$work/serial" | cmp "$work/full.fond" -
 done
+# A full parent can still resume a child that yields, and a full parent that
+# isn't the root takes the fault itself.
+"$work/meow" -a tests/full-yield.masm > "$work/yield.meow"
+printf '%s\n' 1 7 'still here' > "$work/yield.expected"
+"$work/meow" -a tests/full-nested.masm > "$work/nested.meow"
+printf '%s\n' -1 'line 48 (resume): stack full' 'still here' > "$work/nested.expected"
+for name in yield nested; do
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
+    cmp "$work/$name.expected" "$work/serial"
+    sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
+    timeout 10 sh rv64/boot.sh "$work/$name.elf" > "$work/serial"
+    cmp "$work/$name.expected" "$work/serial"
+done
 # Syne's first Nine Lives ritual (#20): a real underflow in PID 1, the
 # supervisor keeps its 7, and PID 2 still wakes at its original deadline.
 "$work/meow" -a tests/supervisor.masm > "$work/supervisor.meow"

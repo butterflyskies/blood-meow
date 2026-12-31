@@ -24,7 +24,7 @@ enum { KEY=45 }; // sys14
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
-    word dest, sp, fp, parent, pid, active, closed;
+    word dest, sp, fp, parent, pid, active, closed, resumed_at;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -52,8 +52,19 @@ static Task *task(void);
 // `resume` gets the diagnostic and -1, as in the hosted VM, and dispatch carries
 // on at the parent's next instruction. The failing instruction is abandoned.
 // A fault in the root, or while unwinding, still stops the machine with a fond.
+// A parent with no room for both words faults instead, at its own resume.
 _Noreturn void trip(const char *why) {
     if (!current || unwinding) panic();
+    Task *t=task(), *up=&tasks[t->parent];
+    if (up->sp+2 > STACK) {
+        t->active=0;
+        t->closed=1;
+        if (t->pid) event(FAULT,t->pid);
+        current=t->parent;
+        kitchen_line=up->resumed_at;
+        kitchen_op=28;
+        trip("stack full");
+    }
     unwinding=1;
     char *p=task()->diagnostic, *last=p+sizeof task()->diagnostic-1;
     const char *parts[]={"line ",0," (",0,"): ",why};
@@ -316,9 +327,7 @@ word resume_at(word next) {
     word child=inactive_child(pop());
     Task *parent=task(), *t=&tasks[child];
     if (t->closed) { push(0); return next; }
-    // A fault hands back two words. Check for room here, so a full parent
-    // faults at its own resume instead of while the child is unwinding.
-    if (parent->sp+2 > STACK) trip("stack full");
+    parent->resumed_at=kitchen_line;
     parent->dest=next;
     t->parent=current;
     t->active=1;
