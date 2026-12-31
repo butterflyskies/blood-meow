@@ -56,7 +56,11 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     rc=0
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/bad.meow" > "$work/serial" || rc=$?
     test "$rc" = 1
-    printf '!\n' | cmp - "$work/serial"
+    # `meow meow` runs (num 0) before falling off the end, so its stack differs.
+    sed -n '1,2p;$p' "$work/serial" > "$work/head"
+    printf '!\n@fond:runtime\n@stack:0%s\n' "$(test "$bad" = 'meow meow' && echo :0)" |
+        cmp - "$work/head"
+    grep -q '^@task\*:0:0:' "$work/serial"
 done
 
 # Virtual time advances on guest instructions and jumps to the timer on WFI.
@@ -82,6 +86,25 @@ python3 rv64/check_keywait.py "$work/serial"
 sh rv64/build.sh "$work/keywait.meow" "$work/keywait.elf"
 timed_boot "$work/keywait.elf" < /dev/null
 python3 rv64/check_keywait.py "$work/serial"
+# A real exception: illegal instruction (mcause 2). mtval holds the
+# instruction bits, 0xc0001073 for `unimp`.
+clang --target=riscv64-unknown-elf -march=rv64im -mabi=lp64 -mcmodel=medany \
+    -O2 -ffreestanding -Wall -Wextra -Werror -nostdlib -T rv64/link.ld \
+    -fuse-ld=lld rv64/entry.S rv64/board.c rv64/runtime.c rv64/trap_test.c \
+    -o "$work/trap.elf"
+rc=0
+timeout 10 sh rv64/boot.sh "$work/trap.elf" > "$work/serial" || rc=$?
+test "$rc" = 1
+sed -n 2p "$work/serial" | grep -Eqx '@fond:trap:2:[0-9]+:3221229683'
+# One acknowledged alarm, then a runtime fault: the fond must not blame the
+# alarm's leftover trap CSRs. sys10 consumes the deadline, so drop underflows.
+printf 'sys8\nsys9\nnum 1000000\nadd\nsys10\ndrop\n' > "$work/stale.masm"
+"$work/meow" -a "$work/stale.masm" > "$work/stale.meow"
+rc=0
+timed_boot "$work/kitchen.bin" -initrd "$work/stale.meow" || rc=$?
+test "$rc" = 1
+grep -Fx '@fond:runtime' "$work/serial"
+grep -q '^@task\*:0:' "$work/serial"
 # A stale deadline must not arm an interrupt or enter WFI.
 printf 'sys8\nsys9\nsys10\nret\n' > "$work/past.masm"
 "$work/meow" -a "$work/past.masm" > "$work/past.meow"
