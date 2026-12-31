@@ -256,10 +256,12 @@ preemption: a fiber that never yields still monopolizes the machine.
 !
 @fond:runtime                      or  @fond:trap:mcause:mepc:mtval
 @task*:slot:pid:sp:fp:active:closed    (* marks the running slot)
-@stack:slot:value...                   bottom first, decimal
+@stack:slot:value...                   bottom first, raw 64-bit words
 ```
 
-One `@task`/`@stack` pair per slot in use. Trap registers appear only when
+One `@task`/`@stack` pair per slot in use. Stack values are raw words printed
+unsigned: -1 is 18446744073709551615, and a string, vector, map or fiber is a
+large number whose top byte is its type tag (0x81 to 0x84). Trap registers appear only when
 `kitchen_trap` itself panicked on an unexpected cause; after an acknowledged
 alarm they still describe that alarm, so a later runtime fault says `runtime`.
 A fault while writing the fond stops without finishing it.
