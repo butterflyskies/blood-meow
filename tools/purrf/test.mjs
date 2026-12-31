@@ -159,3 +159,43 @@ assert.match(textOf(element('summary')), /Queue balance ✓/);
 await ui.probe();
 assert.match(element('probeResult').textContent, /matches JavaScript/);
 assert.doesNotMatch(element('probeResult').textContent, /Captured prefix only/);
+
+// A requeue is a new provenance decision, even after cancellation of the same PID.
+const mixed = [
+    ['enqueue','recipe'], ['cancel'], ['enqueue'], ['resume'], ['yield'],
+    ['enqueue','recipe'], ['resume'], ['yield'], ['enqueue'],
+].map(([event,enqueue_source],t_ns)=>JSON.stringify({event,pid:4,t_ns,enqueue_source})).join('\n');
+const turns = parse(mixed);
+assert.equal(turns.events.map(e=>e.enqueueSource).join(','),'recipe,recipe,unknown,unknown,,recipe,recipe,,unknown');
+assert.equal(turns.queued,1);
+assert.equal(turns.totals.wait,2n);
+assert.equal(turns.totals.lost,1n);
+assert.equal(boot.events.find(e=>e.action==='resume').enqueueSource,'unknown');
+for(const enqueue_source of ['unknown','Recipe',1,null,true,['recipe'],{}])
+    assert.throws(()=>parse(JSON.stringify({pid:4,t_ns:0,event:'enqueue',enqueue_source})), /enqueue_source/);
+assert.throws(()=>parse('{"pid":4,"ns":0,"event":"enqueue"}\n{"pid":4,"ns":1,"event":"resume","enqueue_source":"recipe"}'), /enqueue_source/);
+
+const marker='@enqueue:recipe\n';
+const marked=parse(header+marker+frames);
+assert.deepEqual(marked.totals,trace.totals);
+assert.equal(marked.events.length,trace.events.length);
+for(const e of marked.events)assert.equal(e.enqueueSource,['enqueue','resume'].includes(e.action)?'recipe':undefined);
+assert.deepEqual(parse(marker+'@enqueue:coffee\n'+header+frames),trace);
+const markedPrefix=prefix.replace(header,header+marker);
+const markedLoss=parse(marker+markedPrefix+footer);
+assert.equal(markedLoss.events.length,256);
+assert.equal(markedLoss.dropped,1n);
+assert.equal(markedLoss.events.at(-1).enqueueSource,'recipe');
+assert.deepEqual(markedLoss.totals,truncated.totals);
+for(const raw of [
+    header+marker+marker+frames,header+frames+marker,header+'@enqueue:other\n'+frames,
+    header+marker.trimEnd(),header+marker,header+'@enqueue:recipe \n'+frames,
+    markedPrefix.slice(0,-7)+footer,markedPrefix+'@1:1:5\n'+footer,markedPrefix+footer+marker,
+    marker+frames,
+])assert.throws(()=>parse(raw));
+ui.show(mixed,'mixed sources');
+assert.match(textOf(element('summary')), /Enqueues: 2 recipe · 2 unknown/);
+ui.show(markedPrefix+footer,'marked capture');
+assert.match(textOf(element('summary')), /Enqueues: 86 recipe · 0 unknown/);
+ui.show(fixture,'legacy');
+assert.match(textOf(element('summary')), /Enqueues: 0 recipe · 9 unknown/);

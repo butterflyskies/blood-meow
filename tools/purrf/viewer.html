@@ -112,11 +112,12 @@ button,select{padding:8px 10px}.controls{gap:6px}.tag{font-size:10px;letter-spac
 </section>
 <section>
 <div class="bar"><h2>Event log</h2><label>Show <select id="filter" aria-label="Filter event log by PID"></select></label></div>
-<div class="table"><table aria-label="Trace events, in input order"><thead><tr><th scope="col">Event #</th><th scope="col">Elapsed</th><th scope="col">PID</th><th scope="col">Action</th><th scope="col">Interval ending here</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="table"><table aria-label="Trace events, in input order"><thead><tr><th scope="col">Event #</th><th scope="col">Elapsed</th><th scope="col">PID</th><th scope="col">Action</th><th scope="col">Interval ending here</th><th scope="col">Enqueue source</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="page"><button id="back">← Earlier</button><small id="range"></small><button id="forward">Later →</button></div>
 </section>
 <details><summary>Trace format &amp; accounting</summary>
 <p>Paste JSON Lines or open a local file. Nothing leaves this page. Each row needs a nonnegative integer <code>pid</code>, a nondecreasing integer timestamp in nanoseconds (<code>t_ns</code> or <code>ns</code>) and an <code>event</code>. Equal timestamps keep input order.</p>
+<p>Enqueue source: <code>recipe</code> means the trace attributes that queue entry to the recipe. Missing means unknown, even on a later turn of the same PID. In JSON Lines, only enqueue rows may carry <code>"enqueue_source":"recipe"</code>. In serial, a single optional <code>@enqueue:recipe</code> line immediately after the clock header labels every enqueue. It is not an event.</p>
 <p>RV64 serial: optional transcript, then <code>@clock:mtime:Hz</code> and <code>@kind:pid:ticks</code> lines, each ending in LF. The frequency must give whole nanoseconds per tick (10 MHz → 100 ns). Tags 0–9: enqueue, resume, cancel, yield, fault, done, sleep, wake, interrupt, idle. Unlabelled guest cycles are not time. PID 0 is the hart: idle records wait entry, interrupt records timer delivery. No idle is inferred between events.</p>
 <p>If the guest drops events, the first 256 records are followed by a final <code>@dropped:N</code> line (positive decimal uint64, LF). The count saturates at the uint64 maximum and has no timestamp. Replay, intervals and totals cover only the captured prefix.</p>
 <p>After a yield, <code>sleep → wake → enqueue</code> records a nap. Only enqueue starts the runnable stopwatch. Sleep sums across PIDs, so it can overlap hart idle. Wasm checks scheduler events only; the four clock tags are outside the probe ABI.</p>
@@ -221,12 +222,17 @@ function jsonEvent(row,fail){
  const pid=String(integer('pid')),t=integer(Object.hasOwn(item,'t_ns')?'t_ns':'ns'),action=item.event;
  if(Object.hasOwn(item,'ns')&&integer('ns')!==t)fail('Conflicting timestamps.');
  if(typeof action!=='string'||!Object.hasOwn(kinds,action))fail('Unknown scheduler event.');
- return {pid,t,action};
+ const e={pid,t,action};
+ if(Object.hasOwn(item,'enqueue_source')){
+  if(action!=='enqueue'||item.enqueue_source!=='recipe')fail('Expected enqueue_source "recipe" on an enqueue event only.');
+  e.enqueueSource='recipe';
+ }
+ return e;
 }
 function parse(raw){
  if(raw.length>max||new Blob([raw]).size>max)throw Error('Maximum file size: 5 MiB.');
  const rows=raw.split('\n'), header=rows.findIndex(row=>row.startsWith('@clock:'));
- let clock=null, dropped=0n;
+ let clock=null, dropped=0n, firstFrame=header+1;
  if(header>=0){
   const match=mtimeHeader.exec(rows[header]);
   if(!match)throw Error('Expected @clock:mtime:Hz with a positive decimal frequency.');
@@ -234,9 +240,13 @@ function parse(raw){
   if(1000000000n%hz!==0n)throw Error('Unsupported clock: each tick must equal a whole number of ns.');
   clock={hz,ns:1000000000n/hz};
   if(rows.pop()!=='')throw Error('Incomplete serial trace: missing final LF.');
+  if(rows[firstFrame]==='@enqueue:recipe'){
+   clock.enqueueSource='recipe';
+   firstFrame++;
+  }
   const footer=rows.findIndex((row,i)=>i>header&&row.startsWith('@dropped:'));
   if(footer>=0){
-   if(footer!==rows.length-1||footer!==header+1+256)throw Error('Expected one final @dropped count after 256 events.');
+   if(footer!==rows.length-1||footer!==firstFrame+256)throw Error('Expected one final @dropped count after 256 events.');
    const count=/^@dropped:([1-9][0-9]{0,19})$/.exec(rows.pop());
    if(!count||BigInt(count[1])>maxU64)throw Error('Expected a positive uint64 dropped count.');
    dropped=BigInt(count[1]);
@@ -247,13 +257,15 @@ function parse(raw){
  const valid={enqueue:['new','yield','cancel','wake'],resume:['enqueue'],cancel:['enqueue'],yield:['resume'],done:['resume'],fault:['resume'],
   sleep:['yield'],wake:['sleep'],idle:['new','interrupt'],interrupt:['new','idle','interrupt']};
  let last=0n, running=0;
- for(let line=header+2;line<=rows.length;line++){
+ for(let line=firstFrame+1;line<=rows.length;line++){
   const row=rows[line-1];
   if(!clock&&!row.trim())continue;
   const fail=msg=>{throw Error('Line '+line+': '+msg)};
   if(events.length===20000)fail('Limit of 20,000 events.');
+  if(clock&&row.startsWith('@enqueue'))fail('Only one @enqueue:recipe line is allowed, immediately after @clock.');
   const e=clock?serialEvent(row,fail,clock):jsonEvent(row,fail);
   const {pid,t,action}=e;
+  if(action==='enqueue')e.enqueueSource=clock?.enqueueSource??e.enqueueSource??'unknown';
   if(t<last)fail('Time goes backwards.');
   last=t;
   const lane=lanes.get(pid)||{pid,state:'new',parts:[],marks:[],start:t};
@@ -265,6 +277,8 @@ function parse(raw){
    if(action==='resume')running++;
    if(lane.state==='resume')running--;
   }
+  // A wait or cancellation inherits only its own queue entry, never a previous turn.
+  if(lane.state==='enqueue')e.enqueueSource=events[lane.index].enqueueSource;
   e.i=events.length;
   const kind=lane.state==='resume'?'running':lane.state==='sleep'?'sleeping':lane.state==='idle'?'idling':
    action==='resume'?'wait':action==='cancel'?'lost':null;
@@ -331,6 +345,7 @@ run.onclick=async()=>{
   if(current===trace)run.disabled=false
  }
 };
+function originLabel(e){return e.enqueueSource?' · Enqueue source: '+e.enqueueSource:''}
 function labelFor(pid){return trace.clock&&pid==='0'?'Hart 0':'PID '+pid}
 function show(raw,name,ref=false){
  let next;
@@ -357,10 +372,12 @@ function show(raw,name,ref=false){
  const stats=$('summary');stats.replaceChildren();
  function stat(title,val,note,cls=''){
   const box=make('div',null,'stat');
-  box.append(make('span',title,'tag'),make('div',val,'num '+cls),make('small',note));stats.append(box)
+  box.append(make('span',title,'tag'),make('div',val,'num '+cls),make('small',note));stats.append(box);return box
  }
  stat(trace.dropped?'Queue at cutoff':'Queue balance ✓',c.enqueue+' = '+c.resume+' + '+c.cancel+' + '+queued,'Enqueued = resumed + cancelled + queued','mint');
- stat('Wait before resume',duration(totals.wait),duration(totals.lost)+' before cancellation','blue');
+ const recipes=events.filter(e=>e.action==='enqueue'&&e.enqueueSource==='recipe').length;
+ const waits=stat('Wait before resume',duration(totals.wait),duration(totals.lost)+' before cancellation','blue');
+ if(c.enqueue)waits.append(make('small','Enqueues: '+recipes+' recipe · '+(c.enqueue-recipes)+' unknown'));
  stat('Running',duration(totals.running),c.done+' done · '+c.fault+' fault · '+c.yield+' yields');
  $('filter').replaceChildren(new Option(hart?'All lanes':'All PIDs',''));
  for(const pid of lanes.keys())$('filter').add(new Option(labelFor(pid),pid));
@@ -388,7 +405,7 @@ function draw(){
   row.append(label,line);plot.append(row);lane.row=row;
   function mark(el,i,title){
    el.style.left=pos(el.from??trace.events[i].t)+'%';
-   el.title=labelFor(lane.pid)+' · '+title;el.setAttribute('aria-label',el.title);
+   el.title=labelFor(lane.pid)+' · '+title+originLabel(trace.events[i]);el.setAttribute('aria-label',el.title);
    el.tabIndex=-1;el.onclick=()=>{if($('filter').value!==lane.pid){$('filter').value='';subset=trace.events}select(trace.events[i])};
    line.append(el)
   }
@@ -419,7 +436,7 @@ function select(e,center=false){
  active=e;const idx=subset.indexOf(e);page=Math.floor(idx/pageSize);
  $('prev').disabled=idx===0;$('next').disabled=idx===subset.length-1;
  const raw=trace.clock?'mtime '+e.ticks+' ticks':'raw '+e.t+' ns';
- $('info').replaceChildren(make('b','#'+(e.i+1)+' · '+labelFor(e.pid)+' / '+e.action,e.action),make('span','+'+(e.t-trace.first)+' ns'+(e.kind?' · '+describe(e)+' ('+e.dt+' ns)':'')+' · '+raw));
+ $('info').replaceChildren(make('b','#'+(e.i+1)+' · '+labelFor(e.pid)+' / '+e.action,e.action),make('span','+'+(e.t-trace.first)+' ns'+(e.kind?' · '+describe(e)+' ('+e.dt+' ns)':'')+' · '+raw+originLabel(e)));
  cursor(center);table()
 }
 function table(){
@@ -428,7 +445,7 @@ function table(){
  $('back').disabled=!start;$('forward').disabled=end===subset.length;
  for(const e of subset.slice(start,end)){
   const tr=make('tr'),td=make('td'),b=make('button','#'+(e.i+1));td.append(b);
-  tr.append(td,make('td',duration(e.t-trace.first)),make('td',e.pid),make('td',e.action,e.action),make('td',describe(e)));
+  tr.append(td,make('td',duration(e.t-trace.first)),make('td',e.pid),make('td',e.action,e.action),make('td',describe(e)),make('td',e.enqueueSource??'—'));
   if(e===active)tr.setAttribute('aria-current','true');
   tr.onclick=()=>{select(e,true);$('rows').querySelector('[aria-current] button').focus({preventScroll:true})};
   $('rows').append(tr)
