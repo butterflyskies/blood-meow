@@ -7,6 +7,7 @@ trap 'rm -rf "$work"' EXIT
 sh vm/test-vm.sh
 TMPDIR="$work" ./build.sh "$work/meow"
 python3 -B tests/cli.py "$work"
+sh hairball/test.sh "$work/meow" "$PWD/MEOW/julia.meow"
 ./meow-build MEOW/julia.meow -o "$work/julia"
 (cd "$work" && env -i ./julia > boot)
 cmp MEOW/boot.txt "$work/boot"
