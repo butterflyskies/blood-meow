@@ -75,6 +75,10 @@ static void decode(const byte *p, const byte *end) {
         if (count>=MAX_CODE) panic();
         unsigned k=digit(&line,stop);
         if (k==15) k+=digit(&line,stop);
+        if (k==30 && line!=stop) {
+            k=31+digit(&line,stop);
+            if (k<39 || k>44) panic();
+        }
         word a=0;
         if (k==1) a=literal(line,stop);
         else if (k<10) {

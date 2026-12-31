@@ -49,3 +49,25 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     test "$rc" = 1
     printf '!\n' | cmp - "$work/serial"
 done
+
+# Virtual time advances on guest instructions and jumps to the timer on WFI.
+# No dependence on runner scheduling for these short deadline tests.
+timed_boot() {
+    timeout 10 qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none \
+        -icount shift=0,sleep=off -display none -monitor none -serial stdio \
+        -nic none -kernel "$@" > "$work/serial"
+}
+"$work/meow" -a MEOW/clock.masm > "$work/clock.meow"
+cmp "$work/clock.meow" MEOW/clock.meow
+timed_boot "$work/kitchen.bin" -initrd MEOW/clock.meow
+python3 rv64/check_clock.py "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh MEOW/clock.meow "$work/clock.elf" "$opt"
+    timed_boot "$work/clock.elf"
+    python3 rv64/check_clock.py "$work/serial"
+done
+# A stale deadline must not arm an interrupt or enter WFI.
+printf 'sys8\nsys9\nsys10\nret\n' > "$work/past.masm"
+"$work/meow" -a "$work/past.masm" > "$work/past.meow"
+timed_boot "$work/kitchen.bin" -initrd "$work/past.meow"
+printf '@clock:mtime:10000000\n' | cmp - "$work/serial"

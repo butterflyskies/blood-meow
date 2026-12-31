@@ -5,6 +5,8 @@
 typedef unsigned long word;
 _Static_assert(sizeof(word) == 8, "RV64 required");
 extern void event(word kind, word pid);
+extern void clock_mode(void), kitchen_idle(word deadline);
+extern word kitchen_now(void);
 extern void uart(word byte);
 extern _Noreturn void panic(void);
 extern word resolve(word label);
@@ -87,9 +89,38 @@ static void erase(Object *o, word i) {
     }
 }
 
+// Match the cartridge arithmetic domain on both RV64 execution paths.
+static word tick(word n) {
+    if (n>0x7fffffffUL) panic();
+    return n;
+}
+static int timed;
+
 void op(word opcode, word arg, word line) {
     (void)line;
     Task *t=task();
+    if (opcode==39) {
+        if (current || timed) panic();
+        clock_mode();
+        timed=1;
+        return;
+    }
+    if (opcode>=40 && opcode<=44) {
+        if (!timed) panic();
+        if (opcode==40) push(tick(kitchen_now()));
+        else if (opcode==41) {
+            if (current) panic();
+            kitchen_idle(tick(pop()));
+        } else if (opcode==42) {
+            word y=tick(pop());
+            push(tick(pop())<y);
+        } else {
+            word pid=tick(pop());
+            if (!pid) panic();
+            event(opcode==43 ? 6 : 7,pid);
+        }
+        return;
+    }
     if (opcode >= 2 && opcode <= 5) {
         Frame *f=opcode < 4 ? &t->frames[t->fp] : &globals;
         if (arg >= SLOTS) panic();
