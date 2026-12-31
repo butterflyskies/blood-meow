@@ -1,0 +1,50 @@
+// Keep the trace stream machine-readable. Workload output goes to stderr
+// whenever stdout is reserved for the probe.
+priv fn cli_error(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("meow: $message")
+    1
+}
+
+priv fn cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
+    fails { std.sys.IoError, std.Malformed } {
+    let usage = "usage: meow FILE | meow -a FILE | meow -d FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE"
+    if args.is_empty() { return cli_error(usage) }
+    let cmd = args[0]
+    if cmd == "-h" || cmd == "--help" {
+        std.sys.Stdio.write_out("$usage\n")?
+        return 0
+    }
+    if cmd == "-a" || cmd == "-d" || cmd == "bpf" {
+        if args.len() != 2 { return cli_error(usage) }
+        let src = std.sys.Fs.read_text(args[1])?
+        if cmd == "-a" { std.sys.Stdio.write_out(assemble(src)?)? }
+        else if cmd == "-d" { std.sys.Stdio.write_out(disassemble(parse(src)?))? }
+        else { std.sys.Stdio.write_out(bpf_emit(parse(src)?)?)? }
+        return 0
+    }
+    let tracing = cmd == "trace" || cmd == "stats"
+    if tracing && args.len() != 3 || !tracing && args.len() != 1 { return cli_error(usage) }
+    let program = parse(std.sys.Fs.read_text(if tracing { args[1] } else { cmd })?)?
+    let t = if tracing {
+        let probe = parse(std.sys.Fs.read_text(args[2])?)?
+        if !verify_probe(probe) { return cli_error("invalid probe") }
+        new_trace(probe, true)
+    } else { new_trace(program, false) }
+    let fault = execute(program, 1000000, mut t)?
+    if tracing { std.sys.Stdio.write_err_bytes(t.boot)? }
+    else { std.sys.Stdio.write_out(t.boot)? }
+    if !fault.is_empty() { return cli_error(fault) }
+    if t.invalid { return cli_error("probe execution failed") }
+    if cmd == "trace" { std.sys.Stdio.write_out(t.lines)? }
+    if cmd == "stats" { std.sys.Stdio.write_out(stats(t))? }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { cli(std.os.args())? } catch {
+            std.Malformed { at } => cli_error("malformed input at $at"),
+            std.sys.IoError { path, .. } => cli_error("I/O error: $path"),
+        }
+    }
+}

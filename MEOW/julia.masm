@@ -1,0 +1,258 @@
+# Julia Child OS • globals 0=last PID 1=table 2=ready queue
+# Each record is [name, state, coroutine].
+text "Julia Child OS  /  mise en paws"
+say
+num 0
+save 0
+map
+save 1
+vector
+save 2
+
+text "knead"
+num 60
+num 3
+call 10
+drop
+text "proof"
+num 70
+num 2
+call 10
+drop
+text "soufflé"
+num 80
+num 0
+call 10
+drop
+text "vacuum"
+num 90
+num 0
+call 10
+call 30
+call 20
+call 40
+call 20
+ret
+
+# create(name, entry, arg) -> pid
+label 10
+fiber
+store 0
+store 1
+global 0
+num 1
+add
+save 0
+vector
+dup
+load 1
+append
+dup
+text "ready"
+append
+dup
+load 0
+append
+store 2
+global 1
+global 0
+load 2
+put
+global 2
+global 0
+append
+text "forked "
+show
+global 0
+show
+text "  "
+show
+load 1
+say
+global 0
+ret
+
+# ps, called between dispatches
+label 20
+text "processes: "
+show
+global 1
+size
+say
+global 2
+size
+unless 22
+text "PID  STATE  NAME"
+say
+num 0
+store 0
+label 21
+global 2
+load 0
+get
+dup
+show
+text "    "
+show
+store 1
+global 1
+load 1
+get
+dup
+num 1
+get
+show
+text "  "
+show
+num 0
+get
+say
+load 0
+num 1
+add
+dup
+store 0
+global 2
+size
+eq
+unless 21
+label 22
+ret
+
+# kill(queued PID)
+label 30
+store 0
+global 2
+load 0
+remove
+text "killed "
+show
+load 0
+say
+load 0
+call 50
+ret
+
+# scheduler. local 0=PID 1=record 2=status
+label 40
+global 2
+size
+unless 44
+global 2
+shift
+store 0
+global 1
+load 0
+get
+store 1
+load 1
+num 1
+text "running"
+put
+text "["
+show
+load 0
+show
+text "] "
+show
+load 1
+num 0
+get
+show
+text "  "
+show
+load 1
+num 2
+get
+resume
+store 2
+load 2
+unless 42
+load 2
+num 1
+eq
+unless 43
+load 1
+num 1
+text "ready"
+put
+global 2
+load 0
+append
+jump 40
+
+label 42
+text "done"
+say
+load 0
+call 50
+jump 40
+
+label 43
+text "fault: "
+show
+say
+load 0
+call 50
+jump 40
+
+label 44
+text "idle. the counter is clear."
+say
+ret
+
+# reap(PID)
+label 50
+store 0
+global 1
+load 0
+get
+num 1
+text "terminated"
+put
+global 1
+load 0
+delete
+ret
+
+# knead and proof share a countdown across yields
+label 60
+text "making biscuits"
+store 1
+jump 100
+
+label 70
+text "waiting for dough to rise"
+store 1
+jump 100
+
+label 80
+drop
+text "opened the oven."
+fail
+
+label 90
+drop
+text "WHIRRR"
+say
+ret
+
+label 100
+store 0
+label 101
+load 0
+unless 102
+load 1
+show
+text " / "
+show
+load 0
+say
+yield
+load 0
+num 1
+sub
+store 0
+jump 101
+label 102
+ret
