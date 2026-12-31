@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -r "$work"' EXIT
 echo 'Package { name: "meow", entry: "meow.main" }' > "$work/package.blood"
 echo 'namespace meow' > "$work/main.blood"
-cat parser/parser.blood parser/assembler.blood vm/vm.blood bpf/bpf.blood purrf.blood llvm/llvm.blood main.blood >> "$work/main.blood"
+cat parser/parser.blood parser/assembler.blood vm/vm.blood bpf/bpf.blood purrf.blood llvm/llvm.blood hairball/hairball.blood main.blood >> "$work/main.blood"
 output=${1:-$PWD/meow}
 case "$output" in /*) ;; *) output="$PWD/$output";; esac
 cd "$work"
