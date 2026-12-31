@@ -24,3 +24,28 @@ python3 rv64/check.py "$work/serial" "$work/expected" "$work/other.tsv"
 sh rv64/build.sh MEOW/julia.meow "$work/julia.bin"
 timeout 10 sh rv64/boot.sh "$work/julia.bin" > "$work/serial"
 python3 rv64/check.py "$work/serial" MEOW/boot.txt tests/julia.tsv
+
+# One unchanged kitchen. Pass raw, case-sensitive files as the initrd.
+sh rv64/kitchen.sh "$work/kitchen.bin"
+cartridge() {
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$1" > "$work/serial"
+    python3 rv64/check.py "$work/serial" "$2" "$3"
+}
+cartridge MEOW/julia.meow MEOW/boot.txt tests/julia.tsv
+cartridge "$work/other.meow" "$work/expected" "$work/other.tsv"
+sh rv64/stock.sh > "$work/stock.masm"
+"$work/meow" -a "$work/stock.masm" > "$work/stock.meow"
+"$work/meow" "$work/stock.meow" > "$work/stock.boot"
+cp tests/julia.tsv "$work/stock.tsv"
+printf 'enqueue\t4\nresume\t4\ndone\t4\n' >> "$work/stock.tsv"
+cartridge "$work/stock.meow" "$work/stock.boot" "$work/stock.tsv"
+grep -Fx '[4] vacuum  WHIRRR' "$work/serial"
+
+# A panic is not a hung guest, a QEMU launch error or an ordinary exit.
+for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
+    printf '%s\n' "$bad" > "$work/bad.meow"
+    rc=0
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/bad.meow" > "$work/serial" || rc=$?
+    test "$rc" = 1
+    printf '!\n' | cmp - "$work/serial"
+done
