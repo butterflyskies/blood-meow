@@ -1,0 +1,22 @@
+# Retain a reference before reaping. The vacuum has never run.
+global 1
+num 4
+get
+save 3
+call 30
+call 40
+text "reconstitute from stock"
+say
+global 3
+num 1
+text "ready"
+put
+global 1
+num 4
+global 3
+put
+global 2
+num 4
+append
+call 40
+ret

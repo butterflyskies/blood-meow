@@ -139,3 +139,42 @@ the counter is guest rdcycle, **not nanoseconds**. No wall-time claim.
 The tests boot Julia at -O0 and -O2 and compare all 499 bytes and 26 events.
 Then they cancel the soufflé instead of the vacuum in MEOW alone. The vacuum
 must run, and the new transcript must match the host VM.
+
+## The kitchen: MEOW cartridge ABI v0
+
+An alternative to compiling a new native image for each recipe. The same
+flat kernel decodes raw .meow at boot; QEMU transports the file unchanged
+via -initrd. There is no filesystem, ELF application loader or guest shell.
+
+```sh
+sh rv64/kitchen.sh
+sh rv64/boot.sh out/kitchen.bin MEOW/julia.meow
+./build.sh
+sh rv64/stock.sh > out/stock.masm
+./meow -a out/stock.masm > out/stock.meow
+sh rv64/boot.sh out/kitchen.bin out/stock.meow
+```
+
+* Entry: one trusted cartridge from the virt device tree's /chosen
+  linux,initrd-start and linux,initrd-end. No arguments or inherited object
+  handles. Execution begins at instruction zero with empty stack and unset
+  locals/globals. Serial output is implicit; say adds LF and show does not.
+* Wire format: one case-sensitive MEOW instruction per nonblank line, CR,
+  LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
+  Text is NUL-free UTF-8. Use the 31 base instructions only. Limit 64 KiB,
+  512 instructions, 4096 decoded text bytes including terminators, signed
+  32-bit numbers, integer truth and equality, explicit ret, 1M instructions.
+  The fixed pools and trusted-input constraints above still apply.
+* call saves a continuation and supplies fresh locals on the same operand
+  stack. fiber pops an initial value then a label, and returns a handle.
+  The child starts with just that value. Globals and collection handles
+  are shared. resume consumes a handle. yield preserves the next PC, frames
+  and stack and returns 1 to the caller. Completion returns 0. A child's
+  explicit fail with a text message returns a diagnostic followed by -1.
+  Returning from the root finishes the trace and exits. Invalid input or
+  exhausted pools can stop the whole guest with ! and a failed exit.
+* Julia owns scheduling. The optional reconstitute.masm fragment saves
+  a queued process record in global 3, then calls Julia's usual cancellation
+  and scheduling code. It restores the retained, unstarted fiber under the
+  same PID and runs the scheduler again. It cannot rewind a completed fiber.
+  The reference trace gains enqueue, resume and done for PID 4, in that order.

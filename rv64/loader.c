@@ -1,0 +1,136 @@
+// Single boot, trusted Julia profile: case-sensitive ASCII MEOW source,
+// bounded signed 32-bit integers, UTF-8 C strings, explicit returns. The
+// image supplies the scheduler; runtime.c owns storage and continuations.
+typedef unsigned long word;
+typedef unsigned char byte;
+extern void initrd(const void *, const byte **, const byte **);
+extern _Noreturn void panic(void);
+extern void push(word), text(const char *), op(word,word,word), call_at(word);
+extern word pop(void), return_to(void), resume_at(word), yield_at(word), fail_at(word);
+
+#define END (~0UL)
+enum { MAX_SOURCE=65536, MAX_CODE=512, MAX_TEXT=4096, FUEL=1000000 };
+static struct instruction { unsigned opcode, line; word arg; } code[MAX_CODE];
+static char strings[MAX_TEXT];
+static word count, used;
+
+word resolve(word label) {
+    for (word i=0; i<count; ++i)
+        if (code[i].opcode==6 && code[i].arg==label) return i;
+    return END;
+}
+
+static int space(byte c) { return c==' ' || c=='\t' || c=='\v' || c=='\f'; }
+static void skip(const byte **p, const byte *end) {
+    while (*p!=end && space(**p)) ++*p;
+}
+static unsigned digit(const byte **p, const byte *end) {
+    if (end-*p < 4) panic();
+    unsigned d=0;
+    for (unsigned i=0; i<4; ++i) {
+        byte c=*(*p)++;
+        if (c!="meow"[i] && c!="MEOW"[i]) panic();
+        d=d*2+(c=="MEOW"[i]);
+    }
+    if (*p!=end && !space(**p)) panic();
+    skip(p,end);
+    return d;
+}
+
+static word literal(const byte *p, const byte *end) {
+    word start=used;
+    unsigned continuation=0, lo=0x80, hi=0xbf;
+    while (p!=end) {
+        unsigned c=digit(&p,end);
+        c=c*16+digit(&p,end);
+        if (!c || used>=MAX_TEXT-1) panic();
+        if (continuation) {
+            if (c<lo || c>hi) panic();
+            --continuation;
+            lo=0x80; hi=0xbf;
+        } else if (c>=0x80) {
+            if (c<0xc2 || c>0xf4) panic();
+            continuation=c<0xe0 ? 1 : c<0xf0 ? 2 : 3;
+            if (c==0xe0) lo=0xa0;
+            if (c==0xed) hi=0x9f;
+            if (c==0xf0) lo=0x90;
+            if (c==0xf4) hi=0x8f;
+        }
+        strings[used++]=(char)c;
+    }
+    if (continuation || used>=MAX_TEXT) panic();
+    strings[used++]=0;
+    return start;
+}
+
+static void decode(const byte *p, const byte *end) {
+    if (!p || (word)end<=(word)p || (word)end-(word)p>MAX_SOURCE) panic();
+    for (unsigned n=1; p!=end; ++n) {
+        const byte *line=p;
+        while (p!=end && *p!='\r' && *p!='\n') ++p;
+        const byte *stop=p;
+        if (p!=end && *p++=='\r' && p!=end && *p=='\n') ++p;
+        skip(&line,stop);
+        if (line==stop) continue;
+        if (count>=MAX_CODE) panic();
+        unsigned k=digit(&line,stop);
+        if (k==15) k+=digit(&line,stop);
+        word a=0;
+        if (k==1) a=literal(line,stop);
+        else if (k<10) {
+            if (line==stop) panic();
+            while (line!=stop) {
+                a=a*16+digit(&line,stop);
+                if (a>0x7fffffffUL) panic();
+            }
+            if (k==6 && resolve(a)!=END) panic();
+            if (k>=2 && k<=5 && a>=8) panic();
+        } else if (line!=stop) panic();
+        code[count++]=(struct instruction){k,n,a};
+    }
+    for (word i=0;i<count;++i) {
+        if (code[i].opcode<7 || code[i].opcode>9) continue;
+        word target=resolve(code[i].arg);
+        if (target==END) panic();
+        code[i].arg=target;
+    }
+}
+
+static word integer(word x) {
+    // A sign-extended i32 has only zeroes or only ones above bit 30.
+    if (x+0x80000000UL>0xffffffffUL) panic();
+    return x;
+}
+
+void julia(const void *dtb) {
+    const byte *begin=0, *end=0;
+    initrd(dtb,&begin,&end);
+    decode(begin,end);
+    word ip=0, fuel=FUEL;
+    while (ip!=END) {
+        if (!fuel-- || ip>=count) panic();
+        const struct instruction *ins=&code[ip++];
+        word a=ins->arg, x, y;
+        switch (ins->opcode) {
+        case 0: push(a); break;
+        case 1: text(strings+a); break;
+        case 6: break;
+        case 7: ip=a; break;
+        case 8: if (!integer(pop())) ip=a; break;
+        case 9: call_at(ip); ip=a; break;
+        case 10: ip=return_to(); break;
+        case 13: x=pop(); push(x); push(x); break;
+        case 14: (void)pop(); break;
+        case 15: case 16: case 17:
+            y=integer(pop());
+            x=integer(pop());
+            if (ins->opcode==17) push(x==y);
+            else push(integer(ins->opcode==15 ? x+y : x-y));
+            break;
+        case 28: ip=resume_at(ip); break;
+        case 29: ip=yield_at(ip); break;
+        case 30: ip=fail_at(ins->line); break;
+        default: op(ins->opcode,a,ins->line); break;
+        }
+    }
+}

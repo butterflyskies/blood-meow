@@ -16,6 +16,7 @@ _start:
     addi t0, t0, 8
     j 1b
 2:
+    mv a0, a1                 # virt device tree for the cartridge loader
     call julia
     call finish
 3:

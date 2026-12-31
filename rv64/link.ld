@@ -21,6 +21,7 @@ SECTIONS {
         __bss_end = .;
     } >ram
     __stack_top = ORIGIN(ram) + LENGTH(ram);
+    ASSERT(__bss_end <= 0x84000000, "image overlaps cartridge area")
     ASSERT(__bss_end <= __stack_top - 1M, "image leaves less than 1 MiB for stack")
     /DISCARD/ : { *(.eh_frame .eh_frame.* .comment) }
 }
