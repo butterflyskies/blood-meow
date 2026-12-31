@@ -4,7 +4,7 @@
 
 **Can you write a scheduler with one word?** Yes. Mind the capitalization.
 
-MEOW is 🦋’s stack language, implemented here in Blood. Each `meow` carries four bits. Blood Meow lets
+MEOW is Lacuna’s stack language, implemented here in Blood. Each `meow` carries four bits. Blood Meow lets
 you write a recipe, run it on Linux, then watch who got a turn and who
 never made it out of the queue.
 
