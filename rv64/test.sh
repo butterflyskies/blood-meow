@@ -71,3 +71,5 @@ printf 'sys8\nsys9\nsys10\nret\n' > "$work/past.masm"
 "$work/meow" -a "$work/past.masm" > "$work/past.meow"
 timed_boot "$work/kitchen.bin" -initrd "$work/past.meow"
 printf '@clock:mtime:10000000\n' | cmp - "$work/serial"
+
+sh rv64/test_overflow.sh "$work"
