@@ -234,7 +234,7 @@ function parse(raw){
   if(1000000000n%hz!==0n)throw Error('Unsupported clock: each tick must equal a whole number of ns.');
   clock={hz,ns:1000000000n/hz};
   if(rows.pop()!=='')throw Error('Incomplete serial trace: missing final LF.');
-  const footer=rows.findIndex(row=>row.startsWith('@dropped:'));
+  const footer=rows.findIndex((row,i)=>i>header&&row.startsWith('@dropped:'));
   if(footer>=0){
    if(footer!==rows.length-1||footer!==header+1+256)throw Error('Expected one final @dropped count after 256 events.');
    const count=/^@dropped:([1-9][0-9]{0,19})$/.exec(rows.pop());

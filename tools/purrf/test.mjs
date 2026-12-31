@@ -83,6 +83,12 @@ assert.equal(parse(prefix + '@1:1:5\n').events.length, 257); // unmarked streams
 assert.equal(boot.dropped, 0n);
 const truncated = parse(prefix + footer);
 assert.equal(truncated.dropped, 1n);
+// Only the serial frames after @clock are protocol. Earlier lines are program output.
+for(const transcript of ['@dropped: coffee\n', '@dropped:99\n']){
+    assert.deepEqual(parse(transcript + clockFixture), clock);
+    assert.deepEqual(parse(transcript + prefix + footer), truncated);
+    assert.throws(() => parse(transcript + fixture)); // JSONL has no transcript
+}
 assert.equal(truncated.events.length, 256);
 assert.deepEqual(truncated.events, complete.events);
 assert.deepEqual(truncated.totals, complete.totals);
@@ -102,7 +108,7 @@ assert.equal(cutoff.counts.done, 0);
 for(const n of ['', '0', '01', '-1', '+1', '1.0', '1 ', ' 1', '1\r', '18446744073709551616', '1'.repeat(21)])
     assert.throws(() => parse(prefix+'@dropped:'+n+'\n'), /dropped count/);
 for(const malformed of [
-    footer+prefix, header+footer, prefix.slice(0,-7)+footer, prefix+'@1:1:5\n'+footer,
+    header+footer, prefix.slice(0,-7)+footer, prefix+'@1:1:5\n'+footer,
     prefix+footer+footer, prefix+footer+'@1:1:5\n', prefix+footer+'\n', prefix+footer.trimEnd(),
     fixture+footer,
 ]) assert.throws(() => parse(malformed));
