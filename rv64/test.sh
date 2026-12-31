@@ -124,6 +124,14 @@ cmp "$work/child.expected" "$work/serial"
 sh rv64/build.sh "$work/child.meow" "$work/child.elf"
 timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial"
 cmp "$work/child.expected" "$work/serial"
+# Syne's first Nine Lives ritual (#20): a real underflow in PID 1, the
+# supervisor keeps its 7, and PID 2 still wakes at its original deadline.
+"$work/meow" -a tests/supervisor.masm > "$work/supervisor.meow"
+timed_boot "$work/kitchen.bin" -initrd "$work/supervisor.meow"
+python3 rv64/check_supervisor.py "$work/serial"
+sh rv64/build.sh "$work/supervisor.meow" "$work/supervisor.elf"
+timed_boot "$work/supervisor.elf"
+python3 rv64/check_supervisor.py "$work/serial"
 # Running out of fuel isn't contained: the fond names the line and stars slot 1.
 "$work/meow" -a tests/child-spin.masm > "$work/spin.meow"
 rc=0
