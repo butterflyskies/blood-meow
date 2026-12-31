@@ -152,7 +152,9 @@ printf '%s\n' 1 7 'still here' > "$work/yield.expected"
 printf '%s\n' -1 'line 48 (resume): stack full' 'still here' > "$work/nested.expected"
 "$work/meow" -a tests/full-nested-fail.masm > "$work/nestedfail.meow"
 cp "$work/nested.expected" "$work/nestedfail.expected"
-for name in yield nested nestedfail; do
+"$work/meow" -a tests/full-ret.masm > "$work/ret.meow"
+printf '%s\n' 0 7 'still here' > "$work/ret.expected"
+for name in yield ret nested nestedfail; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
     cmp "$work/$name.expected" "$work/serial"
     sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
