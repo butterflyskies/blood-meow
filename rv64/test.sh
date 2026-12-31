@@ -41,6 +41,15 @@ printf 'enqueue\t4\nresume\t4\ndone\t4\n' >> "$work/stock.tsv"
 cartridge "$work/stock.meow" "$work/stock.boot" "$work/stock.tsv"
 grep -Fx '[4] vacuum  WHIRRR' "$work/serial"
 
+# Keys from the UART: the same cartridge, compiled ahead of time and loaded.
+"$work/meow" -a tests/keys.masm > "$work/keys.meow"
+printf '104\n105\n-1\n' > "$work/keys.expected"
+sh rv64/build.sh "$work/keys.meow" "$work/keys.bin"
+printf hi | timeout 10 sh rv64/boot.sh "$work/keys.bin" > "$work/serial"
+cmp "$work/keys.expected" "$work/serial"
+printf hi | timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/keys.meow" > "$work/serial"
+cmp "$work/keys.expected" "$work/serial"
+
 # A panic is not a hung guest, a QEMU launch error or an ordinary exit.
 for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     printf '%s\n' "$bad" > "$work/bad.meow"
@@ -66,6 +75,13 @@ for opt in -O0 -O2; do
     timed_boot "$work/clock.elf"
     python3 rv64/check_clock.py "$work/serial"
 done
+# A cat polling for a key, with no key coming, while three cats sleep.
+"$work/meow" -a tests/keywait.masm > "$work/keywait.meow"
+timed_boot "$work/kitchen.bin" -initrd "$work/keywait.meow" < /dev/null
+python3 rv64/check_keywait.py "$work/serial"
+sh rv64/build.sh "$work/keywait.meow" "$work/keywait.elf"
+timed_boot "$work/keywait.elf" < /dev/null
+python3 rv64/check_keywait.py "$work/serial"
 # A stale deadline must not arm an interrupt or enter WFI.
 printf 'sys8\nsys9\nsys10\nret\n' > "$work/past.masm"
 "$work/meow" -a "$work/past.masm" > "$work/past.meow"

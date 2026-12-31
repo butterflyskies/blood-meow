@@ -18,6 +18,11 @@ void uart(word byte) {
     UART[0] = last;
 }
 
+// sys14: the next received byte, or -1 if none is waiting. Never blocks.
+word key(void) {
+    return UART[5] & 0x01 ? UART[0] : ~0UL; // 16550 data ready
+}
+
 static _Noreturn void stop(unsigned int result) {
     while (!(UART[5] & 0x40)) {} // transmitter empty
     FINISHER = result;

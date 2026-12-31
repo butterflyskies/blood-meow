@@ -71,6 +71,27 @@ for N in 0..2147483647. Output is five raw little-endian eBPF instructions,
 not ELF: R1 points to an aligned u32 event tag, R0 returns a boolean.
 This is an offline code generator, not a kernel loader or a kernel verifier.
 
+## Reading keys
+
+Workloads read keys with sys14 (see the workload table under the clock): the
+next byte, or -1 if none is waiting. It never blocks. On RV64 it checks the
+16550 UART once. The hosted VM replays a finite stdin fixture rather than live
+input: it reads stdin to EOF on first use, so `printf hi | ./meow FILE`
+supplies two keys and then -1.
+
+Waiting for a key is recipe policy. Poll, and on -1 park until a short
+deadline (`sleep_until`), so the scheduler can run other cats and wake sleepers
+on time. Don't requeue with a bare `yield`: each empty poll logs yield,
+enqueue and resume, and that filled the 256-event trace before a key held back
+550 ms arrived. A blocking read would stall the whole kitchen: with a key held back 550 ms, a 100 ms sleeper slept
+522 ms and every sleeper missed its deadline. A blocking read will return with
+interrupt-driven input.
+
+- `tests/keys.masm` polls for 104 and 105, then sees -1, for `hi` on every backend.
+- `tests/keywait.masm` is the clock recipe with a cook that checks nine times,
+  with eight 50 ms naps between, for a key that never comes. `rv64/check_keywait.py` requires
+  each sleeper to wake within 1 ms of its deadline.
+
 ## Pack a cat to go
 
 ```sh
@@ -208,7 +229,7 @@ wake order 2, 3, 1. A late dispatcher drains due timers without extra waits.
 CI uses QEMU virtual time so host load doesn't change the expected waits.
 
 The RV64 workload and observer probe have **separate syscall namespaces**.
-These are RV64 workload instructions, not host VM or probe helpers:
+These are workload instructions, not probe helpers. The clock calls are RV64 only:
 
 | MEOW | Stack | Meaning |
 | --- | --- | --- |
@@ -217,6 +238,7 @@ These are RV64 workload instructions, not host VM or probe helpers:
 | sys10 | deadline → | Root idles until this absolute tick; past deadlines return immediately |
 | sys11 | x y → bit | x < y for nonnegative ticks |
 | sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
+| sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys) |
 
 The guest retains the small integer profile: use ticks 0..2147483647
 (about 215 seconds from reset at 10 MHz). No rollover support. Hardware

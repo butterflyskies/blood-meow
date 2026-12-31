@@ -12,6 +12,14 @@ sh hairball/test.sh "$work/meow" "$PWD/MEOW/julia.meow"
 (cd "$work" && env -i ./julia > boot)
 cmp MEOW/boot.txt "$work/boot"
 echo 'PASS standalone Julia boot'
+"$work/meow" -a tests/keys.masm > "$work/keys.meow"
+printf '104\n105\n-1\n' > "$work/keys.expected"
+printf hi | "$work/meow" "$work/keys.meow" > "$work/keys.out"
+cmp "$work/keys.expected" "$work/keys.out"
+printf 'sys14\nsay\nret\n' > "$work/empty.masm"
+"$work/meow" -a "$work/empty.masm" > "$work/empty.meow"
+"$work/meow" "$work/empty.meow" < /dev/null | grep -Fx -- -1
+echo 'PASS hosted keys'
 for p in wait resume; do
     "$work/meow" llvm "probes/$p.meow" > "$work/$p.ll"
     for opt in 0 2; do

@@ -132,6 +132,10 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
     tasks[0].active = true
     let running:Vec<u64> = [0]
     let fuel = limit
+    // sys14 reads stdin to EOF on first use, then hands out one byte per call.
+    let input = std.bytes.Bytes.new()
+    let input_read = false
+    let input_at: u64 = 0
     loop {
         let t = running[running.len()-1]
         let pc = tasks[t].pc
@@ -308,6 +312,16 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                     29 => suspended = t != 0,
                     30 => {
                         fault = vm_show(mem,x,0)
+                    },
+                    45 => {
+                        if !input_read {
+                            input = std.sys.Stdio.read_all_bytes(1048576)?
+                            input_read = true
+                        }
+                        if input_at < input.len() {
+                            tasks[t].stack.push(vm_num(input.byte(input_at).to_i64()))
+                            input_at = input_at + 1
+                        } else { tasks[t].stack.push(vm_num(-1)) }
                     },
                     _ => return "line ${ins.line}: unsupported system instruction",
                 }

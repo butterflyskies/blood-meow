@@ -8,11 +8,13 @@ extern void event(word kind, word pid);
 extern void clock_mode(void), kitchen_idle(word deadline);
 extern word kitchen_now(void);
 extern void uart(word byte);
+extern word key(void);
 extern _Noreturn void panic(void);
 extern word resolve(word label);
 
 enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
+enum { KEY=45 }; // sys14
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
 #define TABLE  (0x83UL << 56)
@@ -137,6 +139,11 @@ void op(word opcode, word arg, word line) {
         if (opcode==11) uart(10);
         return;
     }
+    if (opcode==KEY) {
+        push(key());
+        return;
+    }
+    if (opcode > 30) panic();
     if (opcode==18 || opcode==19) {
         if (used >= OBJECTS) panic();
         word tag=opcode==18 ? VECTOR : TABLE;

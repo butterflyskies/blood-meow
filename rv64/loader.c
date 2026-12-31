@@ -77,7 +77,7 @@ static void decode(const byte *p, const byte *end) {
         if (k==15) k+=digit(&line,stop);
         if (k==30 && line!=stop) {
             k=31+digit(&line,stop);
-            if (k<39 || k>44) panic();
+            if (k<39 || k>45) panic(); // workload sys8 ... sys14
         }
         word a=0;
         if (k==1) a=literal(line,stop);
