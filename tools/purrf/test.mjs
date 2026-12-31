@@ -1,0 +1,75 @@
+// Run with node tools/purrf/test.mjs. Exercise the parser shipped in the offline page.
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import assert from 'node:assert/strict';
+
+const html = readFileSync(new URL('./viewer.html', import.meta.url), 'utf8');
+const model = html.split('const fixture=')[1].split('let trace,active')[0];
+const {parse, fixture, clockFixture} = runInNewContext('const fixture=' + model + '\n;({parse,fixture,clockFixture})', {Blob});
+const boot = parse(fixture);
+assert.equal(boot.events.length, 26);
+assert.equal(boot.counts.resume, 8);
+assert.equal(boot.queued, 0);
+
+const clock = parse(clockFixture);
+assert.equal(clock.events.length, 36);
+assert.equal(clock.span, 300293900n);
+assert.equal(clock.totals.wait, 1454700n);
+assert.equal(clock.totals.sleeping, 599700600n);
+assert.equal(clock.totals.idling, 299410000n);
+assert.equal(clock.counts.interrupt, 3);
+assert.equal(clock.counts.idle, 3);
+assert.equal(clock.events.filter(e=>e.action==='resume' && e.pid==='4').length, 2);
+assert.equal(clock.events.filter(e=>e.action==='wake').map(e=>e.pid).join(','), '2,3,1');
+
+const header = '@clock:mtime:10000000\n';
+const frames = '@0:1:1\n@1:1:3\n@3:1:4\n@6:1:5\n@9:0:6\n@8:0:25\n@7:1:26\n@0:1:30\n@1:1:35\n@5:1:40\n';
+const trace = parse('boot transcript\n' + header + frames);
+assert.equal(trace.totals.wait, 700n); // (3−1) + (35−30) ticks, not wake → resume
+assert.equal(trace.totals.running, 600n);
+assert.equal(trace.totals.sleeping, 2100n);
+assert.equal(trace.counts.resume, 2);
+assert.equal(trace.events.at(-1).t, 4000n);
+assert.equal(trace.queued, 0);
+assert.equal(parse(header + frames).span, 3900n);
+assert.equal(parse(header + '@0:1:18446744073709551615\n').first, 1844674407370955161500n);
+assert.equal(parse(header + frames.replace('@9:0:6\n@8:0:25\n', '')).totals.idling, 0n);
+assert.equal(parse(header + '@8:0:1\n@9:0:2\n').totals.idling, 0n);
+assert.equal(parse('@clock:mtime:1000000\n' + frames).totals.wait, 7000n);
+assert.throws(() => parse('@clock:mtime:3\n' + frames), /Unsupported clock/);
+for (const malformed of [
+    header, frames, header + frames.trimEnd(), header + frames + '\n', header + header + frames,
+    '@clock:mtime:0\n' + frames, '@clock:cycle:10000000\n' + frames, header + '@0:01:3\n',
+    header + '@0:1:1_0\n', header + '@0:1:18446744073709551616\n',
+    header + '@0:18446744073709551616:1\n', header + '@0:1:3\n@1:1:2\n',
+    header + '@0:0:3\n', header + '@9:1:3\n', header + '@8:1:3\n',
+    header + '@7:1:3\n', header + '@6:1:3\n', header + frames.replace('@0:1:30\n', ''),
+    header + frames.replace('@7:1:26\n', ''), header + frames.replace('@3:1:4\n', ''),
+]) assert.throws(() => parse(malformed), /./, malformed);
+
+// Reject overlap at either boundary, even when the trace ends before either interval closes.
+const running = '@0:1:1\n@1:1:2\n';
+const idle = '@9:0:3\n';
+for(const end of ['', '@8:0:5\n@5:1:6\n']){
+    assert.throws(() => parse(header + running + idle + end), /idle while a task is running/);
+    assert.throws(() => parse(header + '@0:1:1\n' + idle + '@1:1:4\n' + end), /hart is idle/);
+}
+assert.throws(() => parse(header + idle + '@0:1:3\n'), /hart is idle/);
+assert.equal(parse(header + idle).lanes.get('0').parts.at(-1).open, true);
+assert.equal(parse(header + running).lanes.get('1').parts.at(-1).open, true);
+
+// Equal deadlines: one alarm, two wakes. Each runnable wait starts at its own enqueue.
+const twins = parse(header + '@0:2:0\n@1:2:0\n@3:2:9\n@6:2:10\n@0:3:11\n@1:3:11\n@3:3:19\n@6:3:20\n'
+    + '@9:0:30\n@8:0:1000\n@7:2:1001\n@0:2:1002\n@7:3:1003\n@0:3:1004\n'
+    + '@1:2:1110\n@5:2:1500\n@1:3:1696\n@5:3:1700\n');
+assert.equal(twins.events.at(-4).dt, 10800n);
+assert.equal(twins.events.at(-2).dt, 69200n);
+assert.equal(twins.totals.wait, 80000n);
+assert.equal(twins.totals.sleeping, 197400n);
+assert.equal(twins.totals.idling, 97000n);
+
+const tasks = n => Array.from({length:n}, (_,i) => '@0:'+(i+1)+':1\n').join('');
+assert.equal(parse(header + tasks(512)).lanes.size, 512);
+assert.equal(parse(header + tasks(511) + idle).lanes.size, 512);
+assert.throws(() => parse(header + tasks(512) + idle), /Limit of 512 lanes/);
+assert.throws(() => parse(header + tasks(513)), /Limit of 512 lanes/);
