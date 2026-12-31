@@ -1,0 +1,261 @@
+# Blood Meow reference
+
+[Back to the quickstart](README.md)
+
+## First boot
+
+Install Blood 0.0.29 (with its std-store) and Clang on PATH. On Linux:
+
+```sh
+./build.sh
+./meow MEOW/julia.meow
+./meow -d MEOW/julia.meow
+./meow -a probes/wait.masm > wait.meow
+./meow trace MEOW/julia.meow wait.meow > julia.jsonl
+./meow stats MEOW/julia.meow wait.meow
+./meow bpf probes/resume.meow > resume.bpf
+./test.sh  # also needs Python 3 for assertions, not for the VM
+```
+
+Uppercase letters set bits (M=8, E=4, O=2, W=1). Each word is a nibble.
+Use the .masm listings to follow the instructions. The VM implements the 31
+base instructions with signed 64-bit numbers, shared collections and cooperative
+fibers. It is for trusted programs: the million-instruction limit is not a memory
+or wall-time sandbox. Deeply nested values and formatting can differ from Python.
+
+## Following a Blood Trail
+
+The trace and stats modes write the boot to stderr. Trace writes one JSON object
+per recorded event to stdout: event, pid, t_ns (monotonic nanoseconds relative to
+trace start, including instrumentation overhead). This follows Julia's scheduler
+convention, not arbitrary OS tasks: global 2 is the ready queue and a shifted
+PID must match the process table fiber before resume.
+
+The wait probe counts **enqueue, resume, cancel, yield, fault, done** in that
+order (tags 0–5). Julia gives [9,8,1,5,1,2]. Eight completed waits go into
+buckets cut at 1, 10, 100 and 1000 microseconds (boundary goes into the higher
+bucket). PID 4 was cancelled before running; it contributes no sample.
+The stats field waiting counts remaining timers; lost counts records beyond
+the first 4096. The CLI buffers output until the workload finishes.
+
+| Probe instruction | Effect |
+|---|---|
+| sys9 / sys10 | Push current event tag / timestamp in ns |
+| sys11 | Count this event |
+| sys12 | Pop elapsed ns into the histogram |
+| sys13 | Record this event |
+| sys14 / sys15 | Pop and save a timestamp by PID / consume it and push it |
+
+Observer probes run once per event. The verifier permits at most 128 instructions,
+eight stack slots, forward-only unless, label, nonnegative num, sub, eq, drop,
+these seven helpers and empty-stack ret. Paths must agree on depth. Missing or
+duplicate timers, more than 4096 simultaneous timers and subtraction underflow
+fail the probe. No network, sleeping or callbacks into the workload.
+
+The separate bpf command accepts only the predicate **sys9; num N; eq; ret**
+for N in 0..2147483647. Output is five raw little-endian eBPF instructions,
+not ELF: R1 points to an aligned u32 event tag, R0 returns a boolean.
+This is an offline code generator, not a kernel loader or a kernel verifier.
+
+## Reading keys
+
+Workloads read keys with sys14 (see the workload table under the clock): the
+next byte, or -1 if none is waiting. It never blocks. On RV64 it checks the
+16550 UART once. The hosted VM replays a finite stdin fixture rather than live
+input: it reads stdin to EOF on first use, so `printf hi | ./meow FILE`
+supplies two keys and then -1.
+
+Waiting for a key is recipe policy. Poll, and on -1 park until a short
+deadline (`sleep_until`), so the scheduler can run other cats and wake sleepers
+on time. Don't requeue with a bare `yield`: each empty poll logs yield,
+enqueue and resume, and that filled the 256-event trace before a key held back
+550 ms arrived. A blocking read would stall the whole kitchen: with a key held back 550 ms, a 100 ms sleeper slept
+522 ms and every sleeper missed its deadline. A blocking read will return with
+interrupt-driven input.
+
+- `tests/keys.masm` polls for 104 and 105, then sees -1, for `hi` on every backend.
+- `tests/keywait.masm` is the clock recipe with a cook that checks nine times,
+  with eight 50 ms naps between, for a key that never comes. `rv64/check_keywait.py` requires
+  each sleeper to wake within 1 ms of its deadline.
+
+## Pack a cat to go
+
+```sh
+./meow-build MEOW/julia.meow -o julia
+./julia
+```
+
+This builds a native executable for the build host with the decoded program
+and VM inside. It needs compatible system libraries, not Blood or the input
+file, to run. Text operands enter generated source only as numeric UTF-8 bytes.
+Instruction dispatch still happens in the VM; this is packaging, not native
+lowering of each opcode.
+
+## Compile a probe
+
+```sh
+./meow llvm probes/wait.meow > wait.ll
+clang -O2 llvm/replay.c wait.ll -o replay
+./replay wait < tests/julia.tsv
+```
+
+LLVM lowering supports the observer subset and the tag predicate. The test
+host supplies the helpers and synthetic timestamps. It checks both examples
+at -O0 and -O2. This does not lower Julia itself to LLVM.
+
+## WebAssembly
+
+With Clang's wasm32 backend, wasm-ld (or WASM_LD) and Node 22:
+
+```sh
+mkdir -p out
+sh wasm/check.sh out
+```
+
+The optional output directory keeps both modules. No npm packages or WASI.
+Call purrf_probe(0, kind, pid, now_ns) with BigInt for the last three arguments.
+The resume module has no imports. The wait module uses the five host helpers
+in wasm/replay.mjs. Only probes compile to WebAssembly, not the VM.
+
+## Julia on bare-metal RV64
+
+```sh
+sh rv64/build.sh
+sh rv64/boot.sh
+sh rv64/test.sh
+```
+
+Requires Blood 0.0.29, Clang with RISC-V support, ld.lld and
+qemu-system-riscv64. Tests also use Python 3 and GNU timeout/sed.
+[QEMU virt](https://www.qemu.org/docs/master/system/riscv/virt.html), one hart,
+128 MiB RAM, no firmware, disk, network, libc or guest interpreter. Entry at
+0x80000000 sets the stack, clears BSS and enters compiled Julia. The default
+output is out/julia.elf. To compile another trusted input in the same subset,
+run sh rv64/build.sh INPUT.meow OUTPUT.elf (or OUTPUT.bin for a flat image) and sh rv64/boot.sh OUTPUT.elf.
+
+Blood runs on the host. It lowers MEOW to LLVM blocks, including arithmetic,
+branches and calls. Returns and fiber changes dispatch by saved continuation.
+Freestanding C helpers provide tagged values, fixed storage, fiber state,
+tracing, serial output and the QEMU finisher. Julia owns the process table,
+scheduling, cancellation, fault handling and reaping. Cooperative only; no
+preemption, memory isolation or general-purpose OS services.
+
+This is a trusted Julia demo profile, **not a sandbox**. Use small integers
+(32-bit including intermediate results), integer tests and keys, NUL-free
+text and numeric or handle equality. No arbitrary arithmetic on handles.
+Unlike the host VM, collection errors and resource exhaustion panic.
+Limits: 8 task slots including main, 8 frames and 32 operands per task,
+8 slots per frame, 16 collections of 16 entries, no reclamation.
+The guest records up to 256 events and prints @kind:pid:cycle after boot;
+the counter is guest rdcycle, **not nanoseconds**. No wall-time claim.
+
+When either the cycle or clock trace fills, the guest keeps running. On
+normal exit it prints the first 256 events and, only if events were lost,
+one final `@dropped:N` line (positive decimal count, saturating at uint64
+maximum, LF terminated). An open interval at the cutoff describes the last
+recorded state, not the task's final state. The footer counts missing events,
+not elapsed time. Panic output does not pass through normal trace export.
+
+The tests boot Julia at -O0 and -O2 and compare all 499 bytes and 26 events.
+Then they cancel the soufflé instead of the vacuum in MEOW alone. The vacuum
+must run, and the new transcript must match the host VM.
+
+## The kitchen: MEOW cartridge ABI v0
+
+An alternative to compiling a new native image for each recipe. The same
+flat kernel decodes raw .meow at boot; QEMU transports the file unchanged
+via -initrd. There is no filesystem, ELF application loader or guest shell.
+
+```sh
+sh rv64/kitchen.sh
+sh rv64/boot.sh out/kitchen.bin MEOW/julia.meow
+./build.sh
+sh rv64/stock.sh > out/stock.masm
+./meow -a out/stock.masm > out/stock.meow
+sh rv64/boot.sh out/kitchen.bin out/stock.meow
+```
+
+* Entry: one trusted cartridge from the virt device tree's /chosen
+  linux,initrd-start and linux,initrd-end. No arguments or inherited object
+  handles. Execution begins at instruction zero with empty stack and unset
+  locals/globals. Serial output is implicit; say adds LF and show does not.
+* Wire format: one case-sensitive MEOW instruction per nonblank line, CR,
+  LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
+  Text is NUL-free UTF-8. Use the 31 base instructions or the clock extension below. Limit 64 KiB,
+  512 instructions, 4096 decoded text bytes including terminators, signed
+  32-bit numbers, integer truth and equality, explicit ret, 1M instructions.
+  The fixed pools and trusted-input constraints above still apply.
+* call saves a continuation and supplies fresh locals on the same operand
+  stack. fiber pops an initial value then a label, and returns a handle.
+  The child starts with just that value. Globals and collection handles
+  are shared. resume consumes a handle. yield preserves the next PC, frames
+  and stack and returns 1 to the caller. Completion returns 0. A child's
+  explicit fail with a text message returns a diagnostic followed by -1.
+  Returning from the root finishes the trace and exits. Invalid input or
+  exhausted pools can stop the whole guest with ! and a failed exit.
+* Julia owns scheduling. The optional reconstitute.masm fragment saves
+  a queued process record in global 3, then calls Julia's usual cancellation
+  and scheduling code. It restores the retained, unstarted fiber under the
+  same PID and runs the scheduler again. It cannot rewind a completed fiber.
+  The reference trace gains enqueue, resume and done for PID 4, in that order.
+
+## Clock ritual: three sleepers and a cook
+
+```sh
+sh rv64/kitchen.sh
+sh rv64/boot.sh out/kitchen.bin MEOW/clock.meow
+sh rv64/build.sh MEOW/clock.meow out/clock.elf
+sh rv64/boot.sh out/clock.elf
+```
+
+[The recipe](MEOW/clock.masm) implements sleep_until, a ready FIFO and
+a list of sleepers in MEOW. Deadlines are 300, 100 and 200 ms from a common
+epoch on QEMU virt. The cook gets two turns while the others sleep. Expect
+wake order 2, 3, 1. A late dispatcher drains due timers without extra waits.
+CI uses QEMU virtual time so host load doesn't change the expected waits.
+
+The RV64 workload and observer probe have **separate syscall namespaces**.
+These are workload instructions, not probe helpers. The clock calls are RV64 only:
+
+| MEOW | Stack | Meaning |
+| --- | --- | --- |
+| sys8 | — | Root opts into clock mode once, before events and other clock calls |
+| sys9 | → ticks | Read hart 0's monotonic mtime |
+| sys10 | deadline → | Root idles until this absolute tick; past deadlines return immediately |
+| sys11 | x y → bit | x < y for nonnegative ticks |
+| sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
+| sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys) |
+
+The guest retains the small integer profile: use ticks 0..2147483647
+(about 215 seconds from reset at 10 MHz). No rollover support. Hardware
+registers are 64-bit. This is a short boot experiment, not an uptime service.
+
+The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
+with global MIE clear across WFI so an alarm cannot be handled just before
+the hart goes to sleep. The delivery window after WFI lets the machine trap
+acknowledge the alarm and return. Unexpected traps panic. There is no
+preemption: a fiber that never yields still monopolizes the machine.
+
+**Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
+
+```
+!
+@fond:runtime                      or  @fond:trap:mcause:mepc:mtval
+@task*:slot:pid:sp:fp:active:closed    (* marks the running slot)
+@stack:slot:value...                   bottom first, raw 64-bit words
+```
+
+One `@task`/`@stack` pair per slot in use. Stack values are raw words printed
+unsigned: -1 is 18446744073709551615, and a string, vector, map or fiber is a
+large number whose top byte is its type tag (0x81 to 0x84). Trap registers appear only when
+`kitchen_trap` itself panicked on an unexpected cause; after an acknowledged
+alarm they still describe that alarm, so a later runtime fault says `runtime`.
+A fault while writing the fond stops without finishing it.
+
+Clock streams start after the transcript with `@clock:mtime:10000000` and
+use `@kind:pid:ticks` (LF, decimal; 100 ns per tick). Without sys8 the old
+cycle stream is unchanged. Kinds 0–5 are enqueue, resume, cancel, yield,
+fault, done. Kinds 6–9 are sleep, wake, interrupt, idle. PID 0 is the hart.
+A sleeper yields before sleep and wakes before enqueue. Count ready wait
+from enqueue to resume, not from sleep. Idle to interrupt measures the
+wait interval including setup and trap overhead, not just WFI residency.
