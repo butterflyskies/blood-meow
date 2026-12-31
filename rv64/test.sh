@@ -132,14 +132,17 @@ sh rv64/build.sh "$work/add.meow" "$work/add.elf"
 timeout 10 sh rv64/boot.sh "$work/add.elf" > "$work/serial"
 cmp "$work/add.expected" "$work/serial"
 # A parent with no room for the result faults at its own resume.
-"$work/meow" -a tests/full-parent.masm > "$work/full.meow"
-sh rv64/build.sh "$work/full.meow" "$work/full.elf"
+# A fault and an explicit fail take different routes, so both are checked.
 printf '@fond:runtime\n@line:37\n' > "$work/full.fond"
-for boot in "$work/kitchen.bin $work/full.meow" "$work/full.elf"; do
-    rc=0
-    timeout 10 sh rv64/boot.sh $boot > "$work/serial" || rc=$?
-    test "$rc" = 1
-    sed -n 2,3p "$work/serial" | cmp "$work/full.fond" -
+for name in full-parent full-fail; do
+    "$work/meow" -a "tests/$name.masm" > "$work/$name.meow"
+    sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
+    for boot in "$work/kitchen.bin $work/$name.meow" "$work/$name.elf"; do
+        rc=0
+        timeout 10 sh rv64/boot.sh $boot > "$work/serial" || rc=$?
+        test "$rc" = 1
+        sed -n 2,3p "$work/serial" | cmp "$work/full.fond" -
+    done
 done
 # A full parent can still resume a child that yields, and a full parent that
 # isn't the root takes the fault itself.
@@ -147,7 +150,9 @@ done
 printf '%s\n' 1 7 'still here' > "$work/yield.expected"
 "$work/meow" -a tests/full-nested.masm > "$work/nested.meow"
 printf '%s\n' -1 'line 48 (resume): stack full' 'still here' > "$work/nested.expected"
-for name in yield nested; do
+"$work/meow" -a tests/full-nested-fail.masm > "$work/nestedfail.meow"
+cp "$work/nested.expected" "$work/nestedfail.expected"
+for name in yield nested nestedfail; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
     cmp "$work/$name.expected" "$work/serial"
     sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"

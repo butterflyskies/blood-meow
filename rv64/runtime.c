@@ -53,18 +53,22 @@ static Task *task(void);
 // on at the parent's next instruction. The failing instruction is abandoned.
 // A fault in the root, or while unwinding, still stops the machine with a fond.
 // A parent with no room for both words faults instead, at its own resume.
+// Both routes to leave(FAULT), trip() and fail_at(), check that first.
+_Noreturn void trip(const char *why);
+static void make_room(void) {
+    Task *t=task(), *up=&tasks[t->parent];
+    if (up->sp+2 <= STACK) return;
+    t->active=0;
+    t->closed=1;
+    if (t->pid) event(FAULT,t->pid);
+    current=t->parent;
+    kitchen_line=up->resumed_at;
+    kitchen_op=28;
+    trip("stack full");
+}
 _Noreturn void trip(const char *why) {
     if (!current || unwinding) panic();
-    Task *t=task(), *up=&tasks[t->parent];
-    if (up->sp+2 > STACK) {
-        t->active=0;
-        t->closed=1;
-        if (t->pid) event(FAULT,t->pid);
-        current=t->parent;
-        kitchen_line=up->resumed_at;
-        kitchen_op=28;
-        trip("stack full");
-    }
+    make_room();
     unwinding=1;
     char *p=task()->diagnostic, *last=p+sizeof task()->diagnostic-1;
     const char *parts[]={"line ",0," (",0,"): ",why};
@@ -342,6 +346,7 @@ word yield_at(word next) {
 word fail_at(word line) {
     if (!current) panic();
     const char *message=string(pop());
+    make_room();
     char *p=task()->diagnostic;
     for (const char *s="line "; *s;) *p++=*s++;
     p=decimal(p,line);
