@@ -105,9 +105,13 @@ independently and don’t run each other’s recipes.
 
 ## License
 
-[Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), whichever you prefer.
+**Artwork:** [Cath Palug](docs/cath-palug.png) by Lacuna is licensed under
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+
+**Code and documentation:** [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT),
+whichever you prefer.
 
 Unless you explicitly state otherwise, any contribution intentionally
-submitted for inclusion in the work by you, as defined in the Apache-2.0
+submitted for inclusion in the code or documentation by you, as defined in the Apache-2.0
 license, shall be dual licensed as above, without any additional terms or
 conditions.
