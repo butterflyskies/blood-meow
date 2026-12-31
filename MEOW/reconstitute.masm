@@ -18,5 +18,7 @@ put
 global 2
 num 4
 append
+num 4
+sys5
 call 40
 ret

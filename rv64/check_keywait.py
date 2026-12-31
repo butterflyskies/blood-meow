@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-prefix = b'awake 2\nawake 3\nawake 1\nno key\nidle\n@clock:mtime:10000000\n'
+prefix = b'awake 2\nawake 3\nawake 1\nno key\nidle\n@clock:mtime:10000000\n@enqueue:recipe\n'
 delay = {1: 3_000_000, 2: 1_000_000, 3: 2_000_000}  # ticks, from clock.masm
 late = 10_000  # 1 ms at 10 MHz
 

@@ -8,7 +8,6 @@ map
 save 1
 vector
 save 2
-
 text "knead"
 num 60
 num 3
@@ -29,8 +28,10 @@ num 90
 num 0
 call 10
 call 30
+
 call 20
 call 40
+
 call 20
 ret
 
@@ -51,7 +52,9 @@ dup
 text "ready"
 append
 dup
+global 0
 load 0
+sys7
 append
 store 2
 global 1
@@ -61,6 +64,8 @@ put
 global 2
 global 0
 append
+global 0
+sys5
 text "forked "
 show
 global 0
@@ -71,7 +76,6 @@ load 1
 say
 global 0
 ret
-
 # ps, called between dispatches
 label 20
 text "processes: "
@@ -118,13 +122,14 @@ eq
 unless 21
 label 22
 ret
-
 # kill(queued PID)
 label 30
 store 0
 global 2
 load 0
 remove
+load 0
+sys6
 text "killed "
 show
 load 0
@@ -132,7 +137,6 @@ say
 load 0
 call 50
 ret
-
 # scheduler. local 0=PID 1=record 2=status
 label 40
 global 2
@@ -179,15 +183,17 @@ put
 global 2
 load 0
 append
+load 0
+sys5
 jump 40
-
+# Normal completion.
 label 42
 text "done"
 say
 load 0
 call 50
 jump 40
-
+# Child fault; report the original line before reaping.
 label 43
 text "fault: "
 show
@@ -195,12 +201,11 @@ say
 load 0
 call 50
 jump 40
-
+# Ready queue is empty.
 label 44
 text "idle. the counter is clear."
 say
 ret
-
 # reap(PID)
 label 50
 store 0
@@ -214,13 +219,12 @@ global 1
 load 0
 delete
 ret
-
 # knead and proof share a countdown across yields
 label 60
 text "making biscuits"
 store 1
 jump 100
-
+# Proof uses the same countdown.
 label 70
 text "waiting for dough to rise"
 store 1

@@ -27,9 +27,18 @@ or wall-time sandbox. Deeply nested values and formatting can differ from Python
 
 The trace and stats modes write the boot to stderr. Trace writes one JSON object
 per recorded event to stdout: event, pid, t_ns (monotonic nanoseconds relative to
-trace start, including instrumentation overhead). This follows Julia's scheduler
-convention, not arbitrary OS tasks: global 2 is the ready queue and a shifted
-PID must match the process table fiber before resume.
+trace start, including instrumentation overhead). Enqueue rows also carry
+`"enqueue_source":"recipe"`. Treat a missing source as unknown, even if
+another row in the file has one. Earlier versions inferred queue activity
+from globals 1 and 2. Old recipes still run, but must opt in to emit these
+events. Moving a vector between globals no longer changes the trace.
+
+A recipe announces an enqueue or cancellation **after** updating its queue
+and binds a positive PID (1..2147483647) to a live, inactive fiber with
+`sys7`. The binding survives yield. The runtime observes resume, yield,
+fault and completion of bound fibers; unbound fibers run silently.
+Bindings and queue announcements are the scheduler’s claims, not proof
+of queue contents or unique identity. The recipe owns PID allocation.
 
 The wait probe counts **enqueue, resume, cancel, yield, fault, done** in that
 order (tags 0–5). Julia gives [9,8,1,5,1,2]. Eight completed waits go into
@@ -181,7 +190,7 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   locals/globals. Serial output is implicit; say adds LF and show does not.
 * Wire format: one case-sensitive MEOW instruction per nonblank line, CR,
   LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
-  Text is NUL-free UTF-8. Use the 31 base instructions or the clock extension below. Limit 64 KiB,
+  Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 64 KiB,
   512 instructions, 4096 decoded text bytes including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret, 1M instructions.
   The fixed pools and trusted-input constraints above still apply.
@@ -219,6 +228,9 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 
 | MEOW | Stack | Meaning |
 | --- | --- | --- |
+| sys5 | pid → | Announce enqueue (hosted and RV64) |
+| sys6 | pid → | Announce cancellation (hosted and RV64) |
+| sys7 | pid fiber → fiber | Bind a PID for subsequent transitions (hosted and RV64) |
 | sys8 | — | Root opts into clock mode once, before events and other clock calls |
 | sys9 | → ticks | Read hart 0's monotonic mtime |
 | sys10 | deadline → | Root idles until this absolute tick; past deadlines return immediately |
@@ -253,8 +265,11 @@ alarm they still describe that alarm, so a later runtime fault says `runtime`.
 A fault while writing the fond stops without finishing it.
 
 Clock streams start after the transcript with `@clock:mtime:10000000` and
-use `@kind:pid:ticks` (LF, decimal; 100 ns per tick). Without sys8 the old
-cycle stream is unchanged. Kinds 0–5 are enqueue, resume, cancel, yield,
+use `@kind:pid:ticks` (LF, decimal; 100 ns per tick). Without sys8 the third field is cycles.
+When at least one event is recorded, `@enqueue:recipe` precedes the first
+frame, after the clock header if present. This marks the source of all
+enqueues in this capture. It takes no event slot. Older unmarked captures
+have unknown enqueue provenance. Kinds 0–5 are enqueue, resume, cancel, yield,
 fault, done. Kinds 6–9 are sleep, wake, interrupt, idle. PID 0 is the hart.
 A sleeper yields before sleep and wakes before enqueue. Count ready wait
 from enqueue to resume, not from sleep. Idle to interrupt measures the

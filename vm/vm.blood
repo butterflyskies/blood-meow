@@ -6,7 +6,7 @@ struct VmObject { keys: Vec<VmVal>, items: Vec<VmVal> }
 struct VmFrame { back: u64, slots: Map<i64,VmVal> }
 struct VmFiber {
     pc: u64, stack: Vec<VmVal>, frames: Vec<VmFrame>,
-    active: bool, closed: bool, pending: i64, pid: i64
+    active: bool, closed: bool, pid: i64
 }
 struct VmArena { texts: Vec<str>, objects: Vec<VmObject> }
 
@@ -23,7 +23,7 @@ fn vm_frame(back:u64) -> VmFrame {
 }
 
 fn vm_fiber(pc:u64) -> VmFiber {
-    VmFiber { pc, stack: [], frames: [vm_frame(0)], active: false, closed: false, pending: -1, pid: -1 }
+    VmFiber { pc, stack: [], frames: [vm_frame(0)], active: false, closed: false, pid: -1 }
 }
 
 fn vm_size(mem:VmArena, v:VmVal) -> i64 {
@@ -104,25 +104,10 @@ fn vm_erase(mut rows:Vec<VmVal>, index:u64) {
 fn vm_arity(op:i64) -> u64 {
     match op {
         21 => 3,
-        15 | 16 | 17 | 20 | 22 | 23 | 25 | 27 => 2,
-        3 | 5 | 8 | 11 | 12 | 13 | 14 | 24 | 26 | 28 | 30 => 1,
+        15 | 16 | 17 | 20 | 22 | 23 | 25 | 27 | 38 => 2,
+        3 | 5 | 8 | 11 | 12 | 13 | 14 | 24 | 26 | 28 | 30 | 36 | 37 => 1,
         _ => 0,
     }
-}
-
-// Julia's ABI: queue entries are numeric PIDs; process table entries
-// are [name, state, fiber]. Do not attribute an unrelated resume.
-fn vm_matches(mem:VmArena, shared:Map<i64,VmVal>, pid:i64, child:VmVal) -> bool {
-    if pid < 0 { return false }
-    let table = shared.get(1) ?? vm_num(0)
-    if table.tag != 3 { return false }
-    let rows = mem.objects[table.n.to_u64()]
-    let i = vm_find(mem,rows.keys,vm_num(pid))
-    if i == rows.items.len() { return false }
-    let rec = rows.items[i]
-    if rec.tag != 2 { return false }
-    let fields = mem.objects[rec.n.to_u64()].items
-    fields.len() > 2 && fields[2] == child
 }
 
 fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
@@ -160,7 +145,6 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                 if arity >= 3 { z = tasks[t].stack.pop() ?? vm_num(0) }
                 if arity >= 2 { y = tasks[t].stack.pop() ?? vm_num(0) }
                 if arity >= 1 { x = tasks[t].stack.pop() ?? vm_num(0) }
-                let queue = x.tag == 2 && (shared.get(2) ?? vm_num(0)) == x
                 match op {
                     0 => tasks[t].stack.push(vm_num(a)),
                     1 => {
@@ -261,7 +245,6 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                             let obj = x.n.to_u64()
                             if op == 23 {
                                 mem.objects[obj].items.push(y)
-                                if queue && y.tag == 0 { vm_event(mut trace,"enqueue",y.n) }
                             } else {
                                 let i = if op == 24 { 0 } else { vm_find(mem,mem.objects[obj].items,y) }
                                 if i == mem.objects[obj].items.len() {
@@ -269,10 +252,7 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                                 } else {
                                     let value = mem.objects[obj].items[i]
                                     vm_erase(mut mem.objects[obj].items,i)
-                                    if op == 24 {
-                                        tasks[t].stack.push(value)
-                                        if queue { tasks[t].pending = if value.tag == 0 { value.n } else { -1 } }
-                                    } else if queue && value.tag == 0 { vm_event(mut trace,"cancel",value.n) }
+                                    if op == 24 { tasks[t].stack.push(value) }
                                 }
                             }
                         }
@@ -296,14 +276,10 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                         else {
                             let id = x.n.to_u64()
                             if tasks[id].active { fault = "generator already executing" }
+                            else if tasks[id].closed { tasks[t].stack.push(vm_num(0)) }
                             else {
-                                let pid = tasks[t].pending
-                                tasks[id].pid = -1
-                                if vm_matches(mem,shared,pid,x) {
-                                    tasks[t].pending = -1
-                                    tasks[id].pid = pid
-                                    vm_event(mut trace,"resume",pid)
-                                }
+                                let pid = tasks[id].pid
+                                if pid > 0 { vm_event(mut trace,"resume",pid) }
                                 tasks[id].active = true
                                 running.push(id)
                             }
@@ -312,6 +288,21 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                     29 => suspended = t != 0,
                     30 => {
                         fault = vm_show(mem,x,0)
+                    },
+                    // Recipes announce queue changes and bind PIDs independently of storage.
+                    36 | 37 | 38 => {
+                        if x.tag != 0 || x.n <= 0 || x.n > 2147483647 { fault = "expected PID in 1..2147483647" }
+                        else if op != 38 {
+                            vm_event(mut trace,if op == 36 { "enqueue" } else { "cancel" },x.n)
+                        } else if y.tag != 4 { fault = "expected fiber" }
+                        else {
+                            let id = y.n.to_u64()
+                            if tasks[id].active || tasks[id].closed { fault = "expected inactive live fiber" }
+                            else {
+                                tasks[id].pid = x.n
+                                tasks[t].stack.push(y)
+                            }
+                        }
                     },
                     45 => {
                         if !input_read {
@@ -333,7 +324,7 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
         if done || suspended || !fault.is_empty() {
             if t == 0 { return fault }
             let pid = tasks[t].pid
-            if pid >= 0 { vm_event(mut trace,if suspended { "yield" } else if done { "done" } else { "fault" },pid) }
+            if pid > 0 { vm_event(mut trace,if suspended { "yield" } else if done { "done" } else { "fault" },pid) }
             tasks[t].active = false
             tasks[t].closed = !suspended
             let _ = running.pop() ?? 0

@@ -62,6 +62,84 @@ assert all(type(t) is int and t >= 0 for t in times) and times == sorted(times)
 actual = [(e["event"], e["pid"]) for e in events]
 assert actual == expected, actual
 
+for event in events:
+    if event["event"] == "enqueue":
+        assert event["enqueue_source"] == "recipe", event
+    else:
+        assert "enqueue_source" not in event, event
+
+# Moving the process table and ready queue must not change scheduler events.
+slots = {"global 1": "global 6", "save 1": "save 6", "global 2": "global 7", "save 2": "save 7"}
+lines = julia.with_suffix(".masm").read_text(encoding="utf-8").splitlines()
+assert slots.keys() <= set(lines)
+moved = assemble("moved", "\n".join(slots.get(line, line) for line in lines) + "\n")
+relocated = run("trace", moved, wait)
+assert relocated.stderr == boot
+assert [(e["event"], e["pid"]) for e in map(json.loads, relocated.stdout.splitlines())] == expected
+
+# A vector in global 2 is just a vector, even for append, remove and shift.
+scratch = assemble("scratch", """vector
+save 2
+global 2
+num 7
+append
+global 2
+num 7
+remove
+global 2
+num 8
+append
+global 2
+shift
+say
+ret
+""")
+quiet = run("trace", scratch, wait)
+assert quiet.stdout == b"" and quiet.stderr == b"8\n"
+
+# A bound handle keeps its PID across yield. A second resume after completion
+# returns zero without inventing another turn. No queue or process table here.
+bound = assemble("bound", """num 2147483647
+num 1
+num 0
+fiber
+sys7
+num 2147483647
+sys5
+dup
+resume
+say
+num 2147483647
+sys5
+dup
+resume
+say
+resume
+say
+ret
+label 1
+yield
+ret
+""")
+turns = run("trace", bound, wait)
+assert turns.stderr == b"1\n0\n0\n"
+assert [(e["event"], e["pid"]) for e in map(json.loads, turns.stdout.splitlines())] == [
+    (event, 2147483647) for event in ("enqueue", "resume", "yield", "enqueue", "resume", "done")
+]
+
+for op in ("sys5", "sys6", "sys7"):
+    for pid in ("num 0", "num 0\nnum 1\nsub", "num 2147483648", 'text "1"'):
+        handle = "num 1\nnum 0\nfiber\n" if op == "sys7" else ""
+        bad = assemble("bad-pid", f"{pid}\n{handle}{op}\nret\nlabel 1\nret\n")
+        assert b"expected PID in 1..2147483647" in run(bad, reject=True).stderr
+    assert b"pop from empty list" in run(assemble("missing", op + "\n"), reject=True).stderr
+bad_handle = assemble("bad-handle", "num 1\nnum 1\nsys7\n")
+assert b"expected fiber" in run(bad_handle, reject=True).stderr
+closed = assemble("closed", "num 2\nnum 1\nnum 0\nfiber\ndup\nresume\ndrop\nsys7\nret\nlabel 1\nret\n")
+assert b"expected inactive live fiber" in run(closed, reject=True).stderr
+active = assemble("active", "num 1\nnum 0\nfiber\ndup\nsave 0\nresume\nsay\nsay\nret\nlabel 1\nnum 2\nglobal 0\nsys7\n")
+assert run(active).stdout == b"-1\nline 13 (sys7): expected inactive live fiber\n"
+
 stats = json.loads(run("stats", julia, wait).stdout)
 assert stats["counts"] == [9, 8, 1, 5, 1, 2], stats
 assert stats["waiting"] == 0 and stats["lost"] == 0, stats

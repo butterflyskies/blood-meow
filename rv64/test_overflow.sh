@@ -4,22 +4,17 @@ set -eu
 work=$1
 base="$work/overflow"
 
-# Each append emits one enqueue. Shift is silent, keeps the vector bounded,
-# and gives us the actual PID to advance and print at the end of the run.
+# One explicit enqueue per iteration, no queue object or global layout.
 for total in 256 257 1000; do
     cat > "$base.masm" <<EOF
-vector
-save 2
 num 0
 store 0
 label 1
-global 2
 load 0
 num 1
 add
-append
-global 2
-shift
+dup
+sys5
 dup
 store 0
 num $total

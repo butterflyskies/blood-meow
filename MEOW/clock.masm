@@ -44,7 +44,9 @@ dup
 num 0
 append
 dup
+global 0
 load 0
+sys7
 append
 store 1
 global 1
@@ -54,6 +56,8 @@ put
 global 2
 global 0
 append
+global 0
+sys5
 ret
 
 # Drain due timers before choosing a ready task. Locals 0 PID, 1 record,
@@ -123,6 +127,8 @@ sys13
 global 2
 load 2
 append
+load 2
+sys5
 jump 20
 
 # No timers left: an empty ready queue means all tasks have finished.
@@ -167,6 +173,8 @@ label 33
 global 2
 load 0
 append
+load 0
+sys5
 jump 20
 label 34
 drop
