@@ -7,18 +7,19 @@ priv fn cli_error(message: str) -> u8 needs { std.sys.Stdio } {
 
 priv fn cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
     fails { std.sys.IoError, std.Malformed } {
-    let usage = "usage: meow FILE | meow -a FILE | meow -d FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE"
+    let usage = "usage: meow FILE | meow -a FILE | meow -d FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE | meow llvm FILE"
     if args.is_empty() { return cli_error(usage) }
     let cmd = args[0]
     if cmd == "-h" || cmd == "--help" {
         std.sys.Stdio.write_out("$usage\n")?
         return 0
     }
-    if cmd == "-a" || cmd == "-d" || cmd == "bpf" {
+    if cmd == "-a" || cmd == "-d" || cmd == "bpf" || cmd == "llvm" {
         if args.len() != 2 { return cli_error(usage) }
         let src = std.sys.Fs.read_text(args[1])?
         if cmd == "-a" { std.sys.Stdio.write_out(assemble(src)?)? }
         else if cmd == "-d" { std.sys.Stdio.write_out(disassemble(parse(src)?))? }
+        else if cmd == "llvm" { std.sys.Stdio.write_out(llvm_emit(parse(src)?)?)? }
         else { std.sys.Stdio.write_out(bpf_emit(parse(src)?)?)? }
         return 0
     }

@@ -57,8 +57,9 @@ fn vm_event(mut t:Trace,event:str,pid:i64) needs { std.sys.Clock } {
     let now = t.start.elapsed_ns()
     let kind:u64 = match event {
         "enqueue" => 0, "resume" => 1, "cancel" => 2,
-        "yield" => 3, "fault" => 4, _ => 5
+        "yield" => 3, "fault" => 4, "done" => 5, _ => 6
     }
+    if kind >= 6 { t.invalid = true; return }
     let stack:Vec<u64> = []
     let pc:u64 = 0
     loop {
