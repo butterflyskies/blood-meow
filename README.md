@@ -142,6 +142,13 @@ Limits: 8 task slots including main, 8 frames and 32 operands per task,
 The guest records up to 256 events and prints @kind:pid:cycle after boot;
 the counter is guest rdcycle, **not nanoseconds**. No wall-time claim.
 
+When either the cycle or clock trace fills, the guest keeps running. On
+normal exit it prints the first 256 events and, only if events were lost,
+one final `@dropped:N` line (positive decimal count, saturating at uint64
+maximum, LF terminated). An open interval at the cutoff describes the last
+recorded state, not the task's final state. The footer counts missing events,
+not elapsed time. Panic output does not pass through normal trace export.
+
 The tests boot Julia at -O0 and -O2 and compare all 499 bytes and 26 events.
 Then they cancel the soufflé instead of the vacuum in MEOW alone. The vacuum
 must run, and the new transcript must match the host VM.

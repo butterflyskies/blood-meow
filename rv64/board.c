@@ -31,7 +31,7 @@ _Noreturn void panic(void) {
 
 struct sample { word kind, pid, ticks; };
 static struct sample events[256];
-static word count, timed;
+static word count, timed, dropped;
 
 // Select the clock before the first event; never mix units in a stream.
 void clock_mode(void) {
@@ -40,7 +40,12 @@ void clock_mode(void) {
 }
 
 void event(word kind, word pid) {
-    if (count == sizeof events / sizeof events[0]) panic();
+    // Single writer: machine timer delivery is enabled only in the idle
+    // window, never during a task event. Revisit before adding async IRQs.
+    if (count == sizeof events / sizeof events[0]) {
+        if (dropped != ~0UL) ++dropped;
+        return;
+    }
     word ticks;
     if (timed) ticks = kitchen_now();
     else __asm__ volatile (".option push\n.option arch,+zicsr\nrdcycle %0\n.option pop"
@@ -106,6 +111,12 @@ _Noreturn void finish(void) {
         uart('@'); decimal(events[i].kind);
         uart(':'); decimal(events[i].pid);
         uart(':'); decimal(events[i].ticks);
+        uart('\n');
+    }
+    if (dropped) {
+        const char *marker = "@dropped:";
+        while (*marker) uart(*marker++);
+        decimal(dropped);
         uart('\n');
     }
     stop(0x5555); // PASS
