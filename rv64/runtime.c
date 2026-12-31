@@ -114,6 +114,11 @@ word pop(void) {
     if (!t->sp) trip("pop from empty list");
     return t->stack[--t->sp];
 }
+word integer(word x) {
+    // A sign-extended i32 has only zeroes or only ones above bit 30.
+    if (x+0x80000000UL>0xffffffffUL) trip("integer out of range");
+    return x;
+}
 void text(const char *s) {
     if (KIND((word)s)) panic();
     push(STRING | (word)s);
@@ -311,6 +316,9 @@ word resume_at(word next) {
     word child=inactive_child(pop());
     Task *parent=task(), *t=&tasks[child];
     if (t->closed) { push(0); return next; }
+    // A fault hands back two words. Check for room here, so a full parent
+    // faults at its own resume instead of while the child is unwinding.
+    if (parent->sp+2 > STACK) trip("stack full");
     parent->dest=next;
     t->parent=current;
     t->active=1;

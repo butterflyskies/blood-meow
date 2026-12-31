@@ -105,11 +105,7 @@ extern word kitchen_catch(void) __attribute__((returns_twice));
 extern word kitchen_line, kitchen_op;
 static word fuel=FUEL;
 
-static word integer(word x) {
-    // A sign-extended i32 has only zeroes or only ones above bit 30.
-    if (x+0x80000000UL>0xffffffffUL) trip("integer out of range");
-    return x;
-}
+extern word integer(word x);
 
 void julia(const void *dtb) {
     const byte *begin=0, *end=0;

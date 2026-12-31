@@ -124,6 +124,23 @@ cmp "$work/child.expected" "$work/serial"
 sh rv64/build.sh "$work/child.meow" "$work/child.elf"
 timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial"
 cmp "$work/child.expected" "$work/serial"
+# Arithmetic on text is checked in the compiled image too.
+"$work/meow" -a tests/child-add.masm > "$work/add.meow"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/add.meow" > "$work/add.expected"
+printf '%s\n' -1 'line 15 (add): integer out of range' 7 'still here' | cmp - "$work/add.expected"
+sh rv64/build.sh "$work/add.meow" "$work/add.elf"
+timeout 10 sh rv64/boot.sh "$work/add.elf" > "$work/serial"
+cmp "$work/add.expected" "$work/serial"
+# A parent with no room for the result faults at its own resume.
+"$work/meow" -a tests/full-parent.masm > "$work/full.meow"
+sh rv64/build.sh "$work/full.meow" "$work/full.elf"
+printf '@fond:runtime\n@line:37\n' > "$work/full.fond"
+for boot in "$work/kitchen.bin $work/full.meow" "$work/full.elf"; do
+    rc=0
+    timeout 10 sh rv64/boot.sh $boot > "$work/serial" || rc=$?
+    test "$rc" = 1
+    sed -n 2,3p "$work/serial" | cmp "$work/full.fond" -
+done
 # Syne's first Nine Lives ritual (#20): a real underflow in PID 1, the
 # supervisor keeps its 7, and PID 2 still wakes at its original deadline.
 "$work/meow" -a tests/supervisor.masm > "$work/supervisor.meow"
