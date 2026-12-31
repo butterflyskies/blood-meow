@@ -149,7 +149,7 @@ function parse(raw){
  if(raw.length>max||new Blob([raw]).size>max)throw Error('Maximum file size: 5 MiB.');
  const events=[], lanes=new Map(), counts={enqueue:0,resume:0,yield:0,done:0,cancel:0,fault:0};
  const totals={wait:0n,lost:0n,running:0n};
- const valid={enqueue:['new','yield'],resume:['enqueue'],cancel:['enqueue'],yield:['resume'],done:['resume'],fault:['resume']};
+ const valid={enqueue:['new','yield','cancel'],resume:['enqueue'],cancel:['enqueue'],yield:['resume'],done:['resume'],fault:['resume']};
  let line=0,last=0n;
  for(const row of raw.split('\n')){
   line++; if(!row.trim())continue;
