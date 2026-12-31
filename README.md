@@ -64,3 +64,16 @@ The separate bpf command accepts only the predicate **sys9; num N; eq; ret**
 for N in 0..2147483647. Output is five raw little-endian eBPF instructions,
 not ELF: R1 points to an aligned u32 event tag, R0 returns a boolean.
 This is an offline code generator, not a kernel loader or a kernel verifier.
+
+## Pack a cat to go
+
+```sh
+./meow-build MEOW/julia.meow -o julia
+./julia
+```
+
+This builds a native executable for the build host with the decoded program
+and VM inside. It needs compatible system libraries, not Blood or the input
+file, to run. Text operands enter generated source only as numeric UTF-8 bytes.
+Instruction dispatch still happens in the VM; this is packaging, not native
+lowering of each opcode.
