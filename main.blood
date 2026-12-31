@@ -7,7 +7,7 @@ priv fn cli_error(message: str) -> u8 needs { std.sys.Stdio } {
 
 priv fn cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
     fails { std.sys.IoError, std.Malformed } {
-    let usage = "usage: meow FILE | meow -a FILE | meow -d FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE | meow llvm FILE | meow lint POLICY TARGET"
+    let usage = "usage: meow FILE | meow -a FILE | meow -d FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE | meow llvm FILE | meow lint POLICY TARGET | meow inspect FILE..."
     if args.is_empty() { return cli_error(usage) }
     let cmd = args[0]
     if cmd == "-h" || cmd == "--help" {
@@ -22,6 +22,10 @@ priv fn cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clo
         else if cmd == "llvm" { std.sys.Stdio.write_out(llvm_emit(parse(src)?)?)? }
         else { std.sys.Stdio.write_out(bpf_emit(parse(src)?)?)? }
         return 0
+    }
+    if cmd == "inspect" {
+        if args.len() < 2 { return cli_error(usage) }
+        return inspect_files(args)?
     }
     if cmd == "lint" {
         if args.len() != 3 {

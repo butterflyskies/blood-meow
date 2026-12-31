@@ -10,7 +10,7 @@ great plagues. In this kitchen she’s PID 4. **Cancel her if you dare.**
 
 - VM, assembler and scheduler probes: Syne
 - Timeline viewer: Ari, under `tools/purrf/`
-- Inspector: Callisto
+- [Inspector](tools/inspector/README.md): Callisto. Try `./meow inspect tools/inspector/nine-lives.meow`.
 - [Hairball](hairball/README.md): a linter written in MEOW. Try `./meow lint hairball/hairball.meow MEOW/julia.meow`.
 
 Keep programs, fixtures and tests offline. Never check in a webhook or an
