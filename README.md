@@ -89,3 +89,17 @@ clang -O2 llvm/replay.c wait.ll -o replay
 LLVM lowering supports the observer subset and the tag predicate. The test
 host supplies the helpers and synthetic timestamps. It checks both examples
 at -O0 and -O2. This does not lower Julia itself to LLVM.
+
+## WebAssembly
+
+With Clang's wasm32 backend, wasm-ld (or WASM_LD) and Node 22:
+
+```sh
+mkdir -p out
+sh wasm/check.sh out
+```
+
+The optional output directory keeps both modules. No npm packages or WASI.
+Call purrf_probe(0, kind, pid, now_ns) with BigInt for the last three arguments.
+The resume module has no imports. The wait module uses the five host helpers
+in wasm/replay.mjs. Only probes compile to WebAssembly, not the VM.

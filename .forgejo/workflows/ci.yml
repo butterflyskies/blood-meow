@@ -25,7 +25,7 @@ jobs:
           test "$(uname -sm)" = "Linux x86_64"
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl clang-19 libc6-dev python3
+            ca-certificates curl clang-19 lld-19 libc6-dev python3
           tools=$(mktemp -d)
           trap 'rm -rf "$tools"' EXIT
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
@@ -39,3 +39,4 @@ jobs:
           blood -V
           clang --version
           ./test.sh
+          WASM_LD=/usr/bin/wasm-ld-19 sh wasm/check.sh
