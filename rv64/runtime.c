@@ -34,6 +34,35 @@ static Object pool[OBJECTS];
 static Frame globals;
 static word current, children, used;
 
+static char *decimal(char *p, word x);
+
+// For panic: one line per task slot in use, then its stack, bottom first.
+// @task:slot:pid:sp:fp:active:closed and @stack:slot[:value...], decimal.
+void fond_tasks(void) {
+    char buf[22];
+    const char *s;
+    for (word i=0; i<=children; i++) {
+        Task *t=&tasks[i];
+        word field[]={i,t->pid,t->sp,t->fp,t->active,t->closed};
+        for (word k=0;k<6;k++) {
+            s=k ? ":" : (i==current ? "@task*:" : "@task:");
+            while (*s) uart((unsigned char)*s++);
+            *decimal(buf,field[k])=0;
+            for (s=buf;*s;) uart((unsigned char)*s++);
+        }
+        uart('\n');
+        for (s="@stack:";*s;) uart((unsigned char)*s++);
+        *decimal(buf,i)=0;
+        for (s=buf;*s;) uart((unsigned char)*s++);
+        for (word k=0;k<t->sp && k<STACK;k++) {
+            uart(':');
+            *decimal(buf,t->stack[k])=0;
+            for (s=buf;*s;) uart((unsigned char)*s++);
+        }
+        uart('\n');
+    }
+}
+
 static Task *task(void) { return &tasks[current]; }
 word pc(void) { return task()->dest; }
 void push(word x) {

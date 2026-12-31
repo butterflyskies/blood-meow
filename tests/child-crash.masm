@@ -1,0 +1,11 @@
+# A child task crashes: the fond must star slot 1, not the root.
+# The child starts with 5 on its stack, so the second drop underflows.
+num 7
+num 1
+num 5
+fiber
+resume
+ret
+label 1
+drop
+drop

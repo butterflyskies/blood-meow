@@ -250,6 +250,22 @@ the hart goes to sleep. The delivery window after WFI lets the machine trap
 acknowledge the alarm and return. Unexpected traps panic. There is no
 preemption: a fiber that never yields still monopolizes the machine.
 
+**Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
+
+```
+!
+@fond:runtime                      or  @fond:trap:mcause:mepc:mtval
+@task*:slot:pid:sp:fp:active:closed    (* marks the running slot)
+@stack:slot:value...                   bottom first, raw 64-bit words
+```
+
+One `@task`/`@stack` pair per slot in use. Stack values are raw words printed
+unsigned: -1 is 18446744073709551615, and a string, vector, map or fiber is a
+large number whose top byte is its type tag (0x81 to 0x84). Trap registers appear only when
+`kitchen_trap` itself panicked on an unexpected cause; after an acknowledged
+alarm they still describe that alarm, so a later runtime fault says `runtime`.
+A fault while writing the fond stops without finishing it.
+
 Clock streams start after the transcript with `@clock:mtime:10000000` and
 use `@kind:pid:ticks` (LF, decimal; 100 ns per tick). Without sys8 the old
 cycle stream is unchanged. Kinds 0–5 are enqueue, resume, cancel, yield,

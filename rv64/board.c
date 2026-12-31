@@ -29,8 +29,26 @@ static _Noreturn void stop(unsigned int result) {
     for (;;) {}
 }
 
+static void decimal(word n);
+extern void fond_tasks(void);
+
+// Trap CSRs describe the crash only when the panic came from kitchen_trap.
+// After an acknowledged alarm they still hold that alarm, so say "runtime".
+static word trapped, trap_cause, trap_epc, trap_tval, panicking;
+
+static void out(const char *s) { while (*s) uart((unsigned char)*s++); }
+
+// The fond follows the `!`: what the cat held when it went wrong.
 _Noreturn void panic(void) {
+    if (panicking++) stop(0x13333); // a fault while writing the fond
     uart('!'); uart('\n');
+    if (trapped) {
+        out("@fond:trap:"); decimal(trap_cause);
+        uart(':'); decimal(trap_epc);
+        uart(':'); decimal(trap_tval);
+    } else out("@fond:runtime");
+    uart('\n');
+    fond_tasks();
     stop(0x13333); // SiFive test device FAIL, exit code 1
 }
 
@@ -68,7 +86,14 @@ void kitchen_trap(void) {
     word cause;
     __asm__ volatile (".option push\n.option arch,+zicsr\ncsrr %0, mcause\n.option pop"
                       : "=r"(cause));
-    if (cause != ((1UL << 63) | 7)) panic();
+    if (cause != ((1UL << 63) | 7)) {
+        __asm__ volatile (".option push\n.option arch,+zicsr\n"
+                          "csrr %0, mepc\ncsrr %1, mtval\n.option pop"
+                          : "=r"(trap_epc), "=r"(trap_tval));
+        trap_cause = cause;
+        trapped = 1;
+        panic();
+    }
     if (kitchen_now() < MTIMECMP) return; // stale pending bit after rearm
     __asm__ volatile (".option push\n.option arch,+zicsr\ncsrw mie, zero\n.option pop"
                       ::: "memory");
