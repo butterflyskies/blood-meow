@@ -118,7 +118,7 @@ qemu-system-riscv64. Tests also use Python 3 and GNU timeout/sed.
 128 MiB RAM, no firmware, disk, network, libc or guest interpreter. Entry at
 0x80000000 sets the stack, clears BSS and enters compiled Julia. The default
 output is out/julia.elf. To compile another trusted input in the same subset,
-run sh rv64/build.sh INPUT.meow OUTPUT.elf and sh rv64/boot.sh OUTPUT.elf.
+run sh rv64/build.sh INPUT.meow OUTPUT.elf (or OUTPUT.bin for a flat image) and sh rv64/boot.sh OUTPUT.elf.
 
 Blood runs on the host. It lowers MEOW to LLVM blocks, including arithmetic,
 branches and calls. Returns and fiber changes dispatch by saved continuation.
