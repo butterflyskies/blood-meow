@@ -1,0 +1,21 @@
+Julia Child OS  /  mise en paws
+forked 1  knead
+forked 2  proof
+forked 3  soufflé
+forked 4  vacuum
+killed 4
+processes: 3
+PID  STATE  NAME
+1    ready  knead
+2    ready  proof
+3    ready  soufflé
+[1] knead  making biscuits / 3
+[2] proof  waiting for dough to rise / 2
+[3] soufflé  fault: line 224 (fail): opened the oven.
+[1] knead  making biscuits / 2
+[2] proof  waiting for dough to rise / 1
+[1] knead  making biscuits / 1
+[2] proof  done
+[1] knead  done
+idle. the counter is clear.
+processes: 0

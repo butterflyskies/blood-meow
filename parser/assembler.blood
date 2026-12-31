@@ -1,0 +1,91 @@
+// MASM preserves blank source lines but strips whole-line comments.
+// Extended trace mnemonics use decimal sys0 ... sys15.
+priv fn emit_digit(mut out: str, d: i64) {
+    for i in 0..4 {
+        let bit: i64 = [8i64, 4, 2, 1][i]
+        let c = if (d / bit) % 2 == 1 { "MEOW" } else { "meow" }
+        out.push(c[i..i+1])
+    }
+}
+
+priv fn emit_number(mut out: str, x: i64) {
+    if x >= 16 { emit_number(mut out, x / 16) }
+    out.push(" ")
+    emit_digit(mut out, x % 16)
+}
+
+priv fn encode_line(mut out: str, s: str, n: u64) fails { std.Malformed } {
+    let end = s.len()
+    for i in 0..s.len() {
+        if s.byte(i) == 32 || s.byte(i) == 9 {
+            end = i
+            break
+        }
+    }
+    let name = s[..end]
+    let operand = s[end..].trim()
+    let op: i64 = -1
+    for j in 0..47 {
+        if name == op_name(j.to_i64()) {
+            op = j.to_i64()
+            break
+        }
+    }
+    if op == -1 { fail std.Malformed { at: n } }
+    if op >= 15 {
+        out.push("MEOW ")
+        if op >= 31 {
+            out.push("MEOW ")
+            emit_digit(mut out, op - 31)
+        } else { emit_digit(mut out, op - 15) }
+    } else { emit_digit(mut out, op) }
+    if op == 1 {
+        let text = try { std.json.decode<str>(operand)? } catch {
+            _ => fail std.Malformed { at: n },
+        }
+        for i in 0..text.len() {
+            let b = text.byte(i).to_i64()
+            out.push(" ")
+            emit_digit(mut out, b / 16)
+            out.push(" ")
+            emit_digit(mut out, b % 16)
+        }
+    } else if op < 10 {
+        let number = try { std.json.decode<i64>(operand)? } catch {
+            _ => fail std.Malformed { at: n },
+        }
+        if number < 0 { fail std.Malformed { at: n } }
+        emit_number(mut out, number)
+    } else if !operand.is_empty() { fail std.Malformed { at: n } }
+}
+
+fn assemble(src: str) -> str fails { std.Malformed } {
+    let out = ""
+    let n: u64 = 0
+    for row in src.lines() {
+        n = n + 1
+        let s = row.trim()
+        if !s.starts_with("#") {
+            if !s.is_empty() { encode_line(mut out, s, n)? }
+            out.push("\n")
+        }
+    }
+    if out.is_empty() { out.push("\n") }
+    out
+}
+
+fn disassemble(p: Program) -> str {
+    let out = ""
+    for ins in p.code {
+        out.push(op_name(ins.op))
+        if ins.op == 1 {
+            out.push(" ")
+            out.push(std.json.encode(ins.text))
+        } else if ins.op < 10 {
+            out.push(" ")
+            out.push_i64(ins.arg)
+        }
+        out.push("\n")
+    }
+    out
+}
