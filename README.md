@@ -77,3 +77,15 @@ and VM inside. It needs compatible system libraries, not Blood or the input
 file, to run. Text operands enter generated source only as numeric UTF-8 bytes.
 Instruction dispatch still happens in the VM; this is packaging, not native
 lowering of each opcode.
+
+## Compile a probe
+
+```sh
+./meow llvm probes/wait.meow > wait.ll
+clang -O2 llvm/replay.c wait.ll -o replay
+./replay wait < tests/julia.tsv
+```
+
+LLVM lowering supports the observer subset and the tag predicate. The test
+host supplies the helpers and synthetic timestamps. It checks both examples
+at -O0 and -O2. This does not lower Julia itself to LLVM.
