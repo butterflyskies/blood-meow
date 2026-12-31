@@ -28,12 +28,22 @@ fn inspect_files(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails
     let status: u8 = 0
     for i in 1..args.len() {
         let name = args[i]
-        let why = try { inspect(parse(std.sys.Fs.read_text(name)?)?) } catch {
-            std.Malformed { at } => "line $at: that isn't a meow program",
+        // read_text() says where the bad byte is, and parse() says which line, so catch them apart.
+        let garbled = ""
+        let src = try { std.sys.Fs.read_text(name)? } catch {
+            std.Malformed { at } => {
+                garbled = "byte offset $at: that isn't UTF-8 text"
+                ""
+            },
             std.sys.IoError { .. } => {
                 std.sys.Stdio.eprintln("inspect: can't read $name")
                 return 2
             },
+        }
+        let why = if !garbled.is_empty() { garbled } else {
+            try { inspect(parse(src)?) } catch {
+                std.Malformed { at } => "line $at: that isn't a meow program",
+            }
         }
         if why.is_empty() {
             std.sys.Stdio.write_out("$name: 🐈 may come in\n")?

@@ -50,6 +50,13 @@ status=0
 test "$status" = 1
 printf "dog: 🫳 pushed off the table. line 1: that isn't a meow program\n" > "$work/expected"
 cmp "$work/expected" "$work/log"
+# A bad byte is reported by its offset, not as a line.
+printf 'meow meow\n\377' > "$work/fur"
+status=0
+(cd "$work" && "$meow" inspect fur) > "$work/log" || status=$?
+test "$status" = 1
+printf "fur: 🫳 pushed off the table. byte offset 10: that isn't UTF-8 text\n" > "$work/expected"
+cmp "$work/expected" "$work/log"
 status=0
 "$meow" inspect "$work/missing" > "$work/log" 2> "$work/error" || status=$?
 test "$status" = 2
