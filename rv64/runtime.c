@@ -23,7 +23,7 @@ enum { KEY=45 }; // sys14
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
-    word dest, sp, fp, parent, pending, pid, active, closed;
+    word dest, sp, fp, parent, pid, active, closed;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -125,11 +125,37 @@ static word tick(word n) {
     if (n>0x7fffffffUL) panic();
     return n;
 }
+static word positive_pid(void) {
+    word pid=tick(pop());
+    if (!pid) panic();
+    return pid;
+}
+
+static word inactive_child(word handle) {
+    word child=handle ^ FIBER;
+    if (KIND(handle)!=FIBER || !child || child>children || tasks[child].active) panic();
+    return child;
+}
+
 static int timed;
 
 void op(word opcode, word arg, word line) {
     (void)line;
     Task *t=task();
+    // Explicit scheduler events: globals and collection layout are private
+    // to the workload. Binding a PID leaves the same fiber on the stack.
+    if (opcode==36 || opcode==37) {
+        event(opcode==36 ? ENQUEUE : CANCEL,positive_pid());
+        return;
+    }
+    if (opcode==38) {
+        word handle=pop();
+        Task *child=&tasks[inactive_child(handle)];
+        if (child->closed) panic();
+        child->pid=positive_pid();
+        push(handle);
+        return;
+    }
     if (opcode==39) {
         if (current || timed) panic();
         clock_mode();
@@ -146,9 +172,7 @@ void op(word opcode, word arg, word line) {
             word y=tick(pop());
             push(tick(pop())<y);
         } else {
-            word pid=tick(pop());
-            if (!pid) panic();
-            event(opcode==43 ? 6 : 7,pid);
+            event(opcode==43 ? 6 : 7,positive_pid());
         }
         return;
     }
@@ -194,7 +218,6 @@ void op(word opcode, word arg, word line) {
     word key=(opcode==24 || opcode==26) ? 0 : pop();
     word id=pop();
     Object *o=object(id);
-    int queue=id==globals.slot[2];
     if (opcode==26) { push(o->len); return; }
     if (opcode>=20 && opcode<=22) {
         word i=find(o,key);
@@ -211,17 +234,14 @@ void op(word opcode, word arg, word line) {
     if (opcode==23) {
         if (o->len>=WIDTH) panic();
         o->val[o->len++]=key;
-        if (queue) event(ENQUEUE,key);
     } else if (opcode==24) {
         if (!o->len) panic();
         push(o->val[0]);
-        if (queue) t->pending=o->val[0];
         erase(o,0);
     } else if (opcode==25) {
         word i=0;
         while (i<o->len && o->val[i]!=key) ++i;
         erase(o,i);
-        if (queue) event(CANCEL,key);
     } else panic();
 }
 
@@ -247,28 +267,15 @@ word return_to(void) {
     return current ? leave(DONE) : END;
 }
 word resume_at(word next) {
-    word handle=pop();
-    word child=handle ^ FIBER;
-    if (!child || child>children || tasks[child].active) panic();
+    word child=inactive_child(pop());
     Task *parent=task(), *t=&tasks[child];
+    if (t->closed) { push(0); return next; }
     parent->dest=next;
     t->parent=current;
     t->active=1;
-    t->pid=0;
-    if (parent->pending && KIND(globals.slot[1])==TABLE) {
-        Object *table=object(globals.slot[1]);
-        word i=find(table,parent->pending);
-        if (i<table->len && KIND(table->val[i])==VECTOR) {
-            Object *record=object(table->val[i]);
-            if (record->len>2 && record->val[2]==handle) {
-                t->pid=parent->pending;
-                parent->pending=0;
-                event(RESUME,t->pid);
-            }
-        }
-    }
+    if (t->pid) event(RESUME,t->pid);
     current=child;
-    return t->closed ? leave(DONE) : pc();
+    return pc();
 }
 word yield_at(word next) {
     task()->dest=next;

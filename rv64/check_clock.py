@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-prefix = b'work 1\nwork 2\nawake 2\nawake 3\nawake 1\nidle\n@clock:mtime:10000000\n'
+prefix = b'work 1\nwork 2\nawake 2\nawake 3\nawake 1\nidle\n@clock:mtime:10000000\n@enqueue:recipe\n'
 expected = [(0, pid) for pid in range(1, 5)]
 for pid in (1, 2, 3):
     expected.extend([(1, pid), (3, pid), (6, pid)])

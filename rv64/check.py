@@ -13,6 +13,11 @@ def check(serial, boot, reference):
     rows = []
     last = 0
     pos = len(boot)
+    marker = b"@enqueue:recipe\n"
+    if reference:
+        if not serial.startswith(marker, pos):
+            raise ValueError("missing enqueue provenance")
+        pos += len(marker)
     while pos < len(serial):
         match = FRAME.match(serial, pos)
         if not match:

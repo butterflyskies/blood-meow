@@ -137,6 +137,10 @@ _Noreturn void finish(void) {
         const char *header = "@clock:mtime:10000000\n";
         while (*header) uart(*header++);
     }
+    if (count) {
+        const char *source = "@enqueue:recipe\n";
+        while (*source) uart(*source++);
+    }
     for (word i = 0; i < count; ++i) {
         uart('@'); decimal(events[i].kind);
         uart(':'); decimal(events[i].pid);

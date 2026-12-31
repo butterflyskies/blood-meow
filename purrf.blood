@@ -88,7 +88,8 @@ fn vm_event(mut t:Trace,event:str,pid:i64) needs { std.sys.Clock } {
         }
         if op == 44 {
             if t.emitted < 4096 {
-                t.lines.push("{\"event\":\"$event\",\"pid\":$pid,\"t_ns\":$now}\n")
+                let source = if kind == 0 { ",\"enqueue_source\":\"recipe\"" } else { "" }
+                t.lines.push("{\"event\":\"$event\",\"pid\":$pid,\"t_ns\":$now$source}\n")
                 t.emitted = t.emitted + 1
             } else { t.lost = t.lost + 1 }
         }

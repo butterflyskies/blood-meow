@@ -33,6 +33,24 @@ cartridge() {
 }
 cartridge MEOW/julia.meow MEOW/boot.txt tests/julia.tsv
 cartridge "$work/other.meow" "$work/expected" "$work/other.tsv"
+# Repacking both tables must not change the trace. An unrelated vector in
+# the old queue slot must not manufacture an enqueue or cancel for PID 42.
+sed -E 's/^(save|global) 1$/\1 5/; s/^(save|global) 2$/\1 6/' MEOW/julia.masm > "$work/moved.masm"
+"$work/meow" -a "$work/moved.masm" > "$work/moved.meow"
+printf 'vector\nsave 2\nglobal 2\nnum 42\nappend\nglobal 2\nnum 42\nremove\nret\n' > "$work/scratch.masm"
+"$work/meow" -a "$work/scratch.masm" > "$work/scratch.meow"
+for file in moved scratch; do
+    sh rv64/build.sh "$work/$file.meow" "$work/$file.bin"
+    timeout 10 sh rv64/boot.sh "$work/$file.bin" > "$work/aot"
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$file.meow" > "$work/raw"
+    for capture in "$work/aot" "$work/raw"; do
+        if [ "$file" = moved ]; then
+            python3 rv64/check.py "$capture" MEOW/boot.txt tests/julia.tsv
+        else
+            test ! -s "$capture"
+        fi
+    done
+done
 sh rv64/stock.sh > "$work/stock.masm"
 "$work/meow" -a "$work/stock.masm" > "$work/stock.meow"
 "$work/meow" "$work/stock.meow" > "$work/stock.boot"
