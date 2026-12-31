@@ -16,7 +16,7 @@ queues four kitchen jobs. Find PID 4. Why did the vacuum never run?
 
 Click **Run resume probe**. The viewer checks a WebAssembly
 probe against JavaScript. Both count eight turns. Then try **Clock demo**: three sleepers
-ask to wake in 300, 100 and 200 milliseconds. The cook gets two turns.
+ask to wake in 300, 100 and 200 milliseconds. PID 4 is the cook in this recipe, not the vacuum. The cook gets two turns.
 The sleepers wake in the order **2, 3, 1**.
 
 ## Mise en Paws
@@ -39,6 +39,7 @@ say
 ret
 ```
 
+The first `meow` means `num`, so it takes the next word as its operand.
 Uppercase **M** adds 8, **E** adds 4, **O** adds 2 and **W** adds 1.
 Cath Palug’s legs read short, long, short, long: `0101`, or `mEoW`, the opcode for `save`.
 
@@ -61,7 +62,7 @@ someone opens the oven, but the dough keeps rising.
 **Our kitchen cat is [Cath Palug](https://en.wikipedia.org/wiki/Cath_Palug#Triads)**,
 from the Welsh Triads. Thrown into the sea as a kitten, she swam to Anglesey,
 where the sons of Palug raised her. She grew into one of the island’s three
-great plagues. In this kitchen she’s PID 4. **Cancel her if you dare.**
+great plagues. In Julia she’s PID 4. **Cancel her if you dare.**
 
 ## Boot Curiosity OS
 
@@ -87,9 +88,20 @@ encoded in MEOW.
   [probes](REFERENCE.md#following-a-blood-trail), [key input](REFERENCE.md#reading-keys),
   [standalone executables](REFERENCE.md#pack-a-cat-to-go) and
   [guest limits](REFERENCE.md#julia-on-bare-metal-rv64).
+- [Inspector](tools/inspector/README.md) checks a recipe without running it.
+  Try `./meow inspect tools/inspector/nine-lives.meow` to see it reject a loop.
 - [Hairball](hairball/README.md) is a linter written in MEOW.
 
 VM, assembler and scheduler probes by Syne · Blood Trail by Ari · Inspector by Callisto
+
+## A tip of the chef’s hat
+
+We’d already written a scheduler and booted it on RISC-V in QEMU
+when we discovered [wixette/meowlang](https://github.com/wixette/meowlang).
+We’d been calling ours Meowlang too. By then, spelling everything `meow`
+was the whole point. We kept the meows and changed the
+name to **Blood Meow** (`blood-meow`). The two languages were developed
+independently and don’t run each other’s recipes.
 
 ## License
 

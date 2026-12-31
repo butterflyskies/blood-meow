@@ -1,0 +1,56 @@
+// The cat inspector reads a program and never runs it. Every jump and call must go forward,
+// as in the first eBPF verifiers, so a cat that comes in can't loop or recurse.
+// Returns why the cat can't come in, or "" if it may.
+fn inspect(p: Program) -> str {
+    for pc in 0..p.code.len() {
+        let op = p.code[pc].op
+        let line = p.code[pc].line
+        if op >= 7 && op <= 9 {
+            // parse() has already refused a label that isn't there.
+            let to = p.labels.get(p.code[pc].arg) ?? 0
+            if to <= pc {
+                let back = p.code[to].line
+                return if op == 9 {
+                    "line $line: calls backwards to line $back, so it might never come home"
+                } else {
+                    "line $line: chases its own tail (jumps back to line $back)"
+                }
+            }
+        }
+        if op >= 27 && op <= 29 { return "line $line: more than one cat in here (${op_name(op)})" }
+        if op > 30 { return "line $line: wants a call it wasn't given at the door (${op_name(op)})" }
+    }
+    ""
+}
+
+// 0: every cat may come in. 1: at least one was pushed off the table. 2: a file couldn't be read.
+fn inspect_files(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let status: u8 = 0
+    for i in 1..args.len() {
+        let name = args[i]
+        // read_text() says where the bad byte is, and parse() says which line, so catch them apart.
+        let garbled = ""
+        let src = try { std.sys.Fs.read_text(name)? } catch {
+            std.Malformed { at } => {
+                garbled = "byte offset $at: that isn't UTF-8 text"
+                ""
+            },
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("inspect: can't read $name")
+                return 2
+            },
+        }
+        let why = if !garbled.is_empty() { garbled } else {
+            try { inspect(parse(src)?) } catch {
+                std.Malformed { at } => "line $at: that isn't a meow program",
+            }
+        }
+        if why.is_empty() {
+            std.sys.Stdio.write_out("$name: 🐈 may come in\n")?
+        } else {
+            std.sys.Stdio.write_out("$name: 🫳 pushed off the table. $why\n")?
+            status = 1
+        }
+    }
+    status
+}
