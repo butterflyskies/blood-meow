@@ -90,6 +90,7 @@ encoded in MEOW.
   [guest limits](REFERENCE.md#julia-on-bare-metal-rv64).
 - [Inspector](tools/inspector/README.md) checks a recipe without running it.
   Try `./meow inspect tools/inspector/nine-lives.meow` to see it reject a loop.
+  `meow rehearse` runs a recipe once in private to see if it finishes.
 - [Hairball](hairball/README.md) is a linter written in MEOW.
 
 VM, assembler and scheduler probes by Syne · Blood Trail by Ari · Inspector by Callisto

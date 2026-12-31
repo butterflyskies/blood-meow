@@ -56,6 +56,10 @@ check_vm 'num 1,vector,dup,store 0,fiber,resume,say,load 0,say,ret,label 1,num 5
 check_vm 'num 0,num 1,sub,text "abc",store 0,store 1,load 0,load 1,get,say' 'c\n'
 check_vm 'label 1,jump 1' 'line 1: out of lives (instruction limit)'
 check_vm 'num 2,num 7,fiber,resume,ret,label 2,jump 2' 'line 6: out of lives (instruction limit)'
+# Each level holds the one below twice, so this one say would visit more than 2^12 values.
+double='store 0,vector,dup,load 0,append,dup,load 0,append'
+twelve=$double,$double,$double,$double,$double,$double,$double,$double,$double,$double,$double,$double
+check_vm "vector,$twelve,say" 'line 98: out of lives (work limit)'
 check_vm 'sys0' 'line 1: unsupported system instruction'
 check_vm 'num 9223372036854775807,num 1,add' 'line 3 (add): integer overflow'
-echo 'PASS boot, 26 trace transitions and 20 VM cases'
+echo 'PASS boot, 26 trace transitions and 21 VM cases'
