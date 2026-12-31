@@ -119,7 +119,7 @@ button,select{padding:8px 10px}.controls{gap:6px}.tag{font-size:10px;letter-spac
 <p>After a yield, <code>sleep → wake → enqueue</code> records a nap. Only enqueue starts the runnable stopwatch. Sleep sums across PIDs, so it can overlap hart idle. Wasm checks scheduler events only; the four clock tags are outside the probe ABI.</p>
 <p><code>enqueue → resume → yield → enqueue</code> repeats until <code>done</code> or <code>fault</code> while running, or <code>cancel</code> while queued. A trace can end with work still outstanding.</p>
 <p>Each enqueue is resumed, cancelled in the queue, or still queued. Wait totals count only queues that reached resume. Cancelled waits are shown separately. Overlapping waits add up across PIDs. Open intervals are not included in totals.</p>
-<p>Limits: 5 MiB, 20,000 records, 512 PIDs. Use integer strings for precision above the browser’s safe integer range.</p></details>
+<p>Limits: 5 MiB, 20,000 records, 512 lanes (including the hart if present). Use integer strings for precision above the browser’s safe integer range.</p></details>
 <footer> /ᐠ｡ꞈ｡ᐟ&#92; &nbsp; Local only · no telemetry</footer>
 </main>
 <script>
@@ -236,7 +236,7 @@ function parse(raw){
  const totals={wait:0n,lost:0n,running:0n,sleeping:0n,idling:0n};
  const valid={enqueue:['new','yield','cancel','wake'],resume:['enqueue'],cancel:['enqueue'],yield:['resume'],done:['resume'],fault:['resume'],
   sleep:['yield'],wake:['sleep'],idle:['new','interrupt'],interrupt:['new','idle','interrupt']};
- let last=0n;
+ let last=0n, running=0;
  for(let line=header+2;line<=rows.length;line++){
   const row=rows[line-1];
   if(!clock&&!row.trim())continue;
@@ -248,6 +248,13 @@ function parse(raw){
   last=t;
   const lane=lanes.get(pid)||{pid,state:'new',parts:[],marks:[],start:t};
   if(!valid[action].includes(lane.state))fail('PID '+pid+' cannot '+action+' from '+lane.state+'.');
+  if(clock){
+   // A single hart cannot enter idle inside a resume or run task events before interrupt.
+   if(action==='idle'&&running)fail('Cannot idle while a task is running.');
+   if(pid!=='0'&&lanes.get('0')?.state==='idle')fail('Task event while the hart is idle.');
+   if(action==='resume')running++;
+   if(lane.state==='resume')running--;
+  }
   e.i=events.length;
   const kind=lane.state==='resume'?'running':lane.state==='sleep'?'sleeping':lane.state==='idle'?'idling':
    action==='resume'?'wait':action==='cancel'?'lost':null;
@@ -258,7 +265,7 @@ function parse(raw){
   }
   if(Object.hasOwn(pins,action))lane.marks.push(e);
   counts[action]++;events.push(e);lane.state=action;lane.start=t;lane.index=e.i;lanes.set(pid,lane);
-  if(lanes.size>512)fail('Limit of 512 PIDs.');
+  if(lanes.size>512)fail('Limit of 512 lanes (including the hart if present).');
  }
  if(!events.length)throw Error('No events. Choose a trace or paste event lines.');
  let queued=0;

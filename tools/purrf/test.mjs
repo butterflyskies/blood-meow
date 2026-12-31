@@ -46,3 +46,30 @@ for (const malformed of [
     header + '@7:1:3\n', header + '@6:1:3\n', header + frames.replace('@0:1:30\n', ''),
     header + frames.replace('@7:1:26\n', ''), header + frames.replace('@3:1:4\n', ''),
 ]) assert.throws(() => parse(malformed), /./, malformed);
+
+// Reject overlap at either boundary, even when the trace ends before either interval closes.
+const running = '@0:1:1\n@1:1:2\n';
+const idle = '@9:0:3\n';
+for(const end of ['', '@8:0:5\n@5:1:6\n']){
+    assert.throws(() => parse(header + running + idle + end), /idle while a task is running/);
+    assert.throws(() => parse(header + '@0:1:1\n' + idle + '@1:1:4\n' + end), /hart is idle/);
+}
+assert.throws(() => parse(header + idle + '@0:1:3\n'), /hart is idle/);
+assert.equal(parse(header + idle).lanes.get('0').parts.at(-1).open, true);
+assert.equal(parse(header + running).lanes.get('1').parts.at(-1).open, true);
+
+// Equal deadlines: one alarm, two wakes. Each runnable wait starts at its own enqueue.
+const twins = parse(header + '@0:2:0\n@1:2:0\n@3:2:9\n@6:2:10\n@0:3:11\n@1:3:11\n@3:3:19\n@6:3:20\n'
+    + '@9:0:30\n@8:0:1000\n@7:2:1001\n@0:2:1002\n@7:3:1003\n@0:3:1004\n'
+    + '@1:2:1110\n@5:2:1500\n@1:3:1696\n@5:3:1700\n');
+assert.equal(twins.events.at(-4).dt, 10800n);
+assert.equal(twins.events.at(-2).dt, 69200n);
+assert.equal(twins.totals.wait, 80000n);
+assert.equal(twins.totals.sleeping, 197400n);
+assert.equal(twins.totals.idling, 97000n);
+
+const tasks = n => Array.from({length:n}, (_,i) => '@0:'+(i+1)+':1\n').join('');
+assert.equal(parse(header + tasks(512)).lanes.size, 512);
+assert.equal(parse(header + tasks(511) + idle).lanes.size, 512);
+assert.throws(() => parse(header + tasks(512) + idle), /Limit of 512 lanes/);
+assert.throws(() => parse(header + tasks(513)), /Limit of 512 lanes/);
