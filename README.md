@@ -1,7 +1,10 @@
 # MEOW in Blood 🐾
 
-A four-bit, case-sensitive stack language. Based on 🦋’s MEOW and Julia Child OS.
-The Blood port targets anomalyco/blood **0.0.29**. This is the shared starting point.
+MEOW is 🦋’s case-sensitive stack language. Each `meow` encodes four bits.
+This port targets anomalyco/blood **0.0.29**.
+
+**Curiosity** is the experimental OS for RISC-V. **Julia** is the example
+recipe [`julia.meow`](MEOW/julia.meow) that schedules four tasks in MEOW.
 
 **Our kitchen cat is [Cath Palug](https://en.wikipedia.org/wiki/Cath_Palug#Triads)**,
 from the Welsh Triads. Thrown into the sea as a kitten, she swam to Anglesey,
