@@ -73,3 +73,83 @@ assert.equal(parse(header + tasks(512)).lanes.size, 512);
 assert.equal(parse(header + tasks(511) + idle).lanes.size, 512);
 assert.throws(() => parse(header + tasks(512) + idle), /Limit of 512 lanes/);
 assert.throws(() => parse(header + tasks(513)), /Limit of 512 lanes/);
+
+// A dropped count describes the unseen tail. It is not an event or a timestamp.
+const prefix = header + '@0:1:1\n@1:1:1\n@3:1:1\n'.repeat(85) + '@0:1:4\n';
+const footer = '@dropped:1\n';
+const complete = parse(prefix);
+assert.equal(complete.dropped, 0n);
+assert.equal(parse(prefix + '@1:1:5\n').events.length, 257); // unmarked streams need not be capped
+assert.equal(boot.dropped, 0n);
+const truncated = parse(prefix + footer);
+assert.equal(truncated.dropped, 1n);
+assert.equal(truncated.events.length, 256);
+assert.deepEqual(truncated.events, complete.events);
+assert.deepEqual(truncated.totals, complete.totals);
+assert.equal(truncated.last, 400n);
+assert.equal(truncated.queued, 1);
+assert.equal(truncated.lanes.get('1').parts.at(-1).open, true);
+assert.equal(parse('boot\n'+prefix+'@dropped:18446744073709551615\n').dropped, 18446744073709551615n);
+// PID 4 finished in the transcript, but its final captured event was resume.
+const cutoff = parse('finished 4\n' + header + '@0:1:1\n@1:1:1\n@3:1:1\n'.repeat(84)
+    + '@0:1:2\n@2:1:3\n@0:4:5\n@1:4:7\n@dropped:151\n');
+assert.equal(cutoff.dropped, 151n);
+assert.equal(cutoff.lanes.get('4').state, 'resume');
+assert.equal(cutoff.lanes.get('4').parts.at(-1).open, true);
+assert.equal(cutoff.totals.running, 0n);
+assert.equal(cutoff.totals.wait, 200n);
+assert.equal(cutoff.counts.done, 0);
+for(const n of ['', '0', '01', '-1', '+1', '1.0', '1 ', ' 1', '1\r', '18446744073709551616', '1'.repeat(21)])
+    assert.throws(() => parse(prefix+'@dropped:'+n+'\n'), /dropped count/);
+for(const malformed of [
+    footer+prefix, header+footer, prefix.slice(0,-7)+footer, prefix+'@1:1:5\n'+footer,
+    prefix+footer+footer, prefix+footer+'@1:1:5\n', prefix+footer+'\n', prefix+footer.trimEnd(),
+    fixture+footer,
+]) assert.throws(() => parse(malformed));
+
+// Execute the shipped presentation and probe, not a copy of their wording.
+// Layout/selection are covered in the browser; this tiny DOM retains text and visibility.
+class Element {
+    children = [];
+    textContent = '';
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    add(child) { this.append(child); }
+}
+const elements = new Map();
+const document = {
+    getElementById(id) {
+        if (!elements.has(id)) elements.set(id, new Element());
+        return elements.get(id);
+    },
+    createElement() { return new Element(); },
+};
+const presentation = html.split('<script>')[1].split('function pos(t)')[0];
+const ui = runInNewContext(presentation + `
+function paste() {}
+function draw() {}
+function select() {}
+;({show, probe:run.onclick})`, {
+    Blob, document, Option: Element, WebAssembly, atob,
+});
+const textOf = element => element.textContent + element.children.map(textOf).join('');
+const element = id => document.getElementById(id);
+ui.show(prefix + footer, 'captured prefix');
+assert.equal(element('loss').hidden, false);
+assert.match(element('loss').textContent, /1 event dropped/);
+assert.match(element('loss').textContent, /first 256 events/);
+assert.match(element('loss').textContent, /last known, not final/);
+assert.equal(element('timelineTitle').textContent, 'Timeline · last known states');
+assert.match(textOf(element('summary')), /Queue at cutoff/);
+await ui.probe();
+assert.match(element('probeResult').textContent, /^Captured prefix only · .*matches JavaScript/);
+ui.show(prefix + '@dropped:18446744073709551615\n', 'saturated prefix');
+assert.match(element('loss').textContent, /at least 18446744073709551615 events dropped/);
+ui.show(fixture, 'unmarked trace');
+assert.equal(element('loss').hidden, true);
+assert.equal(element('loss').textContent, '');
+assert.equal(element('timelineTitle').textContent, 'Timeline');
+assert.match(textOf(element('summary')), /Queue balance ✓/);
+await ui.probe();
+assert.match(element('probeResult').textContent, /matches JavaScript/);
+assert.doesNotMatch(element('probeResult').textContent, /Captured prefix only/);

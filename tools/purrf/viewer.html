@@ -25,6 +25,7 @@ section,details,.panel{border:1px solid var(--rim);border-radius:12px;background
 section>.bar,.pad,details{padding:16px 18px}
 #probeResult{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;max-height:7em;overflow:auto}
 #source{color:var(--mint);overflow-wrap:anywhere;max-width:100%}
+#loss{border-left:4px solid var(--sun);color:var(--sun);overflow-wrap:anywhere}
 #notice{margin:12px 0;color:var(--red);overflow-wrap:anywhere}
 textarea{width:100%;display:block;margin:12px 0;resize:vertical;font-size:13px}
 [hidden]{display:none!important}
@@ -95,13 +96,14 @@ button,select{padding:8px 10px}.controls{gap:6px}.tag{font-size:10px;letter-spac
 <div class="controls"><button class="primary" id="load">View trace</button><button id="close">Close</button></div></div>
 <div id="notice" role="alert"></div>
 <div class="bar"><b id="source"></b><small id="meta"></small></div>
+<div id="loss" class="pad panel" role="status" hidden></div>
 <div class="stats panel" id="summary"></div>
 <div class="row pad panel">
 <button id="probe">Run resume probe</button>
 <div id="probeResult" role="status" tabindex="0"></div>
 </div>
 <section>
-<div class="bar"><h2>Timeline</h2><div class="controls"><label for="zoom">Zoom <input id="zoom" type="range" min="1" max="32" value="1"></label><output id="factor" for="zoom">1×</output><button id="fit">Fit</button></div></div>
+<div class="bar"><h2 id="timelineTitle">Timeline</h2><div class="controls"><label for="zoom">Zoom <input id="zoom" type="range" min="1" max="32" value="1"></label><output id="factor" for="zoom">1×</output><button id="fit">Fit</button></div></div>
 <div id="clockSummary" hidden></div>
 <div id="clockKey" class="key" hidden><span><i class="sw sleeping"></i>Sleep → wake</span><span><i class="sw idling"></i>Idle → interrupt</span><span class="sleep">☾ Sleep</span><span class="wake">↑ Wake</span><span class="idle">○ Idle</span><span class="interrupt">↯ Interrupt</span></div>
 <div class="key"><span><i class="sw wait"></i>Wait → resume</span><span><i class="sw running"></i>Running</span><span><i class="sw lost"></i>Wait → cancel</span><span class="cancel">× Cancel</span><span class="fault">! Fault</span><span class="done">✓ Done</span></div>
@@ -116,6 +118,7 @@ button,select{padding:8px 10px}.controls{gap:6px}.tag{font-size:10px;letter-spac
 <details><summary>Trace format &amp; accounting</summary>
 <p>Paste JSON Lines or open a local file. Nothing leaves this page. Each row needs a nonnegative integer <code>pid</code>, a nondecreasing integer timestamp in nanoseconds (<code>t_ns</code> or <code>ns</code>) and an <code>event</code>. Equal timestamps keep input order.</p>
 <p>RV64 serial: optional transcript, then <code>@clock:mtime:Hz</code> and <code>@kind:pid:ticks</code> lines, each ending in LF. The frequency must give whole nanoseconds per tick (10 MHz → 100 ns). Tags 0–9: enqueue, resume, cancel, yield, fault, done, sleep, wake, interrupt, idle. Unlabelled guest cycles are not time. PID 0 is the hart: idle records wait entry, interrupt records timer delivery. No idle is inferred between events.</p>
+<p>If the guest drops events, the first 256 records are followed by a final <code>@dropped:N</code> line (positive decimal uint64, LF). The count saturates at the uint64 maximum and has no timestamp. Replay, intervals and totals cover only the captured prefix.</p>
 <p>After a yield, <code>sleep → wake → enqueue</code> records a nap. Only enqueue starts the runnable stopwatch. Sleep sums across PIDs, so it can overlap hart idle. Wasm checks scheduler events only; the four clock tags are outside the probe ABI.</p>
 <p><code>enqueue → resume → yield → enqueue</code> repeats until <code>done</code> or <code>fault</code> while running, or <code>cancel</code> while queued. A trace can end with work still outstanding.</p>
 <p>Each enqueue is resumed, cancelled in the queue, or still queued. Wait totals count only queues that reached resume. Cancelled waits are shown separately. Overlapping waits add up across PIDs. Open intervals are not included in totals.</p>
@@ -192,7 +195,7 @@ const clockFixture=`@clock:mtime:10000000
 @1:1:3018871
 @5:1:3019066
 `;
-const max=5*1024*1024, pageSize=40;
+const maxU64=0xffffffffffffffffn, max=5*1024*1024, pageSize=40;
 const tags=['enqueue','resume','cancel','yield','fault','done','sleep','wake','interrupt','idle'];
 const kinds=Object.fromEntries(tags.slice(0,6).map((tag,i)=>[tag,BigInt(i)])); // llvm/replay.c
 const pins={done:'✓',cancel:'×',fault:'!',sleep:'☾',wake:'↑',idle:'○',interrupt:'↯'};
@@ -202,7 +205,7 @@ function serialEvent(row,fail,clock){
  const match=frame.exec(row);
  if(!match)fail('Expected @kind:pid:ticks with unsigned decimal fields.');
  const [,kind,pid,counter]=match,ticks=BigInt(counter),action=tags[kind];
- if(BigInt(pid)>0xffffffffffffffffn||ticks>0xffffffffffffffffn)fail('PID or ticks exceeds uint64.');
+ if(BigInt(pid)>maxU64||ticks>maxU64)fail('PID or ticks exceeds uint64.');
  if((pid==='0')!==(action==='idle'||action==='interrupt'))fail('Only idle and interrupt use hart PID 0.');
  return {pid,action,ticks,t:ticks*clock.ns};
 }
@@ -223,7 +226,7 @@ function jsonEvent(row,fail){
 function parse(raw){
  if(raw.length>max||new Blob([raw]).size>max)throw Error('Maximum file size: 5 MiB.');
  const rows=raw.split('\n'), header=rows.findIndex(row=>row.startsWith('@clock:'));
- let clock=null;
+ let clock=null, dropped=0n;
  if(header>=0){
   const match=mtimeHeader.exec(rows[header]);
   if(!match)throw Error('Expected @clock:mtime:Hz with a positive decimal frequency.');
@@ -231,6 +234,13 @@ function parse(raw){
   if(1000000000n%hz!==0n)throw Error('Unsupported clock: each tick must equal a whole number of ns.');
   clock={hz,ns:1000000000n/hz};
   if(rows.pop()!=='')throw Error('Incomplete serial trace: missing final LF.');
+  const footer=rows.findIndex(row=>row.startsWith('@dropped:'));
+  if(footer>=0){
+   if(footer!==rows.length-1||footer!==header+1+256)throw Error('Expected one final @dropped count after 256 events.');
+   const count=/^@dropped:([1-9][0-9]{0,19})$/.exec(rows.pop());
+   if(!count||BigInt(count[1])>maxU64)throw Error('Expected a positive uint64 dropped count.');
+   dropped=BigInt(count[1]);
+  }
  }
  const events=[], lanes=new Map(), counts=Object.fromEntries(tags.map(tag=>[tag,0]));
  const totals={wait:0n,lost:0n,running:0n,sleeping:0n,idling:0n};
@@ -275,7 +285,7 @@ function parse(raw){
   if(kind)lane.parts.push({kind,from:lane.start,to:last,i:lane.index,open:true});
  }
  if(counts.enqueue!==counts.resume+counts.cancel+queued)throw Error('Queue counts do not balance.');
- return {events,lanes,counts,totals,queued,clock,first:events[0].t,last,span:last-events[0].t};
+ return {events,lanes,counts,totals,queued,clock,dropped,first:events[0].t,last,span:last-events[0].t};
 }
 const duration=n=>{
  for(const [base,s] of [[1000000000n,'s'],[1000000n,'ms'],[1000n,'µs']])if(n>=base)return +(Number(n)/Number(base)).toFixed(3)+' '+s;
@@ -290,7 +300,7 @@ let trace,active,subset,page,version=0;
 const resumeWasm='AGFzbQEAAAABCQFgBH9+fn4BfwMCAQAFAwEAAQYIAX8BQYCABAsHGAIGbWVtb3J5AgALcHVycmZfcHJvYmUAAAoRAQ8AIAFCAVFBfyABQgZUGws=';
 const run=$('probe'),result=$('probeResult');
 function report(message,cls='dim'){
- result.className=cls;result.textContent=message;result.scrollTop=0
+ result.className=cls;result.textContent=(trace.dropped?'Captured prefix only · ':'')+message;result.scrollTop=0
 }
 run.onclick=async()=>{
  const current=trace;
@@ -304,7 +314,7 @@ run.onclick=async()=>{
   for(const {action,pid,t,i} of current.events){
    if(!Object.hasOwn(kinds,action)){skipped++;continue}
    const id=BigInt(pid);
-   if(id>0x7fffffffffffffffn||t>0xffffffffffffffffn){
+   if(id>0x7fffffffffffffffn||t>maxU64){
     report('Event #'+(i+1)+' exceeds the probe’s signed PID or unsigned timestamp range (64 bits).','cancel');return
    }
    const hit=instance.exports.purrf_probe(0,kinds[action],id,t);
@@ -330,6 +340,11 @@ function show(raw,name,ref=false){
  report(trace.clock?'Replay scheduler events only. This WebAssembly probe skips sleep, wake, idle and interrupt.':'Replay the full trace through WebAssembly and compare each event with JavaScript.');
  const {counts:c,totals,queued,events,lanes,span}=trace;
  $('source').textContent=name;
+ const loss=$('loss');
+ loss.hidden=!trace.dropped;
+ loss.textContent=trace.dropped?'Incomplete trace · '+(trace.dropped===maxU64?'at least ':'')+trace.dropped+' event'+(trace.dropped===1n?'':'s')+
+  ' dropped. Totals cover only the first '+events.length+' events. Lane states are last known, not final.':'';
+ $('timelineTitle').textContent=trace.dropped?'Timeline · last known states':'Timeline';
  const hart=trace.clock&&lanes.has('0');
  $('meta').textContent=events.length+' events · '+(lanes.size-Number(hart))+' PIDs'+(hart?' + hart':'')+' · '+duration(span);
  $('clockKey').hidden=$('clockSummary').hidden=!trace.clock;
@@ -344,7 +359,7 @@ function show(raw,name,ref=false){
   const box=make('div',null,'stat');
   box.append(make('span',title,'tag'),make('div',val,'num '+cls),make('small',note));stats.append(box)
  }
- stat('Queue balance ✓',c.enqueue+' = '+c.resume+' + '+c.cancel+' + '+queued,'Enqueued = resumed + cancelled + queued','mint');
+ stat(trace.dropped?'Queue at cutoff':'Queue balance ✓',c.enqueue+' = '+c.resume+' + '+c.cancel+' + '+queued,'Enqueued = resumed + cancelled + queued','mint');
  stat('Wait before resume',duration(totals.wait),duration(totals.lost)+' before cancellation','blue');
  stat('Running',duration(totals.running),c.done+' done · '+c.fault+' fault · '+c.yield+' yields');
  $('filter').replaceChildren(new Option(hart?'All lanes':'All PIDs',''));
