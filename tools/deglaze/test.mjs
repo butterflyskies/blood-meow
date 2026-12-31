@@ -8,9 +8,8 @@ const script = read("index.html").match(/<script>([\s\S]*?)<\/script>/)[1];
 const { parse, describe, DEMO } = runInNewContext(script+"\n({parse,describe,DEMO})", { Blob });
 const root = "!\n@fond:runtime\n@task*:0:0:0:0:0:0\n@stack:0\n";
 
-test("demo matches the producer's child-crash fixture byte for byte", () => {
-  const fixture = read("../../rv64/test.sh").match(/printf '([^']+)' > "\$work\/child\.fond"/)[1];
-  assert.equal(DEMO, fixture.replaceAll("\\n","\n"));
+test("demo matches the pre-#22 QEMU capture byte for byte", () => {
+  assert.equal(DEMO, read("child.fond"));
   const {tasks, warning, trap, line} = parse(DEMO);
   assert.equal(warning,null);
   assert.equal(trap,null);

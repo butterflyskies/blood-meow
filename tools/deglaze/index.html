@@ -214,7 +214,7 @@ async function load(label, input, demo=false) {
     if (ticket === request) notice.textContent = error.message;
   }
 }
-function showDemo() { load("Demo · tests/child-crash.masm",DEMO,true); }
+function showDemo() { load("Historical demo · child crash · 83487a2 (before #22)",DEMO,true); }
 byId("demo").onclick = showDemo;
 byId("paste").onclick = () => togglePaste(byId("input").hidden);
 byId("load").onclick = () => load("Pasted capture",byId("text").value);
