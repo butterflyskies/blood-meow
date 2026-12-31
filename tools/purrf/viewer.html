@@ -2,8 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
-<title>purrf / scheduler traces</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline' 'wasm-unsafe-eval';base-uri 'none';form-action 'none'">
+<title>Blood Trail / purrf scheduler traces</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#eff4f2;--dim:#a1b4b6;--rim:#314248;--mint:#6de5b2;--ice:#a8cbff;--sun:#ffc57a;--red:#ff93aa;--bg:#0b1317;--panel:#101c21}
@@ -23,6 +23,7 @@ button.primary:hover:not(:disabled){color:#000;background:#aafad5}
 :focus-visible{outline:3px solid var(--sun);outline-offset:3px}
 section,details,.panel{border:1px solid var(--rim);border-radius:12px;background:var(--panel);margin:16px 0;overflow:hidden}
 section>.bar,.pad,details{padding:16px 18px}
+#probeResult{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;max-height:7em;overflow:auto}
 #source{color:var(--mint);overflow-wrap:anywhere;max-width:100%}
 #notice{margin:12px 0;color:var(--red);overflow-wrap:anywhere}
 textarea{width:100%;display:block;margin:12px 0;resize:vertical;font-size:13px}
@@ -81,7 +82,7 @@ button,select{padding:8px 10px}.controls{gap:6px}.tag{font-size:10px;letter-spac
 <header>
 <div class="row">
 <svg class="cat" viewBox="0 0 52 44" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M7 19V4l12 9h14L45 4v15q8 21-19 21T7 19Z"/><path d="M16 21v6m20-6v6m-13 2 3 3 3-3M1 25l10 2M1 32l10-1m30-4 10-2m-10 6 10 1"/></svg>
-<div><h1>purrf<span class="mint">_</span></h1><div class="tag">Scheduler traces</div></div></div>
+<div><h1>Blood Trail<span class="mint">_</span></h1><div class="tag">purrf · Scheduler traces</div></div></div>
 <div class="controls"><button id="demo">Demo</button><button id="paste" aria-controls="input" aria-expanded="false">Paste</button><button class="primary" id="open">Open JSONL ↑</button></div>
 <input type="file" id="file" accept=".jsonl,.ndjson,.json,.txt" hidden>
 </header>
@@ -90,6 +91,10 @@ button,select{padding:8px 10px}.controls{gap:6px}.tag{font-size:10px;letter-spac
 <div id="notice" role="alert"></div>
 <div class="bar"><b id="source"></b><small id="meta"></small></div>
 <div class="stats panel" id="summary"></div>
+<div class="row pad panel">
+<button id="probe">Run resume probe</button>
+<div id="probeResult" role="status" tabindex="0"></div>
+</div>
 <section>
 <div class="bar"><h2>Timeline</h2><div class="controls"><label for="zoom">Zoom <input id="zoom" type="range" min="1" max="32" value="1"></label><output id="factor" for="zoom">1×</output><button id="fit">Fit</button></div></div>
 <div class="key"><span><i class="sw wait"></i>Wait → resume</span><span><i class="sw running"></i>Running</span><span><i class="sw lost"></i>Wait → cancel</span><span class="cancel">× Cancel</span><span class="fault">! Fault</span><span class="done">✓ Done</span></div>
@@ -144,14 +149,14 @@ function parse(raw){
  if(raw.length>max||new Blob([raw]).size>max)throw Error('Maximum file size: 5 MiB.');
  const events=[], lanes=new Map(), counts={enqueue:0,resume:0,yield:0,done:0,cancel:0,fault:0};
  const totals={wait:0n,lost:0n,running:0n};
- const valid={enqueue:['new','yield'],resume:['enqueue'],cancel:['enqueue'],yield:['resume'],done:['resume'],fault:['resume']};
+ const valid={enqueue:['new','yield','cancel'],resume:['enqueue'],cancel:['enqueue'],yield:['resume'],done:['resume'],fault:['resume']};
  let line=0,last=0n;
  for(const row of raw.split('\n')){
   line++; if(!row.trim())continue;
   const fail=msg=>{throw Error('Line '+line+': '+msg)};
   if(events.length===20000)fail('Limit of 20,000 events.');
   let item;
-  try{item=JSON.parse(row,(k,v,c)=>typeof v==='number'&&c?.source ? c.source:v)}catch{fail('Expected a JSON object.')}
+  try{item=JSON.parse(row,(k,v,c)=>typeof v==='number'&&!Number.isSafeInteger(v)&&c?.source ? c.source:v)}catch{fail('Expected a JSON object.')}
   if(!item||typeof item!=='object'||Array.isArray(item))fail('Expected a JSON object.');
   function integer(k){
    const v=item[k];
@@ -191,10 +196,49 @@ const duration=n=>{
 };
 const types={wait:'Runnable wait',lost:'Cancelled wait',running:'Running'};
 let trace,active,subset,page,version=0;
+// Fixed resume.wasm from lacuna/meowlang #3, 8ee4941b (Blood 0.0.29).
+// ./meow llvm probes/resume.meow > resume.ll
+// clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry,--export=purrf_probe,--strip-all resume.ll -o resume.wasm
+// Embedded SHA-256: a2e6a877eff98a89c34d4999780a4a1e6c3e0328b9d0fb54cca6c19719cffa0b
+const resumeWasm='AGFzbQEAAAABCQFgBH9+fn4BfwMCAQAFAwEAAQYIAX8BQYCABAsHGAIGbWVtb3J5AgALcHVycmZfcHJvYmUAAAoRAQ8AIAFCAVFBfyABQgZUGws=';
+const kinds={enqueue:0n,resume:1n,cancel:2n,yield:3n,fault:4n,done:5n}; // llvm/replay.c
+const run=$('probe'),result=$('probeResult');
+function report(message,cls='dim'){
+ result.className=cls;result.textContent=message;result.scrollTop=0
+}
+run.onclick=async()=>{
+ const current=trace;
+ run.disabled=true;
+ report('Loading the embedded WebAssembly probe…');
+ try{
+  const bytes=Uint8Array.from(atob(resumeWasm),c=>c.charCodeAt(0));
+  const {instance}=await WebAssembly.instantiate(bytes,{});
+  if(current!==trace)return;
+  const matched=[];
+  for(const {action,pid,t,i} of current.events){
+   const id=BigInt(pid);
+   if(id>0x7fffffffffffffffn||t>0xffffffffffffffffn){
+    report('Event #'+(i+1)+' exceeds the probe’s signed PID or unsigned timestamp range (64 bits).','cancel');return
+   }
+   const hit=instance.exports.purrf_probe(0,kinds[action],id,t);
+   if(hit!==Number(action==='resume')){
+    report('WebAssembly and JavaScript disagree at event #'+(i+1)+'.','fault');return
+   }
+   if(hit)matched.push(pid)
+  }
+  report(matched.length+' resumes · matches JavaScript ✓'+(matched.length?' · PID order: '+matched.join(' → '):''),'mint')
+ }catch{
+  if(current===trace)report('WebAssembly unavailable or probe failed. You can still explore the trace.','cancel')
+ }finally{
+  if(current===trace)run.disabled=false
+ }
+};
 function show(raw,name,ref=false){
  let next;
  try{next=parse(raw)}catch(e){$('notice').textContent=e.message+' Previous view unchanged.';return}
  trace=next;trace.ref=ref;$('notice').textContent='';paste(false);$('text').value='';
+ run.disabled=false;
+ report('Replay the full trace through WebAssembly and compare each event with JavaScript.');
  const {counts:c,totals,queued,events,lanes,span}=trace;
  $('source').textContent=name;
  $('meta').textContent=events.length+' events · '+lanes.size+' PIDs · '+duration(span);
