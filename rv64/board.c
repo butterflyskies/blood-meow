@@ -1,7 +1,14 @@
-// QEMU virt RV64, one hart, machine mode. No libc, interrupts or host calls.
+// QEMU virt RV64, one hart, machine mode. No libc or host calls.
 typedef unsigned long word;
 #define UART ((volatile unsigned char *)0x10000000UL)
 #define FINISHER (*(volatile unsigned int *)0x100000UL)
+
+// Hart 0 CLINT, 10 MHz. RV64 accesses each register with a single ld/sd.
+#define MTIME (*(volatile word *)0x0200bff8UL)
+#define MTIMECMP (*(volatile word *)0x02004000UL)
+#define MTIE (1UL << 7)
+
+word kitchen_now(void) { return MTIME; }
 
 static unsigned char last = '\n';
 
@@ -22,19 +29,61 @@ _Noreturn void panic(void) {
     stop(0x13333); // SiFive test device FAIL, exit code 1
 }
 
-struct sample { word kind, pid, cycle; };
+struct sample { word kind, pid, ticks; };
 static struct sample events[256];
-static word count;
+static word count, timed;
+
+// Select the clock before the first event; never mix units in a stream.
+void clock_mode(void) {
+    if (count && !timed) panic();
+    timed = 1;
+}
 
 void event(word kind, word pid) {
     if (count == sizeof events / sizeof events[0]) panic();
-    word cycle;
-    __asm__ volatile (".option push\n.option arch,+zicsr\nrdcycle %0\n.option pop"
-                      : "=r"(cycle) :: "memory");
+    word ticks;
+    if (timed) ticks = kitchen_now();
+    else __asm__ volatile (".option push\n.option arch,+zicsr\nrdcycle %0\n.option pop"
+                      : "=r"(ticks) :: "memory");
     events[count].kind = kind;
     events[count].pid = pid;
-    events[count].cycle = cycle;
+    events[count].ticks = ticks;
     ++count;
+}
+
+// Clang's machine interrupt ABI saves clobbered registers and emits mret.
+// The handler acknowledges a one-shot only; it never switches tasks.
+__attribute__((interrupt("machine"), aligned(4)))
+void kitchen_trap(void) {
+    word cause;
+    __asm__ volatile (".option push\n.option arch,+zicsr\ncsrr %0, mcause\n.option pop"
+                      : "=r"(cause));
+    if (cause != ((1UL << 63) | 7)) panic();
+    if (kitchen_now() < MTIMECMP) return; // stale pending bit after rearm
+    __asm__ volatile (".option push\n.option arch,+zicsr\ncsrw mie, zero\n.option pop"
+                      ::: "memory");
+    MTIMECMP = ~0UL;
+    event(8, 0);
+}
+
+void kitchen_idle(word deadline) {
+    if (deadline <= kitchen_now()) return;
+    MTIMECMP = deadline;
+    event(9, 0);
+    // MIE stays clear across WFI: a pending MTIP wakes us but cannot be
+    // serviced before we sleep. Open MIE immediately afterwards, then close
+    // it before testing the handler's acknowledgement. Retry spurious wakes.
+    word armed;
+    __asm__ volatile (
+        ".option push\n.option arch,+zicsr\n"
+        "fence iorw, iorw\n"
+        "csrw mie, %1\n"
+        "1: wfi\n"
+        "csrsi mstatus, 8\n"
+        "csrci mstatus, 8\n"
+        "csrr %0, mie\n"
+        "bnez %0, 1b\n"
+        ".option pop" : "=r"(armed) : "r"(MTIE) : "memory");
 }
 
 static void decimal(word n) {
@@ -48,11 +97,15 @@ static void decimal(word n) {
 }
 
 _Noreturn void finish(void) {
-    if (count && last != '\n') uart('\n');
+    if ((count || timed) && last != '\n') uart('\n');
+    if (timed) {
+        const char *header = "@clock:mtime:10000000\n";
+        while (*header) uart(*header++);
+    }
     for (word i = 0; i < count; ++i) {
         uart('@'); decimal(events[i].kind);
         uart(':'); decimal(events[i].pid);
-        uart(':'); decimal(events[i].cycle);
+        uart(':'); decimal(events[i].ticks);
         uart('\n');
     }
     stop(0x5555); // PASS

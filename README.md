@@ -131,7 +131,7 @@ branches and calls. Returns and fiber changes dispatch by saved continuation.
 Freestanding C helpers provide tagged values, fixed storage, fiber state,
 tracing, serial output and the QEMU finisher. Julia owns the process table,
 scheduling, cancellation, fault handling and reaping. Cooperative only; no
-interrupts, preemption, memory isolation or general-purpose OS services.
+preemption, memory isolation or general-purpose OS services.
 
 This is a trusted Julia demo profile, **not a sandbox**. Use small integers
 (32-bit including intermediate results), integer tests and keys, NUL-free
@@ -167,7 +167,7 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   locals/globals. Serial output is implicit; say adds LF and show does not.
 * Wire format: one case-sensitive MEOW instruction per nonblank line, CR,
   LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
-  Text is NUL-free UTF-8. Use the 31 base instructions only. Limit 64 KiB,
+  Text is NUL-free UTF-8. Use the 31 base instructions or the clock extension below. Limit 64 KiB,
   512 instructions, 4096 decoded text bytes including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret, 1M instructions.
   The fixed pools and trusted-input constraints above still apply.
@@ -184,3 +184,47 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   and scheduling code. It restores the retained, unstarted fiber under the
   same PID and runs the scheduler again. It cannot rewind a completed fiber.
   The reference trace gains enqueue, resume and done for PID 4, in that order.
+
+## Clock ritual: three sleepers and a cook
+
+```sh
+sh rv64/kitchen.sh
+sh rv64/boot.sh out/kitchen.bin MEOW/clock.meow
+sh rv64/build.sh MEOW/clock.meow out/clock.elf
+sh rv64/boot.sh out/clock.elf
+```
+
+[The recipe](MEOW/clock.masm) implements sleep_until, a ready FIFO and
+a list of sleepers in MEOW. Deadlines are 300, 100 and 200 ms from a common
+epoch on QEMU virt. The cook gets two turns while the others sleep. Expect
+wake order 2, 3, 1. A late dispatcher drains due timers without extra waits.
+CI uses QEMU virtual time so host load doesn't change the expected waits.
+
+The RV64 workload and observer probe have **separate syscall namespaces**.
+These are RV64 workload instructions, not host VM or probe helpers:
+
+| MEOW | Stack | Meaning |
+| --- | --- | --- |
+| sys8 | — | Root opts into clock mode once, before events and other clock calls |
+| sys9 | → ticks | Read hart 0's monotonic mtime |
+| sys10 | deadline → | Root idles until this absolute tick; past deadlines return immediately |
+| sys11 | x y → bit | x < y for nonnegative ticks |
+| sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
+
+The guest retains the small integer profile: use ticks 0..2147483647
+(about 215 seconds from reset at 10 MHz). No rollover support. Hardware
+registers are 64-bit. This is a short boot experiment, not an uptime service.
+
+The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
+with global MIE clear across WFI so an alarm cannot be handled just before
+the hart goes to sleep. The delivery window after WFI lets the machine trap
+acknowledge the alarm and return. Unexpected traps panic. There is no
+preemption: a fiber that never yields still monopolizes the machine.
+
+Clock streams start after the transcript with `@clock:mtime:10000000` and
+use `@kind:pid:ticks` (LF, decimal; 100 ns per tick). Without sys8 the old
+cycle stream is unchanged. Kinds 0–5 are enqueue, resume, cancel, yield,
+fault, done. Kinds 6–9 are sleep, wake, interrupt, idle. PID 0 is the hart.
+A sleeper yields before sleep and wakes before enqueue. Count ready wait
+from enqueue to resume, not from sleep. Idle to interrupt measures the
+wait interval including setup and trap overhead, not just WFI residency.
