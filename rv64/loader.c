@@ -76,7 +76,12 @@ static void decode(const byte *p, const byte *end) {
         unsigned k=digit(&line,stop);
         if (k==15) k+=digit(&line,stop);
         if (k==30 && line!=stop) {
-            k=31+digit(&line,stop);
+            unsigned n=digit(&line,stop);
+            if (line!=stop) { // sys16 ... sys255: a second nibble, high first
+                if (!n) panic();
+                n=16*n+digit(&line,stop);
+            }
+            k=31+n;
             if (k>45) panic(); // workload sys0 ... sys14
         }
         word a=0;

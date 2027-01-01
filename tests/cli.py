@@ -140,6 +140,22 @@ assert b"expected inactive live fiber" in run(closed, reject=True).stderr
 active = assemble("active", "num 1\nnum 0\nfiber\ndup\nsave 0\nresume\nsay\nsay\nret\nlabel 1\nnum 2\nglobal 0\nsys7\n")
 assert run(active).stdout == b"-1\nline 13 (sys7): expected inactive live fiber\n"
 
+# sys16 ... sys255 take four words, high nibble first; sys0 ... sys15 keep three.
+wide = assemble("wide", "sys15\nsys16\nsys255\nret\n")
+assert wide.read_bytes().splitlines()[:3] == [
+    b"MEOW MEOW MEOW",
+    b"MEOW MEOW meoW meow",
+    b"MEOW MEOW MEOW MEOW",
+], wide.read_bytes()
+assert run("-d", wide).stdout == b"sys15\nsys16\nsys255\nret\n"
+for words in (b"MEOW MEOW meow meoW\n", b"MEOW MEOW meoW meow meow\n"):
+    odd = work / "odd.meow"
+    odd.write_bytes(words)  # a zero high nibble, or a fifth word
+    run("-d", odd, reject=True)
+# No call has a four-word number yet: the hosted VM refuses it when reached.
+unknown = run(assemble("unknown", "sys16\nret\n"), reject=True)
+assert b"line 1: unsupported system instruction" in unknown.stderr, unknown.stderr
+
 stats = json.loads(run("stats", julia, wait).stdout)
 assert stats["counts"] == [9, 8, 1, 5, 1, 2], stats
 assert stats["waiting"] == 0 and stats["lost"] == 0, stats

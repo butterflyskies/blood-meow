@@ -44,6 +44,9 @@ priv fn decode_line(mut p: Program, d: [i64], n: u64) fails { std.Malformed } {
     } else if op == 30 && d.len() == 3 {
         // Tracing extension: MEOW MEOW + one nibble, distinct from bare fail.
         op = 31 + d[2]
+    } else if op == 30 && d.len() == 4 && d[2] > 0 {
+        // sys16 ... sys255: two nibbles, high first. sys0 ... sys15 keep three words.
+        op = 31 + 16 * d[2] + d[3]
     } else if d.len() != first {
         fail std.Malformed { at: n }
     }

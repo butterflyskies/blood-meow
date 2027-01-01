@@ -77,6 +77,7 @@ function decode(d) {
       arg = 16n*arg+BigInt(n);
     }
   } else if (op === 30 && d.length === 3) op = 31+d[2];
+  else if (op === 30 && d.length === 4 && d[2] > 0) op = 31+16*d[2]+d[3];
   else if (d.length !== first) return {bad:name(op)+" doesn't take extra words"};
   return {op,arg,text};
 }
