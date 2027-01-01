@@ -1,11 +1,14 @@
-"""One disk kitchen and boot archive. Only the attached raw disk changes."""
+"""Run the same disk shell against FAT16 fixtures, then check the worker protocol."""
 from pathlib import Path
+from struct import pack_into
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
+import keepsake
 
-def boot(work, name, image, answer):
+
+def boot(work, name, image, answer, *, runs=1):
     args = [
         "qemu-system-riscv64", "-machine", "virt", "-smp", "1", "-m", "128M",
         "-bios", "none", "-display", "none", "-monitor", "none", "-serial", "stdio",
@@ -17,11 +20,12 @@ def boot(work, name, image, answer):
         disk.write_bytes(image)
         args += ["-drive", "file=test.img,format=raw,if=none,id=hd0",
                  "-device", "virtio-blk-device,drive=hd0"]
-    keys = b"run memories\nspawn memories\nrun memories\nrun hello\nquit\n"
+    # Repeated commands share one boot and one root buffer.
+    keys = b"run memories\n" * runs + b"spawn memories\nrun hello\nquit\n"
     out = subprocess.check_output(args, cwd=work, timeout=30, input=keys)
     turn = b"curiosity> run memories\n" + answer
-    expected = (b"the kitchen is warm. type help\n" + turn
-                + b"curiosity> spawn memories\ntry run memories\n" + turn
+    expected = (b"the kitchen is warm. type help\n" + turn * runs
+                + b"curiosity> spawn memories\ntry run memories\n"
                 + b"curiosity> run hello\nHello, butterfly!\nhello done\n"
                   b"curiosity> quit\ngoodnight!\n")
     # Compare raw bytes up to the clock trace, including the very next prompt.
@@ -29,32 +33,100 @@ def boot(work, name, image, answer):
         raise SystemExit(f"{name}: expected {expected!r} before trace, got {out!r}")
     if image is not None and disk.read_bytes() != image:
         raise SystemExit(f"{name}: run memories changed the disk")
-    print(f"PASS memories: {name} twice, spawn refused, then run hello")
+    print(f"PASS memories: {name} ×{runs}, spawn refused, then run hello")
 
 
-with TemporaryDirectory() as tmp:
-    work = Path(tmp)
-    subprocess.run(["sh", "rv64/disk/build_memories.sh", work], check=True)
-    # Sector 161 is the last valid sector. Distinct non-text bytes on either
-    # side of the message expose a wrong offset or a read into sector slack.
-    prefix = b"\xff" * (161 * 512)
-    for note in (b"First memory: a cat sleeps near the fire.\n",
-                 b"Other memory: a cat wakes before sunrise!\n"):
-        if len(note) != 42:
-            raise ValueError("fixture must be 42 bytes including LF")
-        boot(work, note.decode().strip(), prefix + note.ljust(512, b"\xa5"), note)
-    error = b"memories: disk read failed\n"
-    boot(work, "sector 161 absent", prefix, error)
-    boot(work, "no disk", None, error)
+ROOT = 129 * 512
+ENTRY = ROOT + 32
+LAST = 16384 - 161 + 1  # cluster 2 starts at sector 161
 
-    # A plain yield isn't an acknowledgement. Sending the next byte with
-    # sys21 would fault the shell. Stop the child and keep the prompt instead.
-    source = work / "silent.masm"
-    source.write_text("yield\nret\n")
-    child = work / "silent.meow"
+
+def relocated(original, note):
+    # Move the entry into the second root sector. Keep the original 42 bytes
+    # as a decoy in the now-free cluster 2 and poison the new sector's slack.
+    disk = original.copy()
+    dest = ROOT + 18 * 32
+    disk[dest:dest+32] = disk[ENTRY:ENTRY+32]
+    for offset in range(ENTRY, dest, 32):
+        disk[offset] = 0xe5
+    pack_into("<HI", disk, dest+26, LAST, len(note))
+    for fat in (512, 65 * 512):
+        pack_into("<H", disk, fat+4, 0)
+        pack_into("<H", disk, fat+2*LAST, 0xffff)
+    disk[-512:] = note.ljust(512, b"\xa5")
+    return disk
+
+
+def worker(work, recipe):
+    # Keep the production shell and kernel, replace just the worker.
+    source = work / "worker.masm"
+    source.write_text(recipe)
+    child = work / "worker.meow"
     with child.open("wb") as out:
         subprocess.run([work / "meow", "-a", source], stdout=out, check=True)
     subprocess.run([sys.executable, "tools/pack_archive.py", work / "boot",
                     f"shell={work / 'shell.meow'}", f"hello={work / 'hello.meow'}",
                     f"memories={child}"], check=True)
-    boot(work, "plain yield", prefix + bytes(512), b"memories: transfer failed\n")
+
+
+with TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    subprocess.run(["sh", "rv64/disk/build_memories.sh", work], check=True)
+    # Let the real MEOW writer create the first keepsake. The shell, worker
+    # and kernel stay identical across every disk below.
+    disk = work / "test.img"
+    original = keepsake.blank(work)
+    disk.write_bytes(original)
+    keepsake.boot(work, "MEOW/keepsake.masm", b"OK\n")
+    original[keepsake.DATA:keepsake.DATA+42] = keepsake.NOTE
+    if disk.read_bytes() != original:
+        raise AssertionError("keepsake writer changed the wrong bytes")
+    boot(work, "original", original, keepsake.NOTE, runs=6)
+    note = keepsake.NOTE[:-1] + b"!\n"
+    moved = relocated(original, note)
+    boot(work, "last cluster", moved, note, runs=6)
+
+    full = bytes(range(256)) * 2
+    boot(work, "512 bytes", relocated(original, full), full)
+    # A valid two-cluster chain. Size, not a broken link, must rule it out.
+    longer = original.copy()
+    pack_into("<I", longer, ENTRY+28, 513)
+    for fat in (512, 65 * 512):
+        pack_into("<HH", longer, fat+4, 3, 0xffff)
+    longer[keepsake.DATA:keepsake.DATA+513] = full + b"!"
+    boot(work, "513 bytes", longer, b"memories: file too large\n")
+
+    missing = original.copy()
+    missing[ENTRY:ENTRY+11] = b"2025    TXT"
+    boot(work, "missing", missing, b"memories: file not found\n")
+    empty = original.copy()
+    pack_into("<HI", empty, ENTRY+26, 0, 0)
+    for fat in (512, 65 * 512):
+        pack_into("<H", empty, fat+4, 0)
+    boot(work, "empty", empty, b"")
+    error = b"memories: disk read failed\n"
+    broken = original.copy()
+    pack_into("<H", broken, ENTRY+26, LAST+1)
+    boot(work, "outside volume", broken, error)
+    boot(work, "no disk", None, error)
+
+    # See the supplied length and the size of the buffer the worker gets,
+    # not just how many bytes it chooses to print.
+    worker(work, "drop\ndup\nsay\nyield_value\nsize\nsay\nret\n")
+    boot(work, "worker sees exactly 43 bytes", moved, b"43\n43\n")
+    worker(work, "yield\nret\n")
+    boot(work, "plain yield", moved, b"memories: transfer failed\n", runs=8)
+    # Asking for the whole sector must not expose the bytes past EOF.
+    worker(work, "drop\ndrop\nnum 512\nyield_value\nsize\nsay\nret\n")
+    boot(work, "oversized request", moved, b"memories: transfer failed\n")
+    # More than 32 requests catch a leaked stack word. Clean up both the
+    # yielded word and the child, and let the shell handle another command.
+    worker(work, "drop\ndup\nyield_value\ndrop\nyield_value\nret\n")
+    boot(work, "second request", moved, b"memories: transfer failed\n", runs=33)
+
+    # Root just read the last sector. Even a worker with a full-size copy
+    # cannot repeat that read. This checks the kitchen, not hardware isolation.
+    worker(work, "drop\nyield_value\nnum 16383\nread_sector\nsay\nret\n")
+    boot(work, "disk stays with root", relocated(original, full),
+         b"memories crashed! memories:line 4 (sys230): only the root may use this instruction\n"
+         b"everyone else is fine. crash report 1\n")

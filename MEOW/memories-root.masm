@@ -1,64 +1,81 @@
 # Inserted only in the disk shell, after run has resolved a non-root image.
-# Only this exact archive name gets the 42 bytes; other images run as usual.
+# Only this exact archive name gets a copy. Root local 7 holds the sector.
+adopt "fat16"
 load 4
 call 170
 unless 179
-num 161
-scratch_read
-unless 175
-load 4
-num 42
-launch
-store 5
-num 0
+load 7
+text "2026    TXT"
+call fat16.read
 store 2
-
-# Send one byte per turn. The first 41 replies must be the remaining
-# byte count under status 2; the final reply must be a clean return.
-label 172
-load 5
 load 2
-scratch_get
-resume_with
+unless 10
+load 2
+num 0
+lt
+unless send_memory
 load 2
 num 1
 add
-store 2
+unless missing
+load 2
+num 3
+add
+unless too_large
+text "memories: disk read failed"
+jump 9
+label missing
+text "memories: file not found"
+jump 9
+label too_large
+text "memories: file too large"
+jump 9
+
+# The child must request exactly the file length with yield_value.
+label send_memory
+load 4
+load 2
+launch
+store 5
+load 5
+num 0
+resume_with
 dup
 num 2
 eq
-unless 173
+unless unexpected
 drop
-num 42
 load 2
-sub
 eq
-unless 176
+unless transfer_failed
+load 5
+load 7
+num 0
 load 2
-num 42
+give
+dup
+unless finished
+# A second request leaves an extra value under the status.
+dup
+num 2
 eq
-unless 172
-jump 176
+unless unexpected
+drop
+drop
+jump transfer_failed
+label finished
+drop
+jump 10
 
-# A fault already closed the worker. File her diagnostic like other runs.
-label 173
+# File a child fault normally. Stop any other unexpected exchange,
+# including a plain yield, a premature return, or a refused give.
+label unexpected
 dup
 num 1
 add
 unless 109
-unless 174
-jump 176
-label 174
-load 2
-num 42
-eq
-unless 176
-jump 10
-
-label 175
-text "memories: disk read failed"
-jump 9
-label 176
+drop
+label transfer_failed
 load 5
 kill
 drop

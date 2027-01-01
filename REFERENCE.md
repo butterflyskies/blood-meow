@@ -44,8 +44,8 @@ limit, so one instruction can't walk a nested value forever. Deeply nested value
 
 Use `yield_value` to send a value to the parent and wait; use `resume_with`
 to resume a child with a value. The [memories child](MEOW/memories.masm)
-and [its parent](MEOW/memories-root.masm) use these instead of `sys20` and
-`sys21`. The cartridges are identical either way.
+and [its parent](MEOW/memories-root.masm) use these names and `give`
+(`sys41`) to transfer a file. The cartridges are identical with either spelling.
 
 The [syscall table](parser/syscalls.tsv) is the vocabulary for both assembly
 and named disassembly. Each row gives a decimal number, its workload name
