@@ -34,6 +34,7 @@ saved copy.
 | Open | Try this | |
 | --- | --- | --- |
 | [Write your own cat](https://butterflyskies.github.io/blood-meow/tools/door/) | Tap a letter to flip one bit. See what the inspector lets through. | [Source](tools/door/index.html) |
+| [Crash a cat](https://butterflyskies.github.io/blood-meow/tools/lives/) | Replay a real run on RISC-V. Decide if she gets another life, then see the one word that changes it. | [Source](tools/lives/index.html) |
 | [Blood Trail](https://butterflyskies.github.io/blood-meow/tools/purrf/viewer.html) | Find PID 4 in the scheduler timeline. The vacuum was queued. Why did it never run? | [Source](tools/purrf/viewer.html) |
 | [Deglaze](https://butterflyskies.github.io/blood-meow/tools/deglaze/) | Choose **Child crash**. Find the parent’s `7` in the wreckage of an early kernel. | [Source](tools/deglaze/index.html) |
 

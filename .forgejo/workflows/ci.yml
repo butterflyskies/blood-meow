@@ -42,5 +42,6 @@ jobs:
           ./test.sh
           ./build.sh "$tools/meow"
           node tools/door/test.mjs "$tools/meow"
+          node tools/lives/test.mjs
           WASM_LD=/usr/bin/wasm-ld-19 sh wasm/check.sh
           sh rv64/test.sh
