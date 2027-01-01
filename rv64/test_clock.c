@@ -38,6 +38,13 @@ int main(void) {
     assert(later(0,HALF-1) && later(HALF+1,0));
     assert(!later(0,HALF) && !later(HALF,0));
 
+    // Sleep from just below the old 2^31 limit to just above it.
+    mtime=(1UL<<31)-100;
+    assert(now()==WRAP-100);
+    assert(idle(WRAP+150)==(1UL<<31)+150);
+    mtime=(1UL<<31)+150;
+    assert(now()==150 && later(WRAP-100,now()));
+
     // A deadline past the wrap is reached in 64-bit mtime, the same delay on.
     mtime=3*WRAP-100;
     word start=now();
