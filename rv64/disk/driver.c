@@ -8,16 +8,6 @@ typedef unsigned short u16;
 typedef unsigned int u32;
 typedef unsigned long u64;
 
-#define UART ((volatile u8 *)0x10000000UL)
-void uart(u8 c) {
-    while (!(UART[5] & 0x20)) {}
-    UART[0]=c;
-}
-u8 receive(void) {
-    while (!(UART[5] & 1)) {}
-    return UART[0];
-}
-
 // Virtio MMIO registers, byte offsets. All accesses outside device
 // configuration space must be 32 bits. The virt timer runs at 10 MHz.
 enum {
