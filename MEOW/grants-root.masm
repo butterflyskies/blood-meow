@@ -37,8 +37,15 @@ load 2
 num 1
 lt
 unless handshake
-# n <= 0: no give. From here it is an ordinary run.
-jump 181
+# n <= 0: no give. A request anyway (status 2, her word under it) ends the
+# transfer; any other status goes on as an ordinary run.
+dup
+num 2
+eq
+unless 181
+drop
+drop
+jump transfer_failed
 
 # She must request exactly n with yield_value.
 label handshake

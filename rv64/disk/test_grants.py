@@ -26,11 +26,11 @@ def disk(work):
     return image
 
 
-def pack(work, *options):
+def pack(work, *options, apps=("memories", "lines", "other")):
+    entries = [f"{name}={work / (name if name != 'other' else 'lines')}.meow" for name in apps]
     subprocess.run([sys.executable, "tools/pack_archive.py", work / "boot",
                     f"shell={work / 'shell.meow'}", f"hello={work / 'hello.meow'}",
-                    f"memories={work / 'memories.meow'}", f"lines={work / 'lines.meow'}",
-                    f"other={work / 'lines.meow'}", *options], check=True)
+                    *entries, *options], check=True)
 
 
 def boot(work, image, name, turns):
@@ -87,6 +87,23 @@ with TemporaryDirectory() as tmp:
     pack(work, "--file-app", "memories")
     boot(work, image, "memories without a grant", [
         (b"run memories", b"memories: no file granted\n")])
+
+    # A refused file app that asks anyway: the transfer ends, her word and
+    # the status leave the stack, and the next run is clean.
+    for name, source in (("stray", "drop\nyield_value\nret\n"), ("plain", "yield_value\nret\n")):
+        (work / f"{name}.masm").write_text(source)
+        (work / f"{name}.meow").write_bytes(
+            subprocess.check_output([work / "meow", "-a", work / f"{name}.masm"]))
+    pack(work, "--grant", "stray=MISSING.TXT", apps=("stray",))
+    boot(work, image, "refused app asks anyway", [
+        (b"run stray", b"stray: transfer failed\n"), (b"run stray", b"stray: transfer failed\n"),
+        (b"run hello", HELLO)])
+    # A stock app gets plain resume, so asking is her own fault.
+    pack(work, apps=("plain",))
+    boot(work, image, "stock app asks for a file", [
+        (b"run plain", b"plain crashed! plain:line 1 (sys20): value yield to a plain resume\n"
+                       b"everyone else is fine. crash report 1\n"),
+        (b"run hello", HELLO)])
 
     for bad in (["--grant", "nobody=2026.TXT"], ["--file-app", "nobody"],
                 ["--grant", "lines=TOOLONGNAME.TXT"], ["--grant", "lines=A.TEXT"],
