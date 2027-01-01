@@ -11,10 +11,12 @@ fault = [(0, 1), (1, 1), (4, 1)]
 if scenario == 'supervisor':
     output = b'1\n-1\nline 53 (drop): pop from empty list\n7\n'
     workers = fault
-elif scenario in ('restart', 'decline'):
-    retry = scenario == 'restart'
+elif scenario in ('restart', 'decline', 'worker-spin'):
+    retry = scenario != 'decline'
     # generation, slot, then the MEOW decision citing the boot-local ID
     diagnostic = b'line 103 (drop): pop from empty list\n'
+    if scenario == 'worker-spin':
+        diagnostic = b'line 103 (label): worker out of fuel\n'
     decision = 'restart' if retry else 'decline'
     output = b''.join(
         b'-1\n' + diagnostic + f'{i}\n2\n{decision} {i}\n'.encode()

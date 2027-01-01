@@ -2,7 +2,7 @@
 // fiber need the continuation table. Static MEOW branches stay direct.
 fn lower(p:Program) -> str fails { std.Malformed } {
     let ir = "declare void @push(i64)\ndeclare i64 @pop()\ndeclare i64 @integer(i64)\ndeclare void @text(ptr)\ndeclare void @op(i64,i64,i64)\n"
-    ir.push("declare i64 @kitchen_catch() returns_twice\n@kitchen_line = external global i64\n@kitchen_op = external global i64\n")
+    ir.push("declare i64 @kitchen_catch() returns_twice\ndeclare void @begin_instruction(i64,i64,ptr)\n")
     ir.push("declare void @call_at(i64)\ndeclare i64 @return_to()\ndeclare i64 @resume_at(i64)\ndeclare i64 @yield_at(i64)\ndeclare i64 @fail_at(i64)\ndeclare void @panic() noreturn\n")
     let labels = "define i64 @resolve(i64 %label) {\n  switch i64 %label, label %bad [\n"
     let targets = ""
@@ -35,7 +35,7 @@ fn lower(p:Program) -> str fails { std.Malformed } {
         let a = ins.arg
         let line = ins.line
         let next = i+1
-        ir.push("p$i:\n  store volatile i64 $line, ptr @kitchen_line\n  store volatile i64 $k, ptr @kitchen_op\n")
+        ir.push("p$i:\n  call void @begin_instruction(i64 $line, i64 $k, ptr null)\n")
         if k == 0 { ir.push("  call void @push(i64 $a)\n") }
         else if k == 1 { ir.push("  call void @text(ptr @s$i)\n") }
         else if k >= 7 && k <= 9 {
