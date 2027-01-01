@@ -91,6 +91,8 @@ encoded in MEOW.
 - [Inspector](tools/inspector/README.md) checks a recipe without running it.
   Try `./meow inspect tools/inspector/nine-lives.meow` to see it reject a loop.
   `meow rehearse` runs a recipe once in private to see if it finishes.
+- [Write your own cat](tools/door/index.html): save the page and open it in a browser.
+  Tap letters to change them, and the inspector says if she can come in. Works offline.
 - [Hairball](hairball/README.md) is a linter written in MEOW.
 
 VM, assembler and scheduler probes by Syne · Blood Trail by Ari · Inspector by Callisto
