@@ -29,6 +29,24 @@ def replies(serial, pets):
         and after[1][0] == "quit", f"after {pets} pats the prompt should answer cats, then take quit: {after}"
     return [turn[1] == PURR+"\n" for turn in got]
 
+def naps_taken(serial): return int(re.findall(r"^mochi is awake, naps (\d+)$", serial, re.M)[-1])
+
+def the_check_can_fail(serial, pets):
+    """Each change leaves most of a good transcript in place, and has to be refused."""
+    purr, end = f"curiosity> pet mochi\n{PURR}\n", serial.rindex("curiosity> quit")
+    for why, bad in {
+        "the right answer to another question": serial.replace("curiosity> cats", "curiosity> dogz"),
+        "cut off before the nap count": serial[:serial.rindex("naps ")+5],
+        "no prompt at the end": serial[:end],
+        "one answer lost": serial.replace(purr, "curiosity> pet mochi\n", 1),
+        "one lost and one doubled": serial.replace(purr*2, purr+PURR+"\ncuriosity> pet mochi\n", 1),
+        "one pat too many": serial.replace(purr, purr*2, 1),
+    }.items():
+        assert bad != serial, f"nothing changed: {why}"
+        try: replies(bad, pets)
+        except AssertionError: continue
+        raise SystemExit(f"the reply check let this through: {why}")
+
 def model(pets, naps):
     """naps[n] seconds pass after pat n."""
     left, purrs = LIFE-WAKING, []
@@ -44,6 +62,7 @@ def boot(kitchen, recipe, pets, naps):
         f.write(keys); f.flush()
         ran = subprocess.run([kitchen, recipe, f.name], capture_output=True, text=True, timeout=10)
     assert ran.returncode == 0, f"exit {ran.returncode} with naps {naps}: {ran.stdout[-400:]!r}"
+    assert naps_taken(ran.stdout) == sum(naps.values()), f"naps {naps}, but cats says {naps_taken(ran.stdout)}"
     return replies(ran.stdout, pets)
 
 def main(kitchen, recipe):
@@ -54,6 +73,8 @@ def main(kitchen, recipe):
     assert [n for n, purr in enumerate(calm, 1) if not purr] == [585], "no naps: pat 585 should be the one"
     # Two naps after pat 584: one uses her last 4, and she wears out in the other.
     assert all(boot(kitchen, recipe, 600, {584: 2})), "worn out in a nap, so every pat should purr"
+    the_check_can_fail("curiosity> start mochi\nmochi wakes up. lives so far: 1\n"+f"curiosity> pet mochi\n{PURR}\n"*5
+        +"curiosity> cats\nmiso is asleep\ntofu is asleep\nmochi is awake, naps 2\ncuriosity> quit\ngoodnight!\n", 5)
     missed = 0
     @settings(max_examples=int(os.environ.get("NAP_EXAMPLES", 200)), deadline=None, database=None,
               derandomize="NAP_RANDOM" not in os.environ, suppress_health_check=[HealthCheck.too_slow])
@@ -69,6 +90,9 @@ def main(kitchen, recipe):
 
 if __name__ == "__main__":
     if sys.argv[1] == "--replies":
-        with open(sys.argv[2], errors="replace", newline="") as f: purrs = replies(f.read(), int(sys.argv[3]))
-        print(f"PASS pets: {len(purrs)} pats, {len(purrs)} answers, worn out {purrs.count(False)} times")
+        with open(sys.argv[2], errors="replace", newline="") as f: serial = f.read().replace("\r", "")
+        purrs = replies(serial, int(sys.argv[3]))
+        # Green runs too: naps and load say whether a busy host really makes her nap more.
+        print(f"PASS pets: {len(purrs)} pats, {len(purrs)} answers, worn out {purrs.count(False)} times, "
+              f"{naps_taken(serial)} naps, host load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs")
     else: main(os.path.abspath(sys.argv[1]), sys.argv[2])
