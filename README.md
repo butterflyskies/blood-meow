@@ -97,7 +97,7 @@ napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 703 (drop): pop from empty list
+mochi crashed! line 882 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -113,6 +113,28 @@ happens then depends on what she was doing:
   again.
 - **Being crashed:** that is her crash. It goes in the report and she stays
   asleep.
+
+Pack other programs beside the prompt and run them by name. Each is a separate
+recipe with its own labels and text.
+
+```sh
+./meow -a tests/archive/hello.masm > out/hello.meow
+python3 tools/pack_archive.py out/boot.cat shell=MEOW/curiosity.meow hello=out/hello.meow
+sh rv64/boot.sh out/kitchen.bin out/boot.cat
+```
+
+```text
+curiosity> ls
+shell
+hello
+curiosity> run hello
+Hello, butterfly!
+hello done
+```
+
+The prompt reads 16 characters of small letters and spaces, so it can run names
+of up to 12 small letters. Any other printable character shows as `?` and
+matches nothing. Control keys other than Enter and Backspace are ignored.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can

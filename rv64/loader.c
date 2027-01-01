@@ -15,7 +15,6 @@ enum { MAX_SOURCE=65536, MAX_CODE=1024, MAX_TEXT=4096, FUEL=1000000 };
 // each full image so even a saved continuation just past the end cannot
 // become an entry into the next image.
 enum { STRIDE=MAX_CODE+1 };
-enum { IMAGE_COUNT=63, IMAGE_NAME=64, IMAGE_START=65 }; // sys32, sys33, sys34
 struct instruction { unsigned opcode, line; word arg; };
 static struct image {
     struct instruction code[MAX_CODE];
@@ -99,8 +98,8 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14 and 16..21, plus kitchen-only sys32..34.
-            if (k==46 || (k>52 && (k<IMAGE_COUNT || k>IMAGE_START))) panic();
+            // Workload sys0..14, 16..21 and 32..35.
+            if (k==46 || (k>52 && (k<IMAGE_COUNT || k>66))) panic();
         }
         word a=0;
         if (k==1) a=literal(im,line,stop);

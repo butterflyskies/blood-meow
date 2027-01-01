@@ -1,11 +1,12 @@
 # curiosity> : a prompt you can type at, written in MEOW.
-# Commands: help, uptime, cats, start, pet or crash NAME, report, quit.
+# Commands: help, uptime, cats, start, pet or crash NAME, report, ls, run
+# PROGRAM, quit.
 #
 # Each cat is an isolated worker. She has her own memory, and the prompt can
 # only reach her with a note: 1 asks her to be curious, 2 is a pat.
 #
 # Globals: 0 cats, 1 the typed line, 2 [letters to o, letters from p],
-# 3 [kept report numbers, whose they are], 4 last tick, 5 ticks not yet a
+# 3 [kept report numbers, names], 4 last tick, 5 ticks not yet a
 # second, 6 seconds up, 7 lives started.
 # Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index, 5 index when finding
 # a name.
@@ -47,6 +48,7 @@ text " "
 num 16
 call 70
 store 0
+text "?"
 text "z"
 text "y"
 text "x"
@@ -58,7 +60,7 @@ text "s"
 text "r"
 text "q"
 text "p"
-num 11
+num 12
 call 70
 load 0
 num 2
@@ -123,6 +125,92 @@ text ""
 say
 call 60
 store 1
+
+# run PROGRAM. A program's name can be longer than a word, so compare it
+# letter by letter with what is left of the line, without the spaces around it.
+load 1
+num 19118
+eq
+unless 30
+label 100
+global 1
+size
+unless 105
+global 1
+num 0
+get
+unless 101
+jump 102
+label 101
+global 1
+shift
+drop
+jump 100
+label 102
+global 1
+global 1
+size
+num 1
+sub
+get
+unless 103
+jump 104
+label 103
+global 1
+global 1
+size
+num 1
+sub
+delete
+jump 102
+label 104
+sys32
+store 4
+label 106
+load 4
+unless 105
+load 4
+num 1
+sub
+store 4
+load 4
+sys33
+call 110
+unless 106
+call 112
+load 4
+unless 107
+load 4
+num 0
+sys34
+store 5
+# Time passes for the cats while it runs. 4096 instructions is its whole life,
+# so this loop always ends.
+label 108
+call 80
+load 5
+resume
+dup
+num 1
+eq
+unless 109
+drop
+jump 108
+label 109
+unless 10
+load 4
+sys33
+call 84
+jump 10
+label 105
+call 112
+text "no such program. try ls"
+jump 9
+label 107
+text "that's me"
+jump 9
+
+label 30
 call 60
 store 2
 label 31
@@ -141,7 +229,7 @@ load 1
 num 267664
 eq
 unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nquit         lights out"
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nquit         lights out"
 jump 9
 
 # uptime
@@ -205,8 +293,30 @@ text "goodnight!"
 say
 ret
 
-# report: the last eight crashes, oldest first.
+# ls
 label 44
+load 1
+num 403
+eq
+unless 58
+num 0
+store 4
+label 59
+load 4
+sys32
+sys11
+unless 10
+load 4
+sys33
+say
+load 4
+num 1
+add
+store 4
+jump 59
+
+# report: the last eight crashes, oldest first.
+label 58
 load 1
 num 609762900
 eq
@@ -241,7 +351,7 @@ num 1
 get
 load 4
 get
-call 68
+show
 text ": "
 show
 load 5
@@ -388,23 +498,35 @@ unless 23
 num 97
 store 0
 jump 26
-# Small letters are 98 to 123 here. Ignore every other key.
+# Ignore control keys. Small letters are 98 to 123 here. Any other key goes in
+# as letter 27, shown as ?, so that the line can't match anything by leaving
+# out what was typed.
 label 23
+load 0
+num 33
+sys11
+unless 120
+jump 11
+label 120
 num 97
 load 0
 sys11
-unless 11
+unless 121
 load 0
 num 124
 sys11
-unless 11
-# Ignore anything after the sixteenth.
+unless 121
+jump 26
+label 121
+num 124
+store 0
+# The line holds sixteen. Past that, its last place becomes a ? too.
 label 26
 global 1
 size
 num 16
 sys11
-unless 11
+unless 122
 global 1
 load 0
 num 97
@@ -430,6 +552,15 @@ num 16
 sub
 label 25
 get
+show
+jump 11
+
+label 122
+global 1
+num 15
+num 27
+put
+text "\u0008?"
 show
 jump 11
 
@@ -613,12 +744,6 @@ unless 86
 num 1
 ret
 label 86
-store 1
-load 1
-sys0
-drop
-drop
-store 2
 load 0
 num 3
 get
@@ -628,11 +753,36 @@ num 0
 num 0
 put
 load 0
-call 68
+num 4
+get
+call 84
+num 0
+ret
+label 87
+sys0
+drop
+drop
+sys3
+load 0
+call 89
+num 0
+ret
+
+# keep(fault text, name): say it, file it, and let the ninth oldest go.
+label 84
+store 0
+store 1
+load 0
+show
 text " crashed! "
 show
 load 1
 say
+load 1
+sys0
+drop
+drop
+store 2
 text "everyone else is fine. crash report "
 show
 load 2
@@ -653,7 +803,7 @@ num 0
 get
 size
 sys11
-unless 84
+unless 99
 global 3
 num 0
 get
@@ -664,15 +814,55 @@ num 1
 get
 shift
 drop
-label 84
+label 99
+ret
+
+# same(name) -> 1 if the line spells it, else 0
+label 110
+store 0
+num 0
+store 1
+label 111
+load 1
+global 1
+size
+sys11
+unless 113
+global 1
+load 1
+get
+num 96
+add
+load 0
+load 1
+sys35
+eq
+unless 114
+load 1
+num 1
+add
+store 1
+jump 111
+label 113
+load 0
+load 1
+sys35
+num 0
+eq
+ret
+label 114
 num 0
 ret
-label 87
-load 2
-sys3
-load 0
-call 89
-num 0
+# forget the line
+label 112
+global 1
+size
+unless 115
+global 1
+shift
+drop
+jump 112
+label 115
 ret
 
 # note(cat, number) -> 1 if it was posted and she read it and napped again, or

@@ -275,9 +275,10 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys19 | holder index endpoint → | Put that endpoint in the holder's send right at index 1 to 4, replacing what was there. The holder is a live fiber, or 0 for the root itself (RV64 root only) |
 | sys20 | integer → integer | Yield the integer to the parent and wait; continue with the integer the parent sends (RV64 child only) |
 | sys21 | fiber integer → integer 2, or 1, 0, diagnostic -1 | Resume the fiber, sending the integer. Status 2 means she yielded one with `sys20`; the rest are as for `resume` (RV64) |
-| sys32 | → count | Number of images including the root (kitchen only) |
-| sys33 | index → name or 0 | Immutable image name, or 0 if absent (kitchen only) |
-| sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (kitchen root only) |
+| sys32 | → count | Number of images including the root (RV64) |
+| sys33 | index → name or 0 | Immutable image name, or 0 if absent (RV64) |
+| sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
+| sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 
 **Words through a turn (RV64).** `yield` and `resume` are unchanged.
 Both directions carry one integer, for every fiber, not only isolated
@@ -322,8 +323,10 @@ it waits for the root to resume it. The same task, fuel, mailbox and
 retained fault limits apply across the whole boot. Its diagnostic starts
 with the image name and a colon, even after slot reuse. The loader tracks
 which code to run; MEOW chooses when to start, resume or replace a worker.
-These are trusted programs sharing one address space. There is no shell
-command to launch them yet, no dynamic unloading and no archive in AOT.
+These are trusted programs sharing one address space. At the
+[prompt](MEOW/curiosity.masm), `ls` names them and `run NAME` runs one until
+it finishes or faults. There is no dynamic unloading. A native image has no
+archive: it answers as a boot with one image named `main`.
 
 **Mail (RV64).** Each life has a one-word mailbox and four send rights. An
 endpoint is `generation<<8 | slot`, a positive integer: the root's record of
