@@ -1,0 +1,26 @@
+# Boot as root. Ten seconds on the kitchen clock, not a wall-clock alarm.
+sys8
+sys9
+save 0
+num 10
+save 1
+label 1
+global 1
+say
+global 0
+num 10000000
+add
+dup
+save 0
+sys10
+global 1
+num 1
+sub
+dup
+save 1
+unless 2
+jump 1
+label 2
+text "Happy New Year, Central! Welcome to 2027."
+say
+ret
