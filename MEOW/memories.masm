@@ -1,5 +1,5 @@
-# The first sys21 gives us a byte above the length supplied by sys34.
-# Each sys20 answers with the remaining count and receives the next byte.
+# The first resume_with gives us a byte above the length supplied by launch.
+# Each yield_value answers with the remaining count and receives the next byte.
 # Return immediately after the last byte, without asking for another.
 store 0
 store 1
@@ -13,7 +13,7 @@ dup
 store 1
 unless 2
 load 1
-sys20
+yield_value
 jump 1
 label 2
 ret

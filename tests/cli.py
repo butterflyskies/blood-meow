@@ -46,6 +46,7 @@ wait = Path("probes/wait.meow")
 resume = Path("probes/resume.meow")
 for probe in (wait, resume):
     check_program(probe)
+    assert run("-a", "--probe", probe.with_suffix(".masm")).stdout == probe.read_bytes()
 
 # Ari's reference projection, dropping machine-dependent timestamps.
 expected = []
@@ -140,6 +141,49 @@ assert b"expected inactive live fiber" in run(closed, reject=True).stderr
 active = assemble("active", "num 1\nnum 0\nfiber\ndup\nsave 0\nresume\nsay\nsay\nret\nlabel 1\nnum 2\nglobal 0\nsys7\n")
 assert run(active).stdout == b"-1\nline 13 (sys7): expected inactive live fiber\n"
 
+# A syscall named ret would disassemble as a core return, losing its number.
+shadow = subprocess.run(["awk", "-f", "parser/syscalls.awk"],
+                        input=b"#sys\tworkload\tprobe\n41\tret\t-\n", capture_output=True)
+assert shadow.returncode != 0 and b"row 2" in shadow.stderr, shadow
+
+# Workloads and probes share numbers, not syscall names. The assembler selects
+# a vocabulary, not a verifier: even unassigned numbers must still round trip.
+workload_names = {
+    **dict(enumerate("fault_info fault_text worker retire wait_key record_enqueue record_cancel bind "
+                     "clock ticks idle after record_sleep record_wake key".split())),
+    **dict(enumerate("post take endpoint grant yield_value resume_with".split(), 16)),
+    **dict(enumerate("images image_name launch text_byte kill slice emit lt bytes".split(), 32)),
+    **dict(enumerate("sectors scratch_get scratch_put scratch_read scratch_write flush "
+                     "read_sector write_sector".split(), 224)),
+    240: "run_slice",
+}
+probe_names = dict(enumerate("event_tag event_time count_event histogram record_event save_time take_time".split(), 9))
+numbers = [f"sys{i}" for i in range(256)]
+numeric = assemble("numbers", "\n".join(numbers) + "\n")
+listing = numbers.copy()
+listing[38:41] = ["emit", "lt", "bytes"]  # established plain -d spellings
+assert run("-d", numeric).stdout == ("\n".join(listing) + "\n").encode()
+
+for names, mode, other in ((workload_names, "--workload", "--probe"),
+                           (probe_names, "--probe", "--workload")):
+    run("-a", mode, reject=True)
+    run("-d", mode, reject=True)
+    assert run("-a", mode, numeric.with_suffix(".masm")).stdout == numeric.read_bytes()
+    named = run("-d", mode, numeric).stdout
+    assert named == "".join(names.get(i, op) + "\n" for i, op in enumerate(numbers)).encode(), mode
+    source = work / "aliases.masm"
+    source.write_bytes(named)
+    assert run("-a", mode, source).stdout == numeric.read_bytes(), mode
+    if mode == "--workload":
+        assert run("-a", source).stdout == numeric.read_bytes()
+    for name in names.values():
+        source.write_text(name + "\n")
+        assert f"{source}:1: {name} belongs to {mode}".encode() in run("-a", other, source, reject=True).stderr
+        if other == "--workload":
+            run("-a", source, reject=True)
+        source.write_text(name + " 1\n")
+        run("-a", mode, source, reject=True)
+
 # sys16 ... sys255 take four words, high nibble first; sys0 ... sys15 keep three.
 wide = assemble("wide", "sys15\nsys16\nsys255\nret\n")
 assert wide.read_bytes().splitlines()[:3] == [
@@ -188,5 +232,21 @@ for name, program in {
     for mode in ("trace", "stats"):
         rejected = run(mode, marker, bad, reject=True)
         assert b"invalid probe" in rejected.stderr, rejected.stderr
+
+# Explicit mode and optional library directory are independent. A library
+# inherits the caller's vocabulary; a misplaced name points at its own file.
+shelf = work / "symbolic"
+shelf.mkdir(exist_ok=True)
+recipe = work / "caller.masm"
+recipe.write_text('adopt "timer"\ncall timer.read\nret\n')
+library = shelf / "timer.masm"
+for mode, other, mnemonic in (("--workload", "--probe", "ticks"),
+                              ("--probe", "--workload", "event_tag")):
+    library.write_text(f"label timer.read\n{mnemonic}\nret\n")
+    named = run("-a", mode, recipe, shelf).stdout
+    err = run("-a", other, recipe, shelf, reject=True).stderr
+    assert f"{library}:2: {mnemonic} belongs to {mode}".encode() in err, err
+    library.write_text("label timer.read\nsys9\nret\n")
+    assert named == run("-a", mode, recipe, shelf).stdout
 
 print("PASS CLI: boot, round trips, 26 scheduler events, wait stats, bpfel bytes, verifier refusals")

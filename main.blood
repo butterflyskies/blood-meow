@@ -43,24 +43,32 @@ priv fn gather(path: str, shelf: str) -> Vec<Recipe> needs { std.sys.Fs }
 
 priv fn cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock }
     fails { std.sys.IoError, std.Malformed, Stray } {
-    let usage = "usage: meow FILE | meow -a FILE [LIBRARIES] | meow -d FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE | meow llvm FILE | meow lint POLICY TARGET | meow inspect FILE... | meow rehearse FILE..."
+    let usage = "usage: meow FILE | meow -a [--workload|--probe] FILE [LIBRARIES] | meow -d [--workload|--probe] FILE | meow trace FILE PROBE | meow stats FILE PROBE | meow bpf FILE | meow llvm FILE | meow lint POLICY TARGET | meow inspect FILE... | meow rehearse FILE..."
     if args.is_empty() { return cli_error(usage) }
     let cmd = args[0]
     if cmd == "-h" || cmd == "--help" {
         std.sys.Stdio.write_out("$usage\n")?
         return 0
     }
-    if cmd == "-a" {
-        if args.len() != 2 && args.len() != 3 { return cli_error(usage) }
-        let recipes = gather(args[1], if args.len() == 3 { args[2] } else { "." })?
-        std.sys.Stdio.write_out(assemble(recipes)?)?
+    if cmd == "-a" || cmd == "-d" {
+        let probe = args.len() > 1 && args[1] == "--probe"
+        let named = probe || (args.len() > 1 && args[1] == "--workload")
+        let file: u64 = if named { 2 } else { 1 }
+        if cmd == "-a" {
+            if args.len() != file + 1 && args.len() != file + 2 { return cli_error(usage) }
+            let shelf = if args.len() == file + 2 { args[file + 1] } else { "." }
+            std.sys.Stdio.write_out(assemble(gather(args[file], shelf)?, probe)?)?
+        } else {
+            if args.len() != file + 1 { return cli_error(usage) }
+            let src = std.sys.Fs.read_text(args[file])?
+            std.sys.Stdio.write_out(disassemble(parse(src)?, named, probe))?
+        }
         return 0
     }
-    if cmd == "-d" || cmd == "bpf" || cmd == "llvm" {
+    if cmd == "bpf" || cmd == "llvm" {
         if args.len() != 2 { return cli_error(usage) }
         let src = std.sys.Fs.read_text(args[1])?
-        if cmd == "-d" { std.sys.Stdio.write_out(disassemble(parse(src)?))? }
-        else if cmd == "llvm" { std.sys.Stdio.write_out(llvm_emit(parse(src)?)?)? }
+        if cmd == "llvm" { std.sys.Stdio.write_out(llvm_emit(parse(src)?)?)? }
         else { std.sys.Stdio.write_out(bpf_emit(parse(src)?)?)? }
         return 0
     }

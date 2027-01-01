@@ -1,6 +1,6 @@
 # Boot as root. Ten seconds on the kitchen clock, not a wall-clock alarm.
-sys8
-sys9
+clock
+ticks
 save 0
 num 10
 save 1
@@ -12,7 +12,7 @@ num 10000000
 add
 dup
 save 0
-sys10
+idle
 global 1
 num 1
 sub
