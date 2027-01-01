@@ -418,6 +418,12 @@ next worker four clean buffers. One case goes from 1024 bytes to 1 and
 back to 1024: the last byte must be zero even though the middle worker
 couldn't see it. `BUFFER_RANDOM=1` tries new histories.
 
+`rv64/slice_lives.py` runs random programs for two cats with no slices, then
+with a slice of 1 and with a random slice for each cat, switching cats at
+every cut. Everything each cat prints, her answers, her faults and the line
+where her fuel runs out must match the uncut run. `SLICE_RANDOM=1` tries
+new programs.
+
 **Read-only boot archive.** From the repository root, run
 `sh rv64/test_images.sh` for two boots of the same kitchen and
 [MEOW supervisor](tests/archive/supervisor.masm). The second archive changes

@@ -48,3 +48,4 @@ jobs:
           sh rv64/protection/test.sh
           python3 rv64/disk/test_disk.py
           python3 rv64/disk/test_scenic.py
+          python3 rv64/disk/test_memories.py

@@ -172,6 +172,8 @@ call 100
 store 4
 load 4
 unless 10
+# The disk demo splices in a foreground-only transfer here.
+#disk
 load 4
 num 0
 sys34
@@ -205,6 +207,12 @@ call 100
 store 4
 load 4
 unless 10
+#disk load 4
+#disk call 170
+#disk unless 171
+#disk text "try run memories"
+#disk jump 9
+#disk label 171
 # kill reads nine digits, so stop there: every job can be stopped by number.
 global 3
 num 3
