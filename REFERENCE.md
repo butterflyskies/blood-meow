@@ -18,6 +18,9 @@ Install Blood 0.0.29 (with its std-store) and Clang on PATH. On Linux:
 ```
 
 Uppercase letters set bits (M=8, E=4, O=2, W=1). Each word is a nibble.
+System calls start `MEOW MEOW`: one more nibble names `sys0` to `sys15`,
+and two more name `sys16` to `sys255`, high nibble first and never zero.
+No call uses a four-word number yet; every tool refuses one it doesn't know.
 Use the .masm listings to follow the instructions. The VM implements the 31
 base instructions with signed 64-bit numbers, shared collections and cooperative
 fibers. It is for trusted programs: the million-instruction limit is not a memory
