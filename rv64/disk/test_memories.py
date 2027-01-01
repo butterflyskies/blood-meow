@@ -66,7 +66,7 @@ def worker(work, recipe):
         subprocess.run([work / "meow", "-a", source], stdout=out, check=True)
     subprocess.run([sys.executable, "tools/pack_archive.py", work / "boot",
                     f"shell={work / 'shell.meow'}", f"hello={work / 'hello.meow'}",
-                    f"memories={child}"], check=True)
+                    f"memories={child}", "--grant", "memories=2026.TXT"], check=True)
 
 
 with TemporaryDirectory() as tmp:

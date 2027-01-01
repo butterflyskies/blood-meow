@@ -188,6 +188,7 @@ label 108
 call 80
 load 5
 resume
+#disk label 181
 dup
 num 1
 eq
@@ -211,10 +212,22 @@ call 100
 store 4
 load 4
 unless 10
+# A file app runs in the foreground only.
 #disk load 4
-#disk call 170
+#disk image_grant
+#disk dup
+#disk num 1
+#disk eq
+#disk unless 172
+#disk drop
+#disk drop
+#disk num 1
+#disk label 172
 #disk unless 171
-#disk text "try run memories"
+#disk text "try run "
+#disk show
+#disk load 4
+#disk image_name
 #disk jump 9
 #disk label 171
 # kill reads nine digits, so stop there: every job can be stopped by number.

@@ -173,7 +173,8 @@ The **reader** follows the directory entry, even if the file moved to the
 last cluster. Use a trusted fixture: the worker prints raw bytes to the
 terminal without adding a newline.
 
-From the repository root, run `python3 rv64/disk/test_memories.py` for the
+From the repository root, run `python3 rv64/disk/test_memories.py` and
+`python3 rv64/disk/test_grants.py` for the
 automated boots. To try it with the image made above:
 
     work=$(mktemp -d)
@@ -189,19 +190,45 @@ automated boots. To try it with the image made above:
 Try `ls`, `run memories`, `run hello`, then `quit`.
 
 The build expands the `#disk` markers before assembly. The ordinary shell
-cartridge is unchanged. Only the foreground command `run memories` triggers
-the lookup; `spawn memories` is refused.
+cartridge is unchanged. The shell names no app and no file: the archive
+does. `build_memories.sh` packs `--grant memories=2026.TXT`. Only the
+foreground command `run` opens a grant; `spawn` of any file app is refused.
 
-The [root](../../MEOW/memories-root.masm) reuses one 512-byte buffer for
-[fat16.read](../../MEOW/lib/fat16.masm). An empty file returns straight to
-the prompt. A missing file, a failed or malformed read, and a file larger
-than 512 bytes have distinct messages. None of these launches a worker.
+### File apps: the contract
 
-For 1–512 bytes, root launches an [isolated worker](../../MEOW/memories.masm)
-with the length. The worker asks for that count with `yield_value`. Root
-checks the request and answers with `give`, copying just the file bytes
-into the worker's pool. The worker checks the copy's size before emitting
-anything. It prints eight bytes per loop iteration, then the tail, so a full
+Pack an app as a file app with `--file-app NAME`, and grant it a file in
+the FAT16 root directory with `--grant NAME=FILE.EXT` (8.3 letters and
+digits; this implies `--file-app`). Both may be given for one name.
+
+```sh
+python3 tools/pack_archive.py boot shell=shell.meow hello=hello.meow \
+    memories=memories.meow lines=lines.meow \
+    --grant memories=2026.TXT --file-app lines --grant lines=NOTES.TXT
+```
+
+On `run NAME`, a file app starts as an isolated worker with one integer n
+on her stack. Her first turn comes from the root's `resume_with 0`, which
+pushes one word above n: drop it first. Then:
+
+- n > 0: her granted file has n bytes (at most 512). Ask for exactly n with
+  `n yield_value`. The value you get back is a byte buffer of exactly n
+  bytes, a private copy of the file. Any other request ends the transfer.
+- n = 0: the file is empty. Do not `yield_value`.
+- n < 0: a refusal, and no file. Do not `yield_value`. -1: the file is
+  missing. -2: no disk, a disk or volume error, or an unreadable file.
+  -3: the file is larger than 512 bytes. -4: she has no grant.
+
+An app packed without `--file-app` or `--grant` runs the stock way, with
+integer 0, and the shell never reads a file for her. A stock app that asks
+with `yield_value` gets no buffer: the shell reports a failed run as for
+any other unexpected exchange.
+
+The [root](../../MEOW/grants-root.masm) reads `image_grant` (`sys42`),
+reuses one 512-byte buffer for [fat16.read](../../MEOW/lib/fat16.masm),
+and hands over the copy with `give`. For 1–512 bytes, root checks her
+request and answers with `give`, copying just the file bytes into the
+worker's pool. [memories](../../MEOW/memories.masm) checks the copy's size
+before emitting anything, and prints its own message for each refusal. It prints eight bytes per loop iteration, then the tail, so a full
 sector fits in one 4,096-instruction life. The worker never reads the disk.
 An unexpected yield or wrong request ends the transfer. Worker faults go
 through the usual shell report path; bytes already printed stay printed.
