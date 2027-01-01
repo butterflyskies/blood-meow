@@ -187,7 +187,7 @@ wake_serial() {
     awk -v answers="$1" -v pairs="$2" '
         BEGIN { n = split(answers, want, " ") + 2
                 want[n-1] = "@clock:mtime:10000000"; want[n] = "@enqueue:recipe" }
-        NR <= n { if ($0 != want[NR]) bad = 1; next }
+        NR <= n { if ($0 "" != want[NR] "") bad = 1; next }
         { if ($0 !~ (k % 2 ? "^@8:0:[0-9]+$" : "^@9:0:[0-9]+$")) bad = 1; k++ }
         END {
             if (bad || NR < n || k % 2) exit 1
@@ -200,13 +200,17 @@ wake_serial() {
 # in #55), so a key typed before boot can also end the wait just after it.
 typed_early() { wake_serial '107 -1 1' 2 || wake_serial '-1 107 0' '1 2'; }
 # The matcher refuses the answers on one line, a record without a tick, an
-# extra line, a key that let the wait run to its deadline, an unknown @ line
-# and a blank line. A well-formed late key passes.
+# extra line, a key that let the wait run to its deadline, an unknown @ line,
+# a blank line, empty ticks and a number spelled differently. A well-formed
+# late key passes.
 fake() { printf '%s\n' "$@" > "$work/serial"; }
 header='@clock:mtime:10000000 @enqueue:recipe'
 for bad in "'-1 107 0' $header @9:0:1 @8:0:2" "-1 107 0 $header @9:0:junk @8:0:2" \
     "-1 107 0 $header @9:0:1 @8:0:2 107" "-1 107 1 $header @9:0:1 @8:0:2 @9:0:3 @8:0:4" \
-    "-1 107 0 $header @oops @9:0:1 @8:0:2" "-1 107 0 $header '' @9:0:1 @8:0:2"; do
+    "-1 107 0 $header @oops @9:0:1 @8:0:2" "-1 107 0 $header '' @9:0:1 @8:0:2" \
+    "107 -1 1 $header @9:0: @8:0: @9:0: @8:0:" \
+    "0107 -1 1 $header @9:0:1 @8:0:2 @9:0:3 @8:0:4" \
+    "-1 ' 107' 0 $header @9:0:1 @8:0:2" "-1 107.0 0 $header @9:0:1 @8:0:2"; do
     eval "fake $bad"
     if typed_early; then echo "wake-on-key matcher accepted: $bad" >&2; exit 1; fi
 done
