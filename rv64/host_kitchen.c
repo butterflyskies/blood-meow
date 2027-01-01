@@ -33,6 +33,7 @@ word kitchen_now(void) { return 0; }
 void kitchen_idle(word deadline) { (void)deadline; }
 word kitchen_wait(word deadline) { (void)deadline; return ~0UL; }
 word key(void) { return ~0UL; }
+word kitchen_waited; // the board sets this after a real wait; here it stays 0
 void uart(word c) { putchar((int)c); }
 
 int main(int argc, char **argv) {
