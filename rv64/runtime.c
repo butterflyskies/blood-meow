@@ -15,7 +15,7 @@ extern word resolve(word label);
 
 enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
-enum { FONDS=16 };
+enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
@@ -29,6 +29,7 @@ enum { KEY=45 }; // sys14
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
     word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated, in_use;
+    word fuel;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -133,6 +134,23 @@ static word fault(const char *why) {
 _Noreturn void trip(const char *why) {
     word to=fault(why);
     kitchen_throw(to+1); // never 0, so the catch point can tell it from its first return
+}
+
+// Both dispatchers enter here exactly once per MEOW instruction, including
+// labels and direct branches. Only the cartridge caps root and ordinary work;
+// preserve its terminal report of the last instruction that ran.
+void begin_instruction(word line, word opcode, word *shared_fuel) {
+    Task *t=task();
+    if (!t->isolated && shared_fuel) {
+        if (!*shared_fuel) panic();
+        --*shared_fuel;
+    }
+    kitchen_line=line;
+    kitchen_op=opcode;
+    if (t->isolated) {
+        if (!t->fuel) trip("worker out of fuel");
+        --t->fuel;
+    }
 }
 
 // For panic: one line per task slot in use, then its stack, bottom first.
@@ -299,6 +317,7 @@ static void spawn(word isolated) {
     word slot=admit();
     Task *child=&tasks[slot];
     child->isolated=isolated;
+    child->fuel=isolated ? WORKER_FUEL : 0;
     child->dest=dest;
     child->stack[child->sp++]=value;
     push(handle_for(slot));

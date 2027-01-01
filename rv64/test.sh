@@ -260,11 +260,30 @@ sh rv64/build.sh "$work/supervisor.meow" "$work/supervisor.elf"
 timed_boot "$work/supervisor.elf"
 python3 rv64/check_supervisor.py "$work/serial"
 
-for policy in restart decline; do
-    # The same worker and kitchen; only the supervisor's retry budget changes.
-    budget=9
-    if [ "$policy" = decline ]; then budget=0; fi
-    sed "25s/^num 9$/num $budget/" tests/nine-lives.masm > "$work/$policy.masm"
+# Say on instruction 4096, refuse the next say before printing it; then
+# exhaust a fresh life with a yield in it, without refilling on resume.
+"$work/meow" -a tests/worker-fuel.masm > "$work/fuel.meow"
+printf '%s\n' 42 -1 'line 31 (say): worker out of fuel' 1 -1 \
+    'line 38 (jump): worker out of fuel' 7 > "$work/fuel.expected"
+timed_boot "$work/kitchen.bin" -initrd "$work/fuel.meow"
+cmp "$work/fuel.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/fuel.meow" "$work/fuel.elf" "$opt"
+    timed_boot "$work/fuel.elf"
+    cmp "$work/fuel.expected" "$work/serial"
+done
+
+# Isolated instructions do not spend the kitchen's shared million.
+"$work/meow" -a tests/worker-reserve.masm > "$work/reserve.meow"
+timed_boot "$work/kitchen.bin" -initrd "$work/reserve.meow"
+printf 'still here\n' | cmp - "$work/serial"
+
+# Change only the retry budget to decline. Separately, replace the underflow
+# with an infinite loop: nine exhausted workers, same absolute deadline.
+cp tests/nine-lives.masm "$work/restart.masm"
+sed '25s/^num 9$/num 0/' tests/nine-lives.masm > "$work/decline.masm"
+sed '/^unless 11$/{n;s/^drop$/label 12\njump 12/;}' tests/nine-lives.masm > "$work/worker-spin.masm"
+for policy in restart decline worker-spin; do
     "$work/meow" -a "$work/$policy.masm" > "$work/$policy.meow"
     timed_boot "$work/kitchen.bin" -initrd "$work/$policy.meow"
     python3 rv64/check_supervisor.py "$work/serial" "$policy"
@@ -272,7 +291,7 @@ for policy in restart decline; do
     timed_boot "$work/$policy.elf"
     python3 rv64/check_supervisor.py "$work/serial" "$policy"
 done
-# Running out of fuel isn't contained: the fond names the line and stars slot 1.
+# Ordinary fibers still consume the kitchen's shared, terminal budget.
 "$work/meow" -a tests/child-spin.masm > "$work/spin.meow"
 rc=0
 timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/spin.meow" > "$work/serial" || rc=$?

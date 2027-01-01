@@ -157,7 +157,8 @@ A checked fault in a child, collection errors and full stacks included,
 ends that child; its `resume` gets the diagnostic and -1, as on the host
 VM, though the wording can differ. Nothing the child changed is rolled
 back. A parent with no room for those two words faults instead, at its own
-`resume`. A fault in the root panics, as do fuel exhaustion and traps.
+`resume`. A root fault or a machine trap panics. An isolated worker that
+runs out of fuel faults like any other child.
 Limits: 8 task slots including main, 8 frames and 32 operands per task,
 8 slots per frame, 16 collections of 16 entries per pool. Ordinary fibers share
 one pool with the root; those objects last until reboot.
@@ -203,7 +204,8 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
   Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 64 KiB,
   512 instructions, 4096 decoded text bytes including terminators, signed
-  32-bit numbers, integer truth and equality, explicit ret, 1M instructions.
+  32-bit numbers, integer truth and equality, explicit ret. The root and
+  ordinary fibers share one budget of 1,000,000 instructions.
   The fixed pools and trusted-input constraints above still apply.
 * call saves a continuation and supplies fresh locals on the same operand
   stack. fiber pops an initial value then a label, and returns a handle.
@@ -261,14 +263,15 @@ The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
 with global MIE clear across WFI so an alarm cannot be handled just before
 the hart goes to sleep. The delivery window after WFI lets the machine trap
 acknowledge the alarm and return. Unexpected traps panic. There is no
-preemption: a fiber that never yields still monopolizes the machine.
+preemption: an ordinary fiber that never yields can monopolize a native image
+or exhaust the kitchen’s shared budget.
 
 **Faults in a cat.** A checked fault in a cat other than the root, such as an
 empty stack, a bad handle, a full collection or an unset slot, ends that cat
 only. Its parent's `resume` pushes the diagnostic, then -1, exactly as the
 hosted VM does (`line 14 (drop): pop from empty list`), and the parent carries
-on. The failing instruction is abandoned. A fault in the root, running out of
-fuel, or any machine trap still stops the machine with a fond.
+on. The failing instruction is abandoned. A root fault, exhaustion of the
+kitchen’s shared budget or a machine trap still stops the machine with a fond.
 
 **Retained Fond (RV64).** A contained fault copies its diagnostic into a
 boot-local record outside the task slot. The parent still receives a string
@@ -307,9 +310,19 @@ private pool survives a yield. On return or fault the guest resets the pool
 after recording any Fond, before delivering the result. Raw stack words
 in a Fond are evidence, not a way to recover an old collection.
 
-This isolates collection lifetimes, not I/O, the instruction budget or
-hardware. Ordinary `fiber` still shares objects and globals. A root that
-passes a handle as the initial value to `sys2` faults at admission.
+Ordinary `fiber` still shares objects and globals. A root that passes a
+handle as the initial value to `sys2` faults at admission.
+
+**Worker fuel (RV64).** Each `sys2` worker gets 4096 MEOW instructions
+for its whole life, not per resume. Both the kitchen and the native image
+charge one before each instruction, including labels and jumps. Instruction
+4097 faults with `worker out of fuel` before taking effect. Its line and
+opcode appear in the diagnostic. The parent can restart the worker with
+a fresh budget or decline.
+
+Workers do not spend the kitchen’s shared budget. The native image has no
+shared limit. This bounds an isolated worker’s instruction count, not the
+time spent inside an instruction or waiting on I/O. It is not preemption.
 
 **Nine Lives (RV64).** [The supervisor](tests/nine-lives.masm) puts PID 2
 to sleep, keeps a 7 on its stack and starts PID 1 with input 9. A nonzero

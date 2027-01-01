@@ -102,7 +102,7 @@ static void decode(const byte *p, const byte *end) {
 
 extern _Noreturn void trip(const char *why);
 extern word kitchen_catch(void) __attribute__((returns_twice));
-extern word kitchen_line, kitchen_op;
+extern void begin_instruction(word line, word opcode, word *shared_fuel);
 static word fuel=FUEL;
 
 extern word integer(word x);
@@ -115,10 +115,9 @@ void julia(const void *dtb) {
     word thrown=kitchen_catch();
     word ip=thrown ? thrown-1 : 0;
     while (ip!=END) {
-        if (!fuel-- || ip>=count) panic();
+        if (ip>=count) panic();
         const struct instruction *ins=&code[ip++];
-        kitchen_line=ins->line;
-        kitchen_op=ins->opcode;
+        begin_instruction(ins->line,ins->opcode,&fuel);
         word a=ins->arg, x, y;
         switch (ins->opcode) {
         case 0: push(a); break;
