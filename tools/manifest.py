@@ -13,14 +13,16 @@ def limits(path=RUNTIME):
     return {name: int(re.search(rf"\b{name}=(\d+)", source)[1])
             for name in ("TASKS", "FONDS", "GRANTS", "WORKER_FUEL")}
 
-def whole(n): return type(n) is int and n >= 0
+# MEOW numbers are signed 32-bit, and True == 1 in Python but not here.
+def whole(n): return type(n) is int and 0 <= n < 2**31
 
 def shape(m):
     """Mistakes in the file itself, before any arithmetic."""
     bad = [f"{key}: not a field I know" for key in m if key not in ("keep_reports", "role", "asks")]
     if not whole(m.get("keep_reports")): bad.append("keep_reports: needs a whole number")
     roles = m.get("role", {})
-    if roles.get("root") != {"count": 1}: bad.append("root: there is exactly one, and nothing limits her")
+    root = roles.get("root")
+    if root != {"count": 1} or not whole(root["count"]): bad.append("root: there is exactly one, and nothing limits her")
     for name, role in roles.items():
         if name == "root": continue
         if set(role) != {"count", "lifetime", "quantum"}:
