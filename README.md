@@ -16,9 +16,9 @@ That prints `9`. The first `meow` is `num`, and it takes the second word as
 its number, so four words make three instructions. Change `MeoW` to `MEoW`
 and the cat has thirteen lives.
 
-**Try it now:** save [Write your own cat](tools/door/index.html) with
-**Download raw file** and open it. Tap a letter to flip one bit, and the
-inspector tells you whether she may come in. Nothing to install.
+**Try it now:** [Write your own cat](https://butterflyskies.github.io/blood-meow/tools/door/).
+Tap a letter to flip one bit, and the inspector tells you whether she may
+come in. Nothing to install.
 
 **MEOW** is Lacuna’s case-sensitive stack language. **Blood Meow** is its
 implementation in [Blood](https://github.com/anomalyco/blood).
@@ -27,14 +27,15 @@ in QEMU. The [scheduler itself](MEOW/julia.masm) is written in MEOW.
 
 ## See it without building anything
 
-Save any of these HTML files using **Download raw file**, then open it locally.
-All three work offline.
+Tap a name to open it in your browser. Each is one HTML file that works
+offline too: open its **Source**, choose **Download raw file**, and open the
+saved copy.
 
-| Open | Try this |
-| --- | --- |
-| [Write your own cat](tools/door/index.html) | Tap a letter to flip one bit. See what the inspector lets through. |
-| [Blood Trail](tools/purrf/viewer.html) | Find PID 4 in the scheduler timeline. The vacuum was queued. Why did it never run? |
-| [Deglaze](tools/deglaze/index.html) | Choose **Child crash**. Find the parent’s `7` in the wreckage of an early kernel. |
+| Open | Try this | |
+| --- | --- | --- |
+| [Write your own cat](https://butterflyskies.github.io/blood-meow/tools/door/) | Tap a letter to flip one bit. See what the inspector lets through. | [Source](tools/door/index.html) |
+| [Blood Trail](https://butterflyskies.github.io/blood-meow/tools/purrf/viewer.html) | Find PID 4 in the scheduler timeline. The vacuum was queued. Why did it never run? | [Source](tools/purrf/viewer.html) |
+| [Deglaze](https://butterflyskies.github.io/blood-meow/tools/deglaze/) | Choose **Child crash**. Find the parent’s `7` in the wreckage of an early kernel. | [Source](tools/deglaze/index.html) |
 
 ## Run the scheduler on Linux
 
