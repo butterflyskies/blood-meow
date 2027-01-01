@@ -214,6 +214,11 @@ void fond_tasks(void) {
 }
 
 static Task *task(void) { return &tasks[current]; }
+#ifdef USER_SLICES
+void require_root(void) {
+    if (current) trip("only the root may dispatch a U worker");
+}
+#endif
 word pc(void) { return task()->dest; }
 void push(word x) {
     Task *t = task();

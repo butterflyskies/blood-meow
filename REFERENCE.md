@@ -385,8 +385,8 @@ lines keep full 64-bit ticks.
 The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
 with global MIE clear across WFI so an alarm cannot be handled just before
 the hart goes to sleep. The delivery window after WFI lets the machine trap
-acknowledge the alarm and return. Unexpected traps panic. There is no
-timer preemption: an ordinary fiber that never yields can monopolize a
+acknowledge the alarm and return. Unexpected traps panic. The one-shot wake
+alarm doesn't preempt ordinary fibers: an ordinary fiber that never yields can monopolize a
 native image or exhaust the kitchen’s shared budget. Isolated workers can
 be cut off by instruction count with `sys37`.
 

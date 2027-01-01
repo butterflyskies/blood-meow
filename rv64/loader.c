@@ -2,6 +2,7 @@
 // bounded signed 32-bit integers, UTF-8 C strings, explicit returns. The
 // image supplies the scheduler; runtime.c owns storage and continuations.
 #include "images.h"
+#include "instruction.h"
 extern void initrd(const void *, const byte **, const byte **);
 extern _Noreturn void panic(void);
 extern void start_image(word dest, word value, const char *name);
@@ -15,7 +16,6 @@ enum { MAX_SOURCE=65536, MAX_CODE=1024, MAX_TEXT=4096, FUEL=1000000 };
 // each full image so even a saved continuation just past the end cannot
 // become an entry into the next image.
 enum { STRIDE=MAX_CODE+1 };
-struct instruction { unsigned opcode, line; word arg; };
 static struct image {
     struct instruction code[MAX_CODE];
     char strings[MAX_TEXT];
@@ -99,7 +99,13 @@ static void decode(const byte *p, const byte *end) {
             }
             k=31+n;
             // Workload sys0..14, 16..21, 32..35 and 37.
-            if (k==46 || (k>52 && (k<IMAGE_COUNT || k==67 || k>68))) panic();
+            if (k==46 || (k>52 && (k<IMAGE_COUNT || k==67 || k>68))) {
+#ifdef USER_SLICES
+                if (n!=240) panic();
+#else
+                panic();
+#endif
+            }
         }
         word a=0;
         if (k==1) a=literal(im,line,stop);
@@ -132,6 +138,10 @@ static word fuel=FUEL;
 extern word kitchen_waited, kitchen_line, kitchen_op;
 
 extern word integer(word x);
+
+#ifdef USER_SLICES
+#include "protection/slices.h"
+#endif
 
 void julia(const void *dtb) {
     const byte *begin=0, *end=0;
@@ -188,6 +198,12 @@ void julia(const void *dtb) {
             if (x>=image_count()) push(0);
             else text((const char *)image_name(x));
             break;
+#ifdef USER_SLICES
+        case 31+240:
+            require_root();
+            slice(integer(pop()));
+            break;
+#endif
         case IMAGE_START:
             y=integer(pop());
             x=integer(pop());

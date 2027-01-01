@@ -22,6 +22,9 @@ rules. Neither path is a sandbox for arbitrary native code.
   Machine mode changes physical memory protection (PMP) windows and catches
   a user-mode store fault. The companion timer experiment preempts two
   U-mode calculations. Neither experiment runs MEOW workers.
+- **Third Paw** is an opt-in kitchen build in the same directory. A MEOW
+  supervisor dispatches two arithmetic MEOW workers in U-mode. The normal
+  shell and ordinary worker paths do not use this mechanism.
 
 ## 2. What runs?
 
