@@ -57,3 +57,22 @@ The [checker](../rv64/check_long_lives.py) reconstructs each deadline from
 the sleeper’s own clock reading and rejects a wake even one tick early
 or a millisecond late. It also checks one final clean admission, the
 first fault’s original identity, a retired lookup and the root’s saved 7.
+
+## First Paw: can the board protect a sibling?
+
+Run `sh rv64/protection/test.sh` from the repository root. This separate
+QEMU image runs two tiny assembly programs in user mode. It does **not**
+change the kitchen or put ordinary MEOW workers in user mode.
+
+Each program gets one 4 KiB executable, read-only page and one 4 KiB
+writable data page. The first writes 73 on its own page. Its next store
+must trap at the exact instruction and address of the sibling's data.
+The machine-mode handler checks the cause and both values, switches the
+physical memory protection (PMP) entries, and starts the sibling. The
+sibling reads 7, adds one, writes 8 and returns by environment call.
+
+The privileged register writes, trap entry and return belong in assembly.
+The fixed decision to run the sibling is only a test fixture. To put that
+decision back in MEOW the trap must return a fault to the existing supervisor,
+with the worker's identity and saved context. This probe does not preserve
+or clear a general register context, schedule by timer, or create a Fond.
