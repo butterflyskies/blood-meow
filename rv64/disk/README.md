@@ -144,3 +144,23 @@ from the request. A dead owner's request still occupies the slot until
 completion or verified quiescence. Discard its result, clear the buffer
 before reuse and never deliver to a replacement life. Test delayed completion
 after slot reuse before claiming that behavior; this demo has no worker death.
+
+## A note for the next boot
+
+From the repository root, choose a **new** image path:
+
+    python3 rv64/disk/keepsake.py 2026.img
+
+The host preallocates a 42-byte, zero-filled `2026.TXT` on a temporary
+8 MiB FAT16 volume. [The writer](../../MEOW/keepsake.masm) updates the
+first 42 bytes of sector 161 and flushes. **Only run this writer on that
+fixture.** It knows the sector, not how to allocate a file or update a FAT.
+The note includes the literal text `\x00\xff` and ends with LF.
+
+A second QEMU process boots the scenic reader with only its filename changed.
+The script checks the whole image after each boot, including the unused tail
+of the sector, and saves the verified disk without overwriting existing files.
+To check the result independently with mtools and dosfstools:
+
+    mtype -i 2026.img ::2026.TXT
+    fsck.fat -n 2026.img
