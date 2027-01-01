@@ -17,7 +17,8 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
-enum { POST=47, TAKE=48, ENDPOINT=49 }; // sys16, sys17, sys18
+enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
+enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
 #define TABLE  (0x83UL << 56)
@@ -31,7 +32,8 @@ typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
     word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated, in_use;
     word fuel;
-    word mail, has_mail; // one integer, posted by anyone holding this life's endpoint
+    word mail, has_mail; // one integer, posted by a holder of a send right to this life
+    word grants[GRANTS]; // endpoints this life may post to; 0 is an empty right
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -306,7 +308,10 @@ static word admit(void) {
     t->isolated=0;
     t->frames[0].valid=0;
     t->diagnostic[0]=0;
+    // Nothing posted to an earlier life reaches this one, and it starts
+    // with no send rights. A post checks in_use first, so this one clear is enough.
     t->has_mail=0;
+    for (word i=0; i<GRANTS; i++) t->grants[i]=0;
     t->generation++;
     t->in_use=1;
     live++;
@@ -317,7 +322,6 @@ static word admit(void) {
 // its reservation and, if isolated, its private collections.
 static void release(word slot) {
     if (tasks[slot].isolated) arenas[slot].used=0;
-    tasks[slot].has_mail=0; // nothing posted to this life reaches the next
     tasks[slot].in_use=0;
     live--;
 }
@@ -443,8 +447,9 @@ void op(word opcode, word arg, word line) {
         return;
     }
     // An endpoint is a live fiber's generation<<8 | slot as a positive
-    // integer, so the root can hand it to a worker. A stale one is refused:
-    // the same rule as handles, so a replacement never gets an old life's mail.
+    // integer: the root's record of one life. Only a send right lets anyone
+    // post to it, and a stale one is refused by the same rule as handles, so
+    // a replacement never gets an old life's mail.
     if (opcode==ENDPOINT) {
         if (current) trip("only the root may make an endpoint");
         int finished;
@@ -454,10 +459,28 @@ void op(word opcode, word arg, word line) {
         push(tasks[child].generation<<8 | child);
         return;
     }
-    if (opcode==POST) {
-        word value=integer(pop()), e=integer(pop());
+    // The root puts an endpoint into a live fiber's table at index 1 to 4, or
+    // into its own with holder 0. It replaces what was there.
+    if (opcode==GRANT) {
+        if (current) trip("only the root may grant a send right");
+        word e=integer(pop()), i=integer(pop()), holder=pop();
         if (e > 0x7fffffffUL || !(e & 0xff)) trip("expected endpoint");
-        word slot=e & 0xff;
+        if (!i || i>GRANTS) trip("expected send right index");
+        word slot=0;
+        if (holder) {
+            int finished;
+            slot=inactive_child(holder,&finished);
+            if (finished) trip("expected live fiber");
+        }
+        tasks[slot].grants[i-1]=e;
+        return;
+    }
+    // A post names an index in the caller's own table, never an endpoint, so
+    // an integer a worker makes up or copies reaches nobody she wasn't granted.
+    if (opcode==POST) {
+        word value=integer(pop()), i=integer(pop());
+        if (!i || i>GRANTS || !t->grants[i-1]) trip("no send right at that index");
+        word e=t->grants[i-1], slot=e & 0xff;
         int ok=slot<=children && tasks[slot].in_use && !tasks[slot].closed
             && tasks[slot].generation==e>>8 && !tasks[slot].has_mail;
         if (ok) { tasks[slot].mail=value; tasks[slot].has_mail=1; }
