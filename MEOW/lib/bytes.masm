@@ -1,10 +1,13 @@
 # Reading bytes: adopt "bytes". Offsets count from 0. Reading past the end of
-# the buffer faults, as get does.
+# the buffer faults, as get does. So does an offset or a count below 0: get would
+# count it from the end, and a number could be half the last byte, half the first.
 
 # buffer offset → the unsigned 16-bit number there, low byte first
 label bytes.u16le
 store 1
 store 0
+load 1
+call check
 load 0
 load 1
 num 1
@@ -55,6 +58,12 @@ store 3
 store 2
 store 1
 store 0
+load 1
+call check
+load 3
+call check
+load 4
+call check
 label next
 load 4
 unless same
@@ -88,6 +97,8 @@ label bytes.match
 store 2
 store 1
 store 0
+load 1
+call check
 num 0
 store 3
 label letter
@@ -115,4 +126,14 @@ num 1
 ret
 label other
 num 0
+ret
+
+# number → nothing, or a fault if it's below 0
+label check
+num 0
+lt
+unless fine
+text "below 0"
+fail
+label fine
 ret

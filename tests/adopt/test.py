@@ -76,11 +76,11 @@ refused("ret;label a;ret;label a;ret", f"{me}:4: there are two labels called a")
 refused("call a b;ret", f"{me}:1: a b isn't a label")
 refused('adopt "near";label near.two;ret', f"{me}:2: near.two belongs in near")
 refused('adopt "near";call near.one', f"{me}:2: this would fall into the library after it; end with ret")
-refused("label 2147483647;call a;ret;label a;ret", f"{me}:1: no label numbers left for words")
+refused("# the last number;label 2147483647;ret;label a;ret", f"{me}:2: no label numbers left for words")
 refused("num 1;nap;ret", "malformed input at 2")
 
 for text, line, why in (
-    ("num 1;label bad.a;ret", 1, "a library starts with a label"),
+    ("# comment;;num 1;label bad.a;ret", 3, "a library starts with a label"),
     ("label bad.a;num 1", 2, "this would fall into the library after it; end with ret"),
     ("label bad.a;global 1;ret", 2, "a library can't use numbered globals; they belong to the recipe"),
     ("label bad.a;save 1;ret", 2, "a library can't use numbered globals; they belong to the recipe"),
@@ -115,5 +115,20 @@ for life in range(40):
     (work / "try.meow").write_bytes(ran.stdout)
     got = run(work / "try.meow").stdout.decode().split()
     assert got == [str(n) for n in want], (life, got, want)
+# Below 0, get counts from the end. A number or a run of bytes must not wrap around.
+pages = 'adopt "bytes";num 4;bytes;save 0;' + "".join(f"global 0;num {i};num {b};put;" for i, b in enumerate((1, 2, 3, 128)))
+minus = "num 0;num 1;sub"
+for call in (f"global 0;{minus};call bytes.u16le", f"global 0;{minus};call bytes.u32le",
+             f"global 0;{minus};global 0;num 0;num 2;call bytes.same", f"global 0;num 0;global 0;{minus};num 2;call bytes.same",
+             f"global 0;num 1;global 0;num 1;{minus};call bytes.same"):
+    ran = build(f"{pages}num child;num 0;fiber;resume;say;say;ret;label child;{call};ret", "MEOW/lib")
+    (work / "try.meow").write_bytes(ran.stdout)
+    status, how = run(work / "try.meow").stdout.decode().splitlines()
+    assert status == "-1" and how.endswith("(fail): below 0"), (call, status, how)
+# The last place that fits, and the first that doesn't.
+says_last = f"{pages}global 0;num 2;call bytes.u16le;say;num child;num 0;fiber;resume;say;drop;ret;label child;global 0;num 3;call bytes.u16le;ret"
+ran = build(says_last, "MEOW/lib")
+(work / "try.meow").write_bytes(ran.stdout)
+assert run(work / "try.meow").stdout == b"32771\n-1\n"
 print("PASS adopt: one cat per name, private labels, near before shelf, and every refusal")
 print("PASS bytes library: 40 pairs of pages against Python")

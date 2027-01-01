@@ -96,7 +96,8 @@ To write a library, start the file with a label and follow these rules:
   adopts the library can call them.
 - **Other labels are private.** Two libraries can both have a `loop`.
 - **Labels are words,** never numbers. The assembler gives each one a number
-  above any the recipe uses.
+  above any the recipe uses. To start a `fiber` or `sys2` worker at one, write
+  `num child`. Don't guess its number: that isn't checked.
 - **Use `store` and `load`,** which are fresh in every `call`. Numbered globals
   belong to the recipe, so `save` and `global` are refused.
 - **End with `ret`, `fail` or `jump`.** So must a recipe that adopts something.
@@ -107,7 +108,8 @@ libraries after the recipe and no comment or `adopt` lines. `meow -a` names the
 file and line when something is wrong with a library or a label.
 
 [`bytes`](MEOW/lib/bytes.masm) reads numbers and runs of bytes from a buffer.
-Offsets count from 0, and running past the end faults as `get` does.
+Offsets count from 0. Running past the end faults as `get` does, and so does an
+offset or a count below 0.
 
 | Call | Stack |
 | --- | --- |

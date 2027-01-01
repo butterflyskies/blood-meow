@@ -283,7 +283,8 @@ echo "PASS byte buffers: hosted, kitchen and AOT agree; pools, isolation and han
 "$work/meow" -a tests/adopt/main.masm > "$work/adopt.meow"
 printf '%s\n' 6 30 10 0 > "$work/adopt.expected"
 "$work/meow" -a tests/adopt/match.masm MEOW/lib > "$work/match.meow"
-printf '%s\n' 1 0 0 1 65535 65535 1 -1 'line 188 (get): list index out of range' > "$work/match.expected"
+printf '%s\n' 1 0 0 1 65535 65535 -1 'line 235 (fail): below 0' 1 -1 \
+    'line 214 (get): list index out of range' > "$work/match.expected"
 for cat in adopt match; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$cat.meow" > "$work/serial"
     cmp "$work/$cat.expected" "$work/serial"

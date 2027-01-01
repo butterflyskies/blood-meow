@@ -69,6 +69,13 @@ num 60
 call bytes.u32le
 say
 say
+# Before the start, as well as past the end, faults in the library.
+num before
+num 1
+fiber
+resume
+say
+say
 # Text running past the end faults in the library.
 num child
 num 1
@@ -76,6 +83,16 @@ fiber
 resume
 say
 say
+ret
+label before
+drop
+num 1
+bytes
+num 0
+num 1
+sub
+text ""
+call bytes.match
 ret
 label child
 drop

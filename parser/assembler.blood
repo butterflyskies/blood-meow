@@ -125,17 +125,22 @@ fn assemble(recipes: Vec<Recipe>) -> str fails { std.Malformed, Stray } {
     let labels = Map.new<str, i64>()
     let words = Vec.new<str>()
     let top: i64 = 0
+    let top_line: u64 = 1
     for f in 0..recipes.len() {
         let r = recipes[f].clone()
         let n: u64 = 0
         let first = ""
         let last = ""
+        let first_line: u64 = 1
         let at: u64 = 1
         for row in r.text.lines() {
             n = n + 1
             let (op, operand) = split_row(row.trim())
             if op.is_empty() || op.starts_with("#") || op == "adopt" { continue }
-            if first.is_empty() { first = op.clone() }
+            if first.is_empty() {
+                first = op.clone()
+                first_line = n
+            }
             last = op.clone()
             at = n
             let number: i64 = std.num.parse_i64(operand) ?? -1
@@ -144,7 +149,10 @@ fn assemble(recipes: Vec<Recipe>) -> str fails { std.Malformed, Stray } {
                           else { "a library can't use numbered globals; they belong to the recipe" }
                 fail Stray { path: r.path, line: n, why }
             }
-            if takes_label(op) && number > top { top = number }
+            if takes_label(op) && number > top {
+                top = number
+                top_line = n
+            }
             if op == "label" && number < 0 {
                 let name = full_name(r, operand, n)?
                 if labels.contains(name) {
@@ -160,14 +168,14 @@ fn assemble(recipes: Vec<Recipe>) -> str fails { std.Malformed, Stray } {
             }
         }
         if f > 0 && first != "label" {
-            fail Stray { path: r.path, line: 1, why: "a library starts with a label" }
+            fail Stray { path: r.path, line: first_line, why: "a library starts with a label" }
         }
         if recipes.len() > 1 && last != "ret" && last != "fail" && last != "jump" {
             fail Stray { path: r.path, line: at, why: "this would fall into the library after it; end with ret" }
         }
     }
     if !words.is_empty() && top > 2147483647 - words.len().to_i64() {
-        fail Stray { path: recipes[0].path.clone(), line: 1, why: "no label numbers left for words" }
+        fail Stray { path: recipes[0].path.clone(), line: top_line, why: "no label numbers left for words" }
     }
     for i in 0..words.len() { labels.insert(words[i].clone(), top + 1 + i.to_i64()) }
 
