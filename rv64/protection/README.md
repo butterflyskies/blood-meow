@@ -62,3 +62,59 @@ Both final sums must match. The number of interrupts is not prescribed.
 
 This is a fixed two-worker scheduler in M-mode, not yet the MEOW supervisor
 or the production kitchen.
+
+## Third Paw: MEOW picks the next U worker
+
+Run `python3 rv64/protection/test_slices.py` from the repository root with
+the kitchen build tools and Blood. The first boot alternates two independent
+[MEOW recipes](../../tests/slices) until both finish. They never yield.
+The second reverses the order by changing **only** the MEOW supervisor.
+The last two replace Mochi with an infinite loop and an overflowing add.
+Neither stops Tofu from finishing. Each boot checks the sequence of timer
+interrupts and user calls in QEMU's trap log against the console, then
+checks that the supervisor's own alarm still works.
+
+To see a boot directly:
+
+```sh
+mkdir -p out
+./build.sh out/meow
+sh rv64/protection/build-slices.sh out/slices.bin
+for f in supervisor mochi tofu; do
+    out/meow -a tests/slices/$f.masm > out/$f.meow
+done
+python3 tools/pack_archive.py out/slices.arc root=out/supervisor.meow \
+    mochi=out/mochi.meow tofu=out/tofu.meow
+qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none -display none \
+    -monitor none -serial stdio -nic none -icount shift=0,align=off,sleep=off \
+    -kernel out/slices.bin -initrd out/slices.arc
+```
+
+Only this experimental kitchen accepts `index sys240`. It runs one slice
+of image 1 or 2. The root gets two integers:
+
+| Result | Meaning |
+| --- | --- |
+| 0 3 | Timer interrupted the worker; another call continues it. |
+| value 0 | Finished. The value is the top integer at ret. |
+| line -1 | Interpreter fault, or line 0 for a hardware trap. |
+
+Each index has one life per boot. A missing, oversized or finished image
+is a caller error. These are **not** ordinary fiber handles. The trusted
+M-mode supervisor still has its normal kitchen authority. Only workers
+dispatched with this call run in U-mode. There is no AOT version, restart,
+mail or Fond integration for these two lives.
+
+The decoder copies up to 256 instructions per worker and rebases local
+branches. PMP exposes three 4 KiB pages to U: shared interpreter RX,
+that worker's decoded instructions R and its private stack RW. The integer
+subset is num, load/store, label, jump/unless, ret, dup/drop, add/sub/eq.
+It starts empty with 32 stack entries and eight locals. An uninitialized
+load, unsupported instruction, invalid stack operation, signed overflow
+or exhausted lifetime (4,096 instructions) ends that life.
+
+The 50-tick quantum uses the same deterministic QEMU clock as Second Paw.
+The timer can interrupt **inside** a MEOW instruction. M saves the whole
+integer context, disarms the timer and restores the kitchen trap vector
+before handing control to the supervisor. The fuel counter stays on the U
+side: it bounds interpreted programs, not arbitrary native machine code.

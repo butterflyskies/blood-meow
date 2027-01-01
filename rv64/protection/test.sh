@@ -17,3 +17,4 @@ timeout 10 qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none \
     -icount shift=0,align=off,sleep=off -d int,exec -D "$work/traps" > "$work/serial"
 cat "$work/serial"
 python3 rv64/protection/check_preempt.py "$work/preempt.elf" "$work/traps" "$work/serial"
+python3 rv64/protection/test_slices.py
