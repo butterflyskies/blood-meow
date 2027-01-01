@@ -82,7 +82,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused call must fail during decode, before the first say.
-for call in sys4; do
+for call in sys15; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -137,6 +137,26 @@ cmp "$work/child.expected" "$work/serial"
 sh rv64/build.sh "$work/child.meow" "$work/child.elf"
 timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial"
 cmp "$work/child.expected" "$work/serial"
+# sys4: a waiting key wins at once, no key waits out the deadline, and a key
+# typed during the wait ends it early. The last needs real time, not icount.
+"$work/meow" -a tests/wake-on-key.masm > "$work/wake.meow"
+sh rv64/build.sh "$work/wake.meow" "$work/wake.elf"
+# Every idle (@9:0) is closed by a wake (@8:0) before the next one starts.
+first3() {
+    head -n 3 "$work/serial" | tr '\n' ' ' | grep -qx -- "$1"
+    grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' | grep -qx -- '\(@9:0:@8:0:\)\{2\}'
+}
+woken() {
+    timed_boot "$@" < /dev/null; first3 '-1 -1 1 '
+    printf k | timed_boot "$@"; first3 '107 -1 1 '
+}
+woken "$work/kitchen.bin" -initrd "$work/wake.meow"
+woken "$work/wake.elf"
+(sleep 2; printf k) | timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/wake.meow" > "$work/serial"
+first3 '-1 107 0 '
+(sleep 2; printf k) | timeout 10 sh rv64/boot.sh "$work/wake.elf" > "$work/serial"
+first3 '-1 107 0 '
+echo "PASS wake-on-key: waiting key, deadline, and a key mid-wait on both paths"
 # Test storage lifetime independently of guest slot reuse, then the public ABI.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_fond.c -o "$work/test_fond"
 timeout 5 "$work/test_fond"

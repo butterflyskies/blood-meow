@@ -8,6 +8,14 @@ typedef unsigned long word;
 #define MTIMECMP (*(volatile word *)0x02004000UL)
 #define MTIE (1UL << 7)
 
+// Hart 0 machine-mode PLIC context on virt. The UART raises source 10.
+#define PLIC_PRIORITY(n) (*(volatile unsigned int *)(0x0c000000UL + 4*(n)))
+#define PLIC_ENABLE (*(volatile unsigned int *)0x0c002000UL)
+#define PLIC_THRESHOLD (*(volatile unsigned int *)0x0c200000UL)
+#define PLIC_CLAIM (*(volatile unsigned int *)0x0c200004UL)
+#define UART_IRQ 10
+#define MEIE (1UL << 11)
+
 word kitchen_now(void) { return MTIME; }
 
 static unsigned char last = '\n';
@@ -90,13 +98,23 @@ void kitchen_trap(void) {
     word cause;
     __asm__ volatile (".option push\n.option arch,+zicsr\ncsrr %0, mcause\n.option pop"
                       : "=r"(cause));
-    if (cause != ((1UL << 63) | 7)) {
+    if (cause != ((1UL << 63) | 7) && cause != ((1UL << 63) | 11)) {
         __asm__ volatile (".option push\n.option arch,+zicsr\n"
                           "csrr %0, mepc\ncsrr %1, mtval\n.option pop"
                           : "=r"(trap_epc), "=r"(trap_tval));
         trap_cause = cause;
         trapped = 1;
         panic();
+    }
+    if (cause == ((1UL << 63) | 11)) {
+        // A byte is waiting. Leave it in the UART for key() and stop listening.
+        // The hart is awake either way, so close the idle interval like an alarm.
+        unsigned int source = PLIC_CLAIM;
+        PLIC_CLAIM = source;
+        __asm__ volatile (".option push\n.option arch,+zicsr\ncsrw mie, zero\n.option pop"
+                          ::: "memory");
+        event(8, 0);
+        return;
     }
     if (kitchen_now() < MTIMECMP) return; // stale pending bit after rearm
     __asm__ volatile (".option push\n.option arch,+zicsr\ncsrw mie, zero\n.option pop"
@@ -105,11 +123,20 @@ void kitchen_trap(void) {
     event(8, 0);
 }
 
+static void sleep_until(word deadline, word enabled);
+
 void kitchen_idle(word deadline) {
     if (deadline <= kitchen_now()) return;
+    sleep_until(deadline, MTIE);
+}
+
+// Sleep as kitchen_idle does, but a received byte also wakes the hart. A byte
+// always wins: key() is checked before the deadline on every pass, so a byte
+// that arrives with the alarm is returned, never dropped or left behind.
+static void sleep_until(word deadline, word enabled) {
     MTIMECMP = deadline;
     event(9, 0);
-    // MIE stays clear across WFI: a pending MTIP wakes us but cannot be
+    // MIE stays clear across WFI: a pending interrupt wakes us but cannot be
     // serviced before we sleep. Open MIE immediately afterwards, then close
     // it before testing the handler's acknowledgement. Retry spurious wakes.
     word armed;
@@ -122,7 +149,22 @@ void kitchen_idle(word deadline) {
         "csrci mstatus, 8\n"
         "csrr %0, mie\n"
         "bnez %0, 1b\n"
-        ".option pop" : "=r"(armed) : "r"(MTIE) : "memory");
+        ".option pop" : "=r"(armed) : "r"(enabled) : "memory");
+}
+
+word kitchen_wait(word deadline) {
+    for (;;) {
+        word k = key();
+        if (k != ~0UL) return k;
+        if (deadline <= kitchen_now()) return key(); // a byte seen late still wins
+        PLIC_PRIORITY(UART_IRQ) = 1;
+        PLIC_ENABLE = 1U << UART_IRQ;
+        PLIC_THRESHOLD = 0;
+        UART[1] = 0x01; // interrupt when a byte is received
+        sleep_until(deadline, MTIE | MEIE);
+        UART[1] = 0;
+        MTIMECMP = ~0UL; // a key woke us first; the alarm is no longer wanted
+    }
 }
 
 static void decimal(word n) {
