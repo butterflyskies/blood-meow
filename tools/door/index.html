@@ -114,6 +114,16 @@ function inspect(source) {
   return "";
 }
 
+// What the door shows. If the first problem is only an unfinished line, ask for the rest.
+function decide(source) {
+  const list = source.split(EOL).map(row=>{ const d=nibbles(row); return d.includes(null) ? {bad:"that word isn't a meow"} : decode(d); });
+  const why = inspect(source), first = list.find(x=>x?.bad);
+  const [look,face,head,note] = list.every(x=>!x) ? ["","🐾","Nobody's at the door",""]
+    : first?.need ? ["","🐾","She's not finished yet",`line ${list.indexOf(first)+1}: ${first.bad}.`]
+    : why ? ["out","🫳","Pushed off the table",why+"."] : ["in","🐈","She may come in",""];
+  return {look,face,head,note,list};
+}
+
 const PLAIN = {ret:"goes home",say:"says what she's holding",show:"mutters what she's holding",dup:"picks up another one just like it",drop:"drops it on the floor",add:"adds the two things she's holding",sub:"takes one away from the other",eq:"checks if they're the same",vector:"finds an empty box",map:"finds a box with labels",get:"takes something out of the box",put:"puts something in the box",delete:"bats something out of the box",append:"adds it to the box",shift:"takes the first thing from the box",remove:"finds it in the box and bats it out",size:"counts what's in the box",fiber:"brings a friend",resume:"wakes her friend up",yield:"takes a nap so someone else can go",fail:"falls over on purpose"};
 function means({op,arg,text}) {
   const n = name(op);
@@ -138,13 +148,10 @@ if (typeof document !== "undefined") {
     const at = document.activeElement?.dataset?.at;
     source = next;
     if (from !== "source") $("source").value = source;
-    const why = inspect(source), list = rows().map(row=>{ const d=nibbles(row); return d.includes(null) ? {bad:"that word isn't a meow"} : decode(d); });
-    const waiting = list.find(x=>x?.need), blank = list.every(x=>!x);
-    const door = $("door"), [face,head,note] = door.children;
-    door.className = blank || waiting ? "" : why ? "out" : "in";
-    face.textContent = blank || waiting ? "🐾" : why ? "🫳" : "🐈";
-    head.textContent = blank ? "Nobody's at the door" : waiting ? "She's not finished yet" : why ? "Pushed off the table" : "She may come in";
-    note.textContent = blank ? "" : waiting ? waiting.bad+"." : why ? why+"." : "";
+    const {look,face,head,note,list} = decide(source);
+    const door = $("door");
+    door.className = look;
+    [face,head,note].forEach((text,i)=>door.children[i].textContent = text);
     $("lines").replaceChildren(...rows().map((row,i)=>{
       const words = row.split(SPACE).filter(Boolean), ins = list[i];
       const box = el("div",{className:"words"});
