@@ -21,7 +21,8 @@ Uppercase letters set bits (M=8, E=4, O=2, W=1). Each word is a nibble.
 Use the .masm listings to follow the instructions. The VM implements the 31
 base instructions with signed 64-bit numbers, shared collections and cooperative
 fibers. It is for trusted programs: the million-instruction limit is not a memory
-or wall-time sandbox. Deeply nested values and formatting can differ from Python.
+or wall-time sandbox. Printing, comparing and searching also spend a separate work
+limit, so one instruction can't walk a nested value forever. Deeply nested values and formatting can differ from Python.
 
 ## Following a Blood Trail
 
