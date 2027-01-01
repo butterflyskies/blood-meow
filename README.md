@@ -105,6 +105,8 @@ leave it running.
 You can also [compile a recipe to native RV64](REFERENCE.md#julia-on-bare-metal-rv64)
 through LLVM. The [test suite](rv64/test.sh) checks both paths.
 
+[Curiosity architecture](docs/architecture.md): what MEOW decides, what the runtime enforces, and what still needs hardware protection.
+
 ### What survives a crash?
 
 [Who decides whether a cat gets another life?](docs/supervision.md) See what
