@@ -77,22 +77,21 @@ label 10
 text "curiosity> "
 show
 
-# One loop: let time pass and nap 50 ms, then take every waiting key.
-label 13
-call 80
-sys9
-num 500000
-add
-sys10
-
-# sys14 says -1 for no key. Add one, so that is 0 and every key is one higher.
+# One loop: let time pass, then sleep until a key or the next full second.
+# sys4 says -1 for no key. Add one, so that is 0 and every key is one higher.
 label 11
-sys14
+call 80
+global 4
+num 10000000
+add
+global 5
+sub
+sys4
 num 1
 add
 store 0
 load 0
-unless 13
+unless 11
 
 # Enter is 10 or 13, so 11 or 14 here. Read two words, forget the rest,
 # then find the command.
