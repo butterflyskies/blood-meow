@@ -284,9 +284,8 @@ instruction. Both PIDs are zero and the messages match byte for byte, but
 each lookup returns the original identity.
 
 Fault numbers start at 1. Records are immutable until reboot; no eviction.
-The table holds 16 faults, more than the seven children possible today.
-There is no guest restart yet: each child is generation 1. Future slot reuse
-must budget for retained records before admitting another life. These calls
+The table holds 16 faults. Each live child reserves one record until it
+finishes or faults. These calls
 do not emit a serial dump or alter the terminal format. The hosted VM and
 `meow rehearse` do not accept these calls; workload sys3 and sys4 remain unused.
 
