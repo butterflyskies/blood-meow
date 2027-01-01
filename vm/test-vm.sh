@@ -17,10 +17,10 @@ fn vm_event(mut trace:Trace,event:str,pid:i64) needs { std.sys.Clock } {
 BLOOD
 cat "$here/../parser/parser.blood" "$here/../parser/assembler.blood" "$here/vm.blood" >> main.blood
 cat >> main.blood <<'BLOOD'
-pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Stray } {
     let args = std.os.args()
     let boot = args.len() > 0
-    let src = if boot { std.sys.Fs.read_text(args[0])? } else { assemble(std.sys.Fs.read_text("sample.masm")?)? }
+    let src = if boot { std.sys.Fs.read_text(args[0])? } else { assemble([Recipe { name:"", path:"sample.masm", text:std.sys.Fs.read_text("sample.masm")?, adopts:[] }])? }
     let t = Trace { result:std.bytes.Bytes.new(), events:"" }
     let message = execute(parse(src)?,if boot { 1000000 } else { 100 },mut t)?
     std.sys.Stdio.write_out(t.result)?
