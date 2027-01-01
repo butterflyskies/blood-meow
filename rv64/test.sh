@@ -351,6 +351,7 @@ timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/slice_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/pet_naps.py "$work/host_kitchen" MEOW/curiosity.meow
+timeout 240 python3 -B rv64/shell_lives.py "$work/host_kitchen" MEOW/curiosity.masm MEOW/curiosity.meow
 "$work/meow" -a tests/mail-old-address.masm > "$work/old-address.meow"
 printf '%s\n' -1 0 > "$work/old-address.expected"
 "$work/host_kitchen" "$work/old-address.meow" | cmp "$work/old-address.expected" -
