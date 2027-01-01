@@ -83,6 +83,11 @@ for boot in "$work/kitchen.bin MEOW/curiosity.meow" "$work/curiosity.elf"; do
     # It keeps the last eight.
     grep -Ec '^[0-9]+ mochi: line' "$work/serial" | grep -Fxq 8
     grep -q '^13 mochi: line' "$work/serial"
+    # Long enough to wear a cat out once. Every pat still gets a whole line.
+    { echo 'start mochi'; yes 'pet mochi' | head -n 700; echo quit; } |
+        timeout 60 sh rv64/boot.sh $boot > "$work/serial"
+    grep -Fxc 'mochi: prrr' "$work/serial" | grep -Fxq 699
+    grep -Fxc 'mochi was worn out, and has just woken up again. pet her now' "$work/serial" | grep -Fxq 1
 done
 
 # A panic is not a hung guest, a QEMU launch error or an ordinary exit.
