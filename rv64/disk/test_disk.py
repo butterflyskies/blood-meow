@@ -2,6 +2,7 @@
 import os
 import secrets
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -134,3 +135,152 @@ ret
     if result.returncode or result.stdout != b"-1\n":
         raise SystemExit(f"expected child fault: {result.stdout!r}")
     print("PASS byte bounds and root-only access")
+
+    # Caller-owned buffers (sys230/sys231). Ari: anything but exactly 512
+    # bytes is refused with 0, and neither the buffer nor the disk changes.
+    # Every buffer byte is A5 and every disk byte 00, so a silent 512-byte
+    # transfer either way would change the count or the image.
+    fill = """
+sys224
+say
+num 511
+call 1
+num 513
+call 1
+ret
+label 1
+store 0
+load 0
+bytes
+store 1
+num 0
+store 2
+label 2
+load 2
+load 0
+eq
+unless 3
+jump 4
+label 3
+load 1
+load 2
+num 165
+put
+load 2
+num 1
+add
+store 2
+jump 2
+label 4
+load 1
+num 0
+sys230
+say
+load 1
+num 0
+sys231
+say
+num 0
+store 2
+num 0
+store 3
+label 5
+load 2
+load 0
+eq
+unless 6
+jump 7
+label 6
+load 1
+load 2
+get
+num 165
+eq
+load 3
+add
+store 3
+load 2
+num 1
+add
+store 2
+jump 5
+label 7
+load 3
+say
+ret
+"""
+    assemble("refuse", fill)
+    blank.write_bytes(zero)
+    result = run(blank, b"", recipe="refuse.meow")
+    if result.returncode or result.stdout != b"16384\n0\n0\n511\n0\n0\n513\n":
+        raise SystemExit(f"odd-sized buffer transfer: {result.stdout!r}")
+    if blank.read_bytes() != zero:
+        raise SystemExit("odd-sized buffer changed the disk")
+    print("PASS 511- and 513-byte buffers refused; every byte of both and the disk unchanged")
+
+    # Syne and Ari: two pages at once. The relocated FAT16 fixture chains
+    # HELLO.TXT 263 -> 523. Cluster 263's FAT entry is sector 2, bytes 14-15.
+    # Read it into A, the data sector 422 into B, then A must still say 523
+    # (0b 02) with no reread; 523 is sector 682, the final 29 bytes. Then
+    # write B, changed, to sector 700 from the caller's own buffer.
+    subprocess.run([sys.executable, "rv64/disk/scenic_fixture.py", work / "fat.img", "--relocated"], check=True)
+    fat = work / "fat.img"
+    assemble("pages", """
+num 512
+bytes
+store 0
+num 512
+bytes
+store 1
+load 0
+num 2
+sys230
+say
+load 1
+num 422
+sys230
+say
+load 0
+num 14
+get
+say
+load 0
+num 15
+get
+say
+load 1
+num 0
+get
+say
+load 1
+num 682
+sys230
+say
+load 1
+num 0
+get
+say
+load 0
+num 14
+get
+say
+load 1
+num 0
+num 88
+put
+load 1
+num 700
+sys231
+say
+sys229
+say
+ret
+""")
+    before = bytearray(fat.read_bytes())
+    result = run(fat, b"", recipe="pages.meow")
+    if result.returncode or result.stdout != b"1\n1\n11\n2\n72\n1\n77\n11\n1\n1\n":
+        raise SystemExit(f"two-page read failed: {result.stdout!r}")
+    before[700 * 512:701 * 512] = b"X" + before[682 * 512 + 1:683 * 512]
+    if fat.read_bytes() != before:
+        raise SystemExit("buffer write did not change exactly sector 700")
+    print("PASS two buffers: FAT sector kept 263 -> 523 while data sectors 422 and 682 were read; sector 700 written")

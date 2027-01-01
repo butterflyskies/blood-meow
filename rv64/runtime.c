@@ -22,6 +22,7 @@ enum { EMIT=69, LT=70 }; // sys38, sys39
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
+enum { NEW_BYTES=71, BUFFERS=4, BUFFER_BYTES=1024 }; // sys40
 // How a child last gave up her turn, so the next resume can match it.
 // CUT: her slice ran out before the instruction at dest, which runs next.
 enum { FRESH, PLAIN, VALUED, CUT };
@@ -32,6 +33,7 @@ enum { FRESH, PLAIN, VALUED, CUT };
 // A retained diagnostic, by fault number. Never an address: a record's storage
 // is reused once the root retires it, and its number is not.
 #define MESSAGE (0x85UL << 56)
+#define BYTES  (0x86UL << 56)
 #define KIND(x) ((x) & (0xffUL << 56))
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
@@ -51,7 +53,8 @@ typedef struct { word len, kind, key[WIDTH], val[WIDTH]; } Object;
 // Arena 0 is shared by the root and ordinary fibers. Each isolated worker
 // owns its slot's arena; its only input is an integer and only status and
 // retained diagnostic strings can cross back to the root.
-typedef struct { word used; Object pool[OBJECTS]; } Arena;
+typedef struct { word len; byte data[BUFFER_BYTES]; } Buffer;
+typedef struct { word used, buffers; Object pool[OBJECTS]; Buffer bytes[BUFFERS]; } Arena;
 static Task tasks[TASKS];
 static Arena arenas[TASKS];
 static Frame globals;
@@ -128,6 +131,7 @@ static void describe_fault(const char *why) {
     if (kitchen_op<=30) parts[3]=names[kitchen_op];
     else if (kitchen_op==EMIT) parts[3]="emit";
     else if (kitchen_op==LT) parts[3]="lt";
+    else if (kitchen_op==NEW_BYTES) parts[3]="bytes";
     else {
         char *q=sys;
         for (const char *s="sys"; *s;) *q++=*s++;
@@ -279,6 +283,44 @@ static Object *object(word id) {
         trip("invalid object or index");
     return &a->pool[n];
 }
+// Byte buffers have their own small pool per arena, checked like objects.
+static Buffer *byte_buffer(word id) {
+    word slot=arena_slot();
+    Arena *a=&arenas[slot];
+    word n=(id ^ BYTES) - slot*BUFFERS;
+    if (KIND(id)!=BYTES || n>=a->buffers) trip("invalid object or index");
+    return &a->bytes[n];
+}
+static void new_bytes(void) {
+    word n=integer(pop());
+    if (!n || n>BUFFER_BYTES) trip("expected size in 1..1024");
+    word slot=arena_slot();
+    Arena *a=&arenas[slot];
+    if (a->buffers>=BUFFERS) trip("out of byte buffers");
+    Buffer *b=&a->bytes[a->buffers];
+    b->len=n;
+    for (word i=0; i<n; i++) b->data[i]=0; // storage may be a released worker's
+    push(BYTES | (slot*BUFFERS + a->buffers++));
+}
+// get, put and size follow hosted vector indexing, negative indices included.
+static void bytes_op(word opcode, word id, word key, word value) {
+    Buffer *b=byte_buffer(id);
+    if (opcode==26) { push(b->len); return; }
+    if (opcode<20 || opcode>21) trip("byte buffer has a fixed size");
+    if (opcode==21 && value>255) trip("expected byte");
+    word i=integer(key);
+    if (i>>63) i+=b->len;
+    if (i>=b->len) trip("list index out of range");
+    if (opcode==20) push(b->data[i]);
+    else b->data[i]=(byte)value;
+}
+#ifdef MEOW_DISK
+// A caller's buffer for one whole-sector transfer, or 0 unless exactly 512 bytes.
+byte *sector_bytes(word id) {
+    Buffer *b=byte_buffer(id);
+    return b->len==512 ? b->data : 0;
+}
+#endif
 static word find(Object *o, word key) {
     if (o->kind == VECTOR) return key;
     for (word i=0;i<o->len;i++) if (o->key[i]==key) return i;
@@ -359,7 +401,7 @@ static word admit(void) {
 // A finished child (done, or faulted and already kept) gives back its slot,
 // its reservation and, if isolated, its private collections.
 static void release(word slot) {
-    if (tasks[slot].isolated) arenas[slot].used=0;
+    if (tasks[slot].isolated) arenas[slot].used=arenas[slot].buffers=0;
     tasks[slot].in_use=0;
     live--;
 }
@@ -599,6 +641,7 @@ void op(word opcode, word arg, word line) {
         start_image(END,value,0);
         return;
     }
+    if (opcode==NEW_BYTES) { new_bytes(); return; }
     if (opcode > 30) trip("unsupported system instruction");
     if (opcode==18 || opcode==19) {
         word slot=arena_slot();
@@ -614,6 +657,7 @@ void op(word opcode, word arg, word line) {
     word value=opcode==21 ? pop() : 0;
     word key=(opcode==24 || opcode==26) ? 0 : pop();
     word id=pop();
+    if (KIND(id)==BYTES) { bytes_op(opcode,id,key,opcode==21 ? integer(value) : 0); return; }
     Object *o=object(id);
     if (opcode==26) { push(o->len); return; }
     if (opcode>=20 && opcode<=22) {

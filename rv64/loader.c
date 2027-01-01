@@ -98,13 +98,13 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14, 16..21 and 32..39.
-            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>70));
+            // Workload sys0..14, 16..21 and 32..40.
+            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>71));
 #ifdef USER_SLICES
             if (n==240) unsupported=0;
 #endif
 #ifdef MEOW_DISK
-            if (n>=224 && n<=229) unsupported=0;
+            if (n>=224 && n<=231) unsupported=0;
 #endif
             if (unsupported) panic();
         }
@@ -211,6 +211,7 @@ void julia(const void *dtb) {
 #ifdef MEOW_DISK
         case 31+224: case 31+225: case 31+226:
         case 31+227: case 31+228: case 31+229:
+        case 31+230: case 31+231:
             require_root();
             disk_op(ins->opcode-31);
             break;

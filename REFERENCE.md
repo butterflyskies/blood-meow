@@ -38,12 +38,22 @@ still assemble; disassembly uses the names. Neither is a probe helper.
 | --- | --- | --- |
 | `emit` (`sys38`) | integer → nothing | `num 65` then `emit` writes A, not the digits 65 |
 | `lt` (`sys39`) | x y → bit | `num 2`, `num 3`, `lt` leaves 1 |
+| `bytes` (`sys40`) | n → byte buffer | `num 512`, `bytes` leaves 512 zero bytes |
 
 `emit` writes exactly one raw byte, no newline or UTF-8 conversion.
 It faults outside 0..255. Output may now contain NUL and invalid UTF-8.
 `lt` returns 1 only when x is strictly less than y, using signed comparison
 without subtracting. Both require integers. The existing integer ranges
 still apply (64-bit hosted, 32-bit RV64). See [the byte sweep](tests/bytes-lt.masm).
+
+`bytes` makes a zeroed buffer of n bytes, n in 1..1024; any other size
+faults. The usual collection instructions work on it: `get` gives 0..255,
+`put` (the "set") takes an integer 0..255 and faults on anything else, and
+`size` gives n. Indices follow vectors, negative ones included, with the
+same `list index out of range` fault. The size is fixed, so `append`,
+`shift`, `remove` and `delete` fault. Buffers are equal when they have the
+same length and bytes, true when non-empty (always), shown as
+`bytes[0, 255, ...]`, and cannot be map keys. See [the test](tests/buffers.masm).
 
 ## Following a Blood Trail
 
@@ -188,8 +198,10 @@ back. A parent with no room for those two words faults instead, at its own
 `resume`. A root fault or a machine trap panics. An isolated worker that
 runs out of fuel faults like any other child.
 Limits: 8 task slots including main, 8 frames and 32 operands per task,
-8 slots per frame, 16 collections of 16 entries per pool. Ordinary fibers share
-one pool with the root; those objects last until reboot.
+8 slots per frame, 16 collections of 16 entries per pool, and 4 byte buffers
+of up to 1024 bytes per pool (a fifth `bytes` faults: `out of byte buffers`).
+Ordinary fibers share one pool with the root; those objects last until reboot.
+An isolated worker's pool, buffers included, is private and freed when she ends.
 A child's slot is reused once it finishes or faults, with a new generation
 in its handle. A handle from an earlier generation is a finished fiber
 whatever holds the slot now: `resume` gives 0 and binding a PID is a fault.
@@ -298,6 +310,8 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 | sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
 | sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
+| sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool) |
+| sys230 / sys231 | bytes sector → 1 or 0 | Read a sector into / write it from a 512-byte buffer; any other size returns 0 (opt-in `MEOW_DISK` kitchen, root only; see rv64/disk) |
 
 **Words through a turn (RV64).** `yield` and `resume` keep their meaning.
 Without slices (`sys37`, below) `resume` returns only 1, 0 or -1; with

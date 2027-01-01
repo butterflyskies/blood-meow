@@ -212,6 +212,47 @@ for opt in -O0 -O2; do
     cmp "$work/value.expected" "$work/serial"
 done
 echo "PASS value yield: a 0 reply, both mismatches, on the kitchen and AOT"
+# Byte buffers: the hosted VM is the reference for the kitchen and AOT.
+"$work/meow" -a tests/buffers.masm > "$work/buffers.meow"
+"$work/meow" "$work/buffers.meow" > "$work/buffers.expected"
+printf '%s\n' 4 0 255 7 \
+    -1 'line 65 (get): list index out of range' \
+    -1 'line 72 (get): list index out of range' \
+    -1 'line 78 (put): expected byte' \
+    -1 'line 86 (put): expected byte' \
+    -1 'line 90 (bytes): expected size in 1..1024' \
+    -1 'line 94 (bytes): expected size in 1..1024' \
+    -1 'line 99 (append): byte buffer has a fixed size' \
+    -1 'line 104 (delete): byte buffer has a fixed size' 0 |
+    cmp - "$work/buffers.expected"
+# Four per pool: the root's fifth faults in a fiber sharing her pool; a
+# worker gets four fresh ones of her own and leaves the root's alone.
+"$work/meow" -a tests/buffers-pool.masm > "$work/pool.meow"
+printf '%s\n' -1 'line 32 (bytes): out of byte buffers' 9 \
+    -1 'line 54 (bytes): out of byte buffers' 0 > "$work/pool.expected"
+# Payload 0 is still a handle: as a sys19 holder it stops the root.
+"$work/meow" -a tests/buffers-holder.masm > "$work/holder.meow"
+printf '@fond:runtime\n@line:8\n' > "$work/holder.expected"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/buffers.meow" "$work/buffers.elf" "$opt"
+    sh rv64/build.sh "$work/pool.meow" "$work/pool.elf" "$opt"
+    sh rv64/build.sh "$work/holder.meow" "$work/holder.elf" "$opt"
+    for boot in "$work/kitchen.bin $work/buffers.meow" "$work/buffers.elf"; do
+        timeout 10 sh rv64/boot.sh $boot > "$work/serial"
+        cmp "$work/buffers.expected" "$work/serial"
+    done
+    for boot in "$work/kitchen.bin $work/pool.meow" "$work/pool.elf"; do
+        timeout 10 sh rv64/boot.sh $boot > "$work/serial"
+        cmp "$work/pool.expected" "$work/serial"
+    done
+    for boot in "$work/kitchen.bin $work/holder.meow" "$work/holder.elf"; do
+        rc=0
+        timeout 10 sh rv64/boot.sh $boot > "$work/serial" || rc=$?
+        test "$rc" = 1
+        sed -n 2,3p "$work/serial" | cmp "$work/holder.expected" -
+    done
+done
+echo "PASS byte buffers: hosted, kitchen and AOT agree; pools, isolation and handle 0"
 # Preemption at instruction boundaries: cut off 60 times, the sum still comes
 # out, and a sys21 turn that was cut off still answers under status 2.
 "$work/meow" -a tests/preempt.masm > "$work/preempt.meow"

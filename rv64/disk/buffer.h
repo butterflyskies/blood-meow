@@ -2,6 +2,7 @@
 // sector. The device only sees the driver's separate, fixed DMA storage.
 #include "driver.h"
 extern void require_root(void);
+extern byte *sector_bytes(word id);
 static byte sector_buffer[512];
 
 static word disk_size(void) {
@@ -18,6 +19,14 @@ static word disk_size(void) {
 static void disk_op(word n) {
     if (n==224) { push(disk_size()); return; }
     if (n==229) { push(disk_size() && disk_flush()); return; }
+    if (n==230 || n==231) {
+        // bytes sector → bit. The driver still copies through its own DMA buffer.
+        word sector=integer(pop());
+        byte *data=sector_bytes(pop());
+        if (!data || sector>=disk_size()) { push(0); return; }
+        push(n==230 ? disk_read(sector,data) : disk_write(sector,data));
+        return;
+    }
     word value=n==226 ? integer(pop()) : 0;
     word index=integer(pop());
     if (n==225 || n==226) {

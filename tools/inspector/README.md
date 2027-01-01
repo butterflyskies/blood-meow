@@ -31,7 +31,7 @@ if it reaches the end without failing and within the VM's limits. So `nine-lives
 passes, and so does Julia with all her cats.
 
 One run is enough because `sys` calls are refused first, except `sys5` to `sys7`, which only
-label a trace, and the deterministic workload instructions `emit` and `lt`. Without the others a program has no input and no clock, so it does the same
+label a trace, and the deterministic workload instructions `emit`, `lt` and `bytes`. Without the others a program has no input and no clock, so it does the same
 thing every time.
 
 A cat that runs out of lives may have been about to finish. The rehearsal only says that it
