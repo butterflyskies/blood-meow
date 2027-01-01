@@ -97,7 +97,7 @@ napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 854 (drop): pop from empty list
+mochi crashed! line 862 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
