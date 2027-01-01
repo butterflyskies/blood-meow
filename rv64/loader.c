@@ -47,8 +47,8 @@ static void finish(struct image *im) {
     part=0;
     struct instruction *ins=&im->code[im->count];
     unsigned k=ins->opcode;
-    // Workload sys0..14, 16..21 and 32..41.
-    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>72));
+    // Workload sys0..14, 16..21 and 32..42.
+    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>73));
 #ifdef USER_SLICES
     if (k==31+240) unsupported=0;
 #endif
@@ -181,6 +181,14 @@ void julia(const void *dtb) {
             x=integer(pop());
             if (x>=image_count()) push(0);
             else text((const char *)image_name(x));
+            break;
+        // MEOW cannot test a word's type, so the integer on top says what
+        // is under it: 0 no file, -1 no grant, 1 with the grant text below.
+        case IMAGE_GRANT:
+            x=image_grant(integer(pop()));
+            if (x==NO_GRANT) push(-1UL);
+            else if (!x) push(0);
+            else { text((const char *)x); push(1); }
             break;
 #ifdef USER_SLICES
         case 31+240:

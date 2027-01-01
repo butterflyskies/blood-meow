@@ -1,6 +1,43 @@
-# Launch gives the file length; discard the initial resume_with value.
-# Ask for exactly that many bytes and check the private copy before printing.
+# A file app: launch gives the file length n, or a refusal below 0; discard
+# the initial resume_with value. For n > 0 ask for exactly n bytes and check
+# the private copy before printing. An empty file prints nothing.
 drop
+dup
+num 1
+lt
+unless have_file
+dup
+unless empty
+dup
+num 1
+add
+unless missing
+dup
+num 3
+add
+unless too_large
+dup
+num 4
+add
+unless no_grant
+text "memories: disk read failed"
+say
+ret
+label missing
+text "memories: file not found"
+say
+ret
+label too_large
+text "memories: file too large"
+say
+ret
+label no_grant
+text "memories: no file granted"
+say
+ret
+label empty
+ret
+label have_file
 dup
 store 1
 yield_value

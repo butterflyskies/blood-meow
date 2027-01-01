@@ -44,7 +44,7 @@ limit, so one instruction can't walk a nested value forever. Deeply nested value
 
 Use `yield_value` to send a value to the parent and wait; use `resume_with`
 to resume a child with a value. The [memories child](MEOW/memories.masm)
-and [its parent](MEOW/memories-root.masm) use these names and `give`
+and [its parent](MEOW/grants-root.masm) use these names and `give`
 (`sys41`) to transfer a file. The cartridges are identical with either spelling.
 
 The [syscall table](parser/syscalls.tsv) is the vocabulary for both assembly
@@ -477,6 +477,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 | sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool) |
 | sys41 | fiber bytes offset len → status, or -2 | `give`: copy a span into a new buffer in a waiting isolated worker's pool and resume her with it, as `sys21`; -2 on refusal (RV64 root only) |
+| sys42 | index → 0, -1, or grant 1 | `image_grant`: 0 if the image takes no file (or is absent), -1 for a file app with no grant, else its padded 8.3 grant as text under a 1 (RV64; like `sys33`, any task may ask; a native image has no archive and gets 0). See rv64/disk/README.md |
 | sys230 / sys231 | bytes sector → 1 or 0 | Read a sector into / write it from a 512-byte buffer; any other size returns 0 (opt-in `MEOW_DISK` kitchen, root only; see rv64/disk) |
 
 **Words through a turn (RV64).** `yield` and `resume` keep their meaning.

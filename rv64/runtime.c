@@ -637,6 +637,7 @@ void op(word opcode, word arg, word line) {
         else text("main");
         return;
     }
+    if (opcode==IMAGE_GRANT) { (void)integer(pop()); push(0); return; }
     if (opcode==IMAGE_START) {
         word value=integer(pop());
         (void)integer(pop());

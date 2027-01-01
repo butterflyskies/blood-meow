@@ -36,7 +36,7 @@ int main(void) {
         assert(!image_name(0)); // no partial or stale directory
     }
     const byte bad[][2]={
-        {1,'m'},{5,2},{6,0},{6,9}, // magic, version, count
+        {1,'m'},{5,3},{6,0},{6,9}, // magic, version, count
         {7,0},{8,0},{9,255},        // missing name, empty image, too long
         {10,'9'},{16,0},{16,'/'},{16,255}
     };
@@ -46,6 +46,35 @@ int main(void) {
         assert(!unpack(pair,n));
         *at=saved;
     }
+    // v1 has no file apps.
+    assert(unpack(pair,n)==2 && !image_grant(0) && !image_grant(1));
+
+    // v2: no file, a granted file, a file app without a grant.
+    byte v2[]={
+        0,'M','E','O','W',2,3,
+        1,1,0,0,'a','x',
+        1,1,0,11,'b','2','0','2','6',' ',' ',' ',' ','T','X','T','y',
+        1,1,0,255,'c','z',0
+    };
+    word m=sizeof v2-1;
+    assert(unpack(v2,m)==3);
+    assert(!image_grant(0) && image_grant(2)==NO_GRANT && !image_grant(3));
+    assert(!strcmp((const char *)image_grant(1),"2026    TXT"));
+    assert(*starts[1]=='y' && *starts[2]=='z' && ends[2]==v2+m);
+    const byte worse[][2]={
+        {10,1},{10,12},{10,254},  // grant lengths other than 0, 11, 255
+        {18,' '},{19,'a'},{21,'.'}, // leading space, lowercase, punctuation
+    };
+    for (word i=0;i<sizeof worse/sizeof worse[0];i++) {
+        byte *at=v2+worse[i][0], saved=*at;
+        *at=worse[i][1];
+        assert(!unpack(v2,m));
+        assert(!image_grant(1)); // no stale grant either
+        *at=saved;
+    }
+    for (word i=0;i<m;i++) assert(!unpack(v2,i));
+    assert(unpack(v2,m)==3 && unpack(pair,n)==2 && !image_grant(1));
+
     byte eight[]={0,'M','E','O','W',1,8,
         1,1,0,'A',1, 1,1,0,'a',2, 1,1,0,'b',3, 1,1,0,'c',4,
         1,1,0,'d',5, 1,1,0,'e',6, 1,1,0,'f',7, 1,1,0,'g',8};
@@ -61,5 +90,5 @@ int main(void) {
     assert(!unpack(full,sizeof full)); // otherwise exactly fits
     full[8]--;
     assert(!unpack(full,65536)); // name too long
-    puts("PASS boot archive: raw, slices, names, framing and limits");
+    puts("PASS boot archive: raw, slices, names, framing and limits; v2 file grants");
 }

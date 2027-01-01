@@ -1,0 +1,91 @@
+# Inserted only in the disk shell, after run has resolved a non-root image.
+# A file app (packed with --file-app or --grant) starts with one integer n:
+# her granted file's length, or a refusal: -1 missing, -2 disk error,
+# -3 too large, -4 no grant. For n > 0 she asks for exactly n bytes with
+# yield_value and gets a private copy by give. Nothing here names an app or
+# a file. Root local 7 holds the sector; local 2 the grant, then n.
+adopt "fat16"
+load 4
+image_grant
+dup
+num 1
+eq
+unless no_grant
+drop
+store 2
+load 7
+load 2
+call fat16.read
+jump launch_file
+# 0: not a file app, so the stock run path. -1: a file app with no grant.
+label no_grant
+unless 179
+num 0
+num 4
+sub
+label launch_file
+store 2
+# Her first turn, resume_with 0, pushes a word above n that she drops.
+load 4
+load 2
+launch
+store 5
+load 5
+num 0
+resume_with
+load 2
+num 1
+lt
+unless handshake
+# n <= 0: no give. From here it is an ordinary run.
+jump 181
+
+# She must request exactly n with yield_value.
+label handshake
+dup
+num 2
+eq
+unless unexpected
+drop
+load 2
+eq
+unless transfer_failed
+load 5
+load 7
+num 0
+load 2
+give
+dup
+unless finished
+# A second request leaves an extra value under the status.
+dup
+num 2
+eq
+unless unexpected
+drop
+drop
+jump transfer_failed
+label finished
+drop
+jump 10
+
+# File a child fault normally. Stop any other unexpected exchange,
+# including a plain yield, a premature return, or a refused give.
+label unexpected
+dup
+num 1
+add
+unless 109
+drop
+label transfer_failed
+load 5
+kill
+drop
+load 4
+image_name
+show
+text ": transfer failed"
+jump 9
+
+# Rejoin the stock run path.
+label 179
