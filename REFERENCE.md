@@ -63,6 +63,59 @@ on a buffer (it requires an integer), `show` prints the handle as a signed
 integer, and a buffer used as a map key is a raw table key outside the
 portable integer-key subset. See [the test](tests/buffers.masm).
 
+## Words for labels, and `adopt`
+
+A label can be a word: `label loop`, `jump loop`, `unless done`, `call twice`.
+`num child` pushes a label's number for `fiber` or `sys2`. Words are lowercase
+letters, digits and `_`. Numbered labels still work, in the same recipe.
+
+`adopt "bytes"` brings in a library, `bytes.masm`:
+
+```sh
+./meow -a out/mine.masm MEOW/lib > out/mine.meow
+```
+
+```text
+adopt "bytes"
+num 2
+bytes
+num 0
+call bytes.u16le
+say
+ret
+```
+
+The assembler looks beside the recipe first, then in the directory after it
+(the current directory if you leave it out). It puts each library into the
+program once, after the recipe, however many files adopt it. The kitchen and
+the hosted VM see ordinary numbered MEOW and need nothing new.
+
+To write a library, start the file with a label and follow these rules:
+
+- **Shared labels** carry the library's name: `label bytes.u16le`. Anyone who
+  adopts the library can call them.
+- **Other labels are private.** Two libraries can both have a `loop`.
+- **Labels are words,** never numbers. The assembler gives each one a number
+  above any the recipe uses.
+- **Use `store` and `load`,** which are fresh in every `call`. Numbered globals
+  belong to the recipe, so `save` and `global` are refused.
+- **End with `ret`, `fail` or `jump`.** So must a recipe that adopts something.
+
+A library counts toward the program's instruction limit, used or not. `@line`
+and fault messages count lines of the assembled `.meow`, which has the
+libraries after the recipe and no comment or `adopt` lines. `meow -a` names the
+file and line when something is wrong with a library or a label.
+
+[`bytes`](MEOW/lib/bytes.masm) reads numbers and runs of bytes from a buffer.
+Offsets count from 0, and running past the end faults as `get` does.
+
+| Call | Stack |
+| --- | --- |
+| `bytes.u16le` | buffer offset → number, low byte first |
+| `bytes.u32le` | buffer offset → low high: two 16-bit halves, high on top |
+| `bytes.same` | a a_offset b b_offset n → 1 if the n bytes match, else 0 |
+| `bytes.match` | buffer offset text → 1 if the text's bytes are there, else 0 (RV64) |
+
 ## Following a Blood Trail
 
 The trace and stats modes write the boot to stderr. Trace writes one JSON object

@@ -1,0 +1,118 @@
+# Reading bytes: adopt "bytes". Offsets count from 0. Reading past the end of
+# the buffer faults, as get does.
+
+# buffer offset → the unsigned 16-bit number there, low byte first
+label bytes.u16le
+store 1
+store 0
+load 0
+load 1
+num 1
+add
+get
+# times 256
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+load 0
+load 1
+get
+add
+ret
+
+# buffer offset → low high: the two halves of a 32-bit number, high on top.
+# RV64 integers are signed 32-bit, so 0x80000000 wouldn't fit in one.
+label bytes.u32le
+store 1
+store 0
+load 0
+load 1
+call bytes.u16le
+load 0
+load 1
+num 2
+add
+call bytes.u16le
+ret
+
+# a a_offset b b_offset n → 1 if those n bytes are the same, else 0
+label bytes.same
+store 4
+store 3
+store 2
+store 1
+store 0
+label next
+load 4
+unless same
+load 4
+num 1
+sub
+store 4
+load 0
+load 1
+load 4
+add
+get
+load 2
+load 3
+load 4
+add
+get
+eq
+unless different
+jump next
+label same
+num 1
+ret
+label different
+num 0
+ret
+
+# buffer offset text → 1 if the text's bytes are there, else 0. No copy of the
+# text is made. It uses sys35, so RV64 only.
+label bytes.match
+store 2
+store 1
+store 0
+num 0
+store 3
+label letter
+load 2
+load 3
+sys35
+store 4
+load 4
+unless whole
+load 0
+load 1
+load 3
+add
+get
+load 4
+eq
+unless other
+load 3
+num 1
+add
+store 3
+jump letter
+label whole
+num 1
+ret
+label other
+num 0
+ret

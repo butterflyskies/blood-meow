@@ -263,6 +263,21 @@ for opt in -O0 -O2; do
     cmp "$work/reuse-bytes.expected" "$work/serial"
 done
 echo "PASS byte buffers: hosted, kitchen and AOT agree; pools, isolation and handle 0"
+# Adopted libraries are ordinary MEOW once assembled. bytes.match needs sys35, so it's tested here.
+"$work/meow" -a tests/adopt/main.masm > "$work/adopt.meow"
+printf '%s\n' 6 30 10 0 > "$work/adopt.expected"
+"$work/meow" -a tests/adopt/match.masm MEOW/lib > "$work/match.meow"
+printf '%s\n' 1 0 0 1 65535 65535 1 -1 'line 188 (get): list index out of range' > "$work/match.expected"
+for cat in adopt match; do
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$cat.meow" > "$work/serial"
+    cmp "$work/$cat.expected" "$work/serial"
+    for opt in -O0 -O2; do
+        sh rv64/build.sh "$work/$cat.meow" "$work/$cat.elf" "$opt"
+        timeout 10 sh rv64/boot.sh "$work/$cat.elf" > "$work/serial"
+        cmp "$work/$cat.expected" "$work/serial"
+    done
+done
+echo "PASS adopt: libraries on the kitchen and AOT; bytes.match finds a name inside a sector"
 # Preemption at instruction boundaries: cut off 60 times, the sum still comes
 # out, and a sys21 turn that was cut off still answers under status 2.
 "$work/meow" -a tests/preempt.masm > "$work/preempt.meow"
