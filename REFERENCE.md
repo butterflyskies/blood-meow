@@ -146,7 +146,8 @@ sh rv64/test.sh
 ```
 
 Requires Blood 0.0.29, Clang with RISC-V support, ld.lld and
-qemu-system-riscv64. Tests also use Python 3 and GNU timeout/sed.
+qemu-system-riscv64. Tests also use Python 3 with Hypothesis, and GNU
+timeout/sed.
 [QEMU virt](https://www.qemu.org/docs/master/system/riscv/virt.html), one hart,
 128 MiB RAM, no firmware, disk, network, libc or guest interpreter. Entry at
 0x80000000 sets the stack, clears BSS and enters compiled Julia. The default
@@ -281,6 +282,12 @@ replacement. A take checks there is room for both words before it removes
 the mail. Zero or a negative endpoint is a checked fault, and `sys18`
 refuses once a slot's generation no longer fits (about 8 million lives).
 Workers still share one address space; they share no MEOW collections.
+
+`rv64/mail_lives.py` starts, restarts, mails and crashes cats at random on a
+host build of the kitchen and checks every answer against a small model. Old
+endpoints stay in play after their cat is gone. It replays the same histories
+each run; `MAIL_RANDOM=1` tries new ones. The host build has no board,
+interrupts or native image.
 
 The guest keeps the small integer profile, so ticks wrap. `sys9` reads
 mtime mod 2^30 (about 107 s at 10 MHz), which means that a reading plus

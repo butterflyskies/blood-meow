@@ -184,6 +184,20 @@ done
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_mail.c -o "$work/test_mail"
 timeout 5 "$work/test_mail"
 echo "PASS mail: delivered, full and stale on the kitchen and AOT"
+# Six hundred random mailbox histories against a model, on the host build of the
+# kitchen. The shortest failure it found is a recipe, run on both RV64 paths.
+clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitchen"
+timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
+"$work/meow" -a tests/mail-old-address.masm > "$work/old-address.meow"
+printf '%s\n' -1 0 > "$work/old-address.expected"
+"$work/host_kitchen" "$work/old-address.meow" | cmp "$work/old-address.expected" -
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/old-address.meow" > "$work/serial"
+cmp "$work/old-address.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/old-address.meow" "$work/old-address.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/old-address.elf" > "$work/serial"
+    cmp "$work/old-address.expected" "$work/serial"
+done
 # Test storage lifetime independently of guest slot reuse, then the public ABI.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_fond.c -o "$work/test_fond"
 timeout 5 "$work/test_fond"
