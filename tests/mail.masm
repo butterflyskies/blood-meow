@@ -1,7 +1,27 @@
-# One integer between isolated workers, by endpoint. Queue 7 for the first
-# receiver, crash her, start a replacement in the same slot, then send 8:
-# the new cat gets only 8, and the old endpoint is refused.
+# One integer between isolated workers, by endpoint. First a worker sends -1
+# to a live receiver, who takes it and then finds the mailbox empty. Then
+# queue 7 for a receiver, crash her, start a replacement in the same slot,
+# and send 8: the new cat gets only 8, and the old endpoint is refused.
 # Globals: 0 receiver, 1 her endpoint, 2 sender.
+num 1
+num 2
+sys2
+save 0
+global 0
+resume
+drop
+num 4
+global 0
+sys18
+sys2
+dup
+resume
+drop
+drop
+global 0
+resume
+drop
+
 num 1
 num 0
 sys2
@@ -41,9 +61,15 @@ say
 ret
 
 # Receiver. Given 0: wait once, then crash with her mail unread.
-# Given 1: take, and take again from the empty mailbox.
+# Given 1: take, and take again from the empty mailbox. Given 2: wait once first.
 label 1
+dup
 unless 3
+num 1
+sub
+unless 6
+yield
+label 6
 sys17
 say
 say
@@ -51,9 +77,19 @@ sys17
 say
 ret
 label 3
+drop
 yield
 text "crash"
 fail
+
+# A worker's post to a live receiver: -1, to show negative data crosses too.
+label 4
+num 0
+num 1
+sub
+sys16
+say
+ret
 
 # Sender, given the first receiver's endpoint: 7 is delivered, 9 finds the
 # mailbox full, and 8 after the restart finds the endpoint stale.

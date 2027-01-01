@@ -173,7 +173,7 @@ first3 '-1 107 0 '
 echo "PASS wake-on-key: waiting key, deadline, and a key mid-wait on both paths"
 # Mail between isolated workers: delivered, full, stale after a restart.
 "$work/meow" -a tests/mail.masm > "$work/mail.meow"
-printf '%s\n' 1 0 -1 0 0 1 1 8 0 0 > "$work/mail.expected"
+printf '%s\n' 1 1 -1 0 1 0 -1 0 0 1 1 8 0 0 > "$work/mail.expected"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/mail.meow" > "$work/serial"
 cmp "$work/mail.expected" "$work/serial"
 for opt in -O0 -O2; do
