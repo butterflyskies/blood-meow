@@ -9,7 +9,7 @@ extern void push(word), text(const char *), op(word,word,word), call_at(word);
 extern word pop(void), return_to(void), resume_at(word), yield_at(word), fail_at(word);
 
 #define END (~0UL)
-enum { MAX_SOURCE=65536, MAX_CODE=512, MAX_TEXT=4096, FUEL=1000000 };
+enum { MAX_SOURCE=65536, MAX_CODE=1024, MAX_TEXT=4096, FUEL=1000000 };
 static struct instruction { unsigned opcode, line; word arg; } code[MAX_CODE];
 static char strings[MAX_TEXT];
 static word count, used;
