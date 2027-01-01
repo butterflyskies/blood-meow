@@ -10,6 +10,7 @@ extern word kitchen_now(void);
 extern void uart(word byte);
 extern word key(void);
 extern _Noreturn void panic(void);
+extern _Noreturn void kitchen_throw(word resume);
 extern word resolve(word label);
 
 enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
@@ -23,7 +24,7 @@ enum { KEY=45 }; // sys14
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
-    word dest, sp, fp, parent, pid, active, closed;
+    word dest, sp, fp, parent, pid, active, closed, resumed_at;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -35,6 +36,59 @@ static Frame globals;
 static word current, children, used;
 
 static char *decimal(char *p, word x);
+
+// The instruction being executed: dispatch stores both before each one.
+word kitchen_line, kitchen_op;
+static int unwinding;
+static const char *const names[31]={
+    "num","text","load","store","global","save","label","jump","unless","call",
+    "ret","say","show","dup","drop","add","sub","eq","vector","map","get","put",
+    "delete","append","shift","remove","size","fiber","resume","yield","fail",
+};
+static word leave(word reason);
+static Task *task(void);
+
+// A checked fault in a cat that isn't the root ends that cat only. Its parent's
+// `resume` gets the diagnostic and -1, as in the hosted VM, and dispatch carries
+// on at the parent's next instruction. The failing instruction is abandoned.
+// A fault in the root, or while unwinding, still stops the machine with a fond.
+// A parent with no room for both words faults instead, at its own resume.
+// Both routes to leave(FAULT), trip() and fail_at(), check that first.
+_Noreturn void trip(const char *why);
+static void make_room(void) {
+    Task *t=task(), *up=&tasks[t->parent];
+    if (up->sp+2 <= STACK) return;
+    t->active=0;
+    t->closed=1;
+    if (t->pid) event(FAULT,t->pid);
+    current=t->parent;
+    kitchen_line=up->resumed_at;
+    kitchen_op=28;
+    trip("stack full");
+}
+_Noreturn void trip(const char *why) {
+    if (!current || unwinding) panic();
+    make_room();
+    unwinding=1;
+    char *p=task()->diagnostic, *last=p+sizeof task()->diagnostic-1;
+    const char *parts[]={"line ",0," (",0,"): ",why};
+    char num[22], sys[24];
+    *decimal(num,kitchen_line)=0;
+    if (kitchen_op<=30) parts[3]=names[kitchen_op];
+    else {
+        char *q=sys;
+        for (const char *s="sys"; *s;) *q++=*s++;
+        *decimal(q,kitchen_op-31)=0;
+        parts[3]=sys;
+    }
+    parts[1]=num;
+    for (word i=0;i<6;i++)
+        for (const char *s=parts[i]; *s && p<last;) *p++=*s++;
+    *p=0;
+    word to=leave(FAULT);
+    unwinding=0;
+    kitchen_throw(to+1); // never 0, so the catch point can tell it from its first return
+}
 
 // For panic: one line per task slot in use, then its stack, bottom first.
 // @task:slot:pid:sp:fp:active:closed and @stack:slot[:value...], decimal.
@@ -67,20 +121,25 @@ static Task *task(void) { return &tasks[current]; }
 word pc(void) { return task()->dest; }
 void push(word x) {
     Task *t = task();
-    if (t->sp >= STACK) panic();
+    if (t->sp >= STACK) trip("stack full");
     t->stack[t->sp++] = x;
 }
 word pop(void) {
     Task *t = task();
-    if (!t->sp) panic();
+    if (!t->sp) trip("pop from empty list");
     return t->stack[--t->sp];
+}
+word integer(word x) {
+    // A sign-extended i32 has only zeroes or only ones above bit 30.
+    if (x+0x80000000UL>0xffffffffUL) trip("integer out of range");
+    return x;
 }
 void text(const char *s) {
     if (KIND((word)s)) panic();
     push(STRING | (word)s);
 }
 static const char *string(word x) {
-    if (KIND(x) != STRING) panic();
+    if (KIND(x) != STRING) trip("expected text");
     return (const char *)(x ^ STRING);
 }
 static char *decimal(char *p, word x) {
@@ -104,7 +163,7 @@ static void show(word x) {
 
 static Object *object(word id) {
     word n=id ^ KIND(id);
-    if (n >= used || pool[n].kind != KIND(id)) panic();
+    if (n >= used || pool[n].kind != KIND(id)) trip("invalid object or index");
     return &pool[n];
 }
 static word find(Object *o, word key) {
@@ -113,7 +172,7 @@ static word find(Object *o, word key) {
     return o->len;
 }
 static void erase(Object *o, word i) {
-    if (i >= o->len) panic();
+    if (i >= o->len) trip("invalid object or index");
     for (--o->len; i<o->len;i++) {
         o->key[i]=o->key[i+1];
         o->val[i]=o->val[i+1];
@@ -122,18 +181,19 @@ static void erase(Object *o, word i) {
 
 // Match the cartridge arithmetic domain on both RV64 execution paths.
 static word tick(word n) {
-    if (n>0x7fffffffUL) panic();
+    if (n>0x7fffffffUL) trip("tick out of range");
     return n;
 }
 static word positive_pid(void) {
     word pid=tick(pop());
-    if (!pid) panic();
+    if (!pid) trip("expected PID");
     return pid;
 }
 
 static word inactive_child(word handle) {
     word child=handle ^ FIBER;
-    if (KIND(handle)!=FIBER || !child || child>children || tasks[child].active) panic();
+    if (KIND(handle)!=FIBER || !child || child>children) trip("expected fiber");
+    if (tasks[child].active) trip("generator already executing");
     return child;
 }
 
@@ -151,22 +211,22 @@ void op(word opcode, word arg, word line) {
     if (opcode==38) {
         word handle=pop();
         Task *child=&tasks[inactive_child(handle)];
-        if (child->closed) panic();
+        if (child->closed) trip("expected inactive live fiber");
         child->pid=positive_pid();
         push(handle);
         return;
     }
     if (opcode==39) {
-        if (current || timed) panic();
+        if (current || timed) trip("clock mode is for the root, once");
         clock_mode();
         timed=1;
         return;
     }
     if (opcode>=40 && opcode<=44) {
-        if (!timed) panic();
+        if (!timed) trip("clock mode is off");
         if (opcode==40) push(tick(kitchen_now()));
         else if (opcode==41) {
-            if (current) panic();
+            if (current) trip("only the root may idle");
             kitchen_idle(tick(pop()));
         } else if (opcode==42) {
             word y=tick(pop());
@@ -178,11 +238,11 @@ void op(word opcode, word arg, word line) {
     }
     if (opcode >= 2 && opcode <= 5) {
         Frame *f=opcode < 4 ? &t->frames[t->fp] : &globals;
-        if (arg >= SLOTS) panic();
+        if (arg >= SLOTS) trip("no such slot");
         word bit=1UL<<arg;
         if (opcode & 1) { f->slot[arg]=pop(); f->valid |= bit; }
         else {
-            if (!(f->valid & bit)) panic();
+            if (!(f->valid & bit)) trip("slot is empty");
             push(f->slot[arg]);
         }
         return;
@@ -196,9 +256,9 @@ void op(word opcode, word arg, word line) {
         push(key());
         return;
     }
-    if (opcode > 30) panic();
+    if (opcode > 30) trip("unsupported system instruction");
     if (opcode==18 || opcode==19) {
-        if (used >= OBJECTS) panic();
+        if (used >= OBJECTS) trip("out of collections");
         word tag=opcode==18 ? VECTOR : TABLE;
         pool[used].kind=tag;
         push(tag | used++);
@@ -207,7 +267,8 @@ void op(word opcode, word arg, word line) {
     if (opcode==27) {
         word value=pop();
         word dest=resolve(pop());
-        if (dest==END || children+1 >= TASKS) panic();
+        if (dest==END) trip("no such label");
+        if (children+1 >= TASKS) trip("out of tasks");
         Task *child=&tasks[++children];
         child->dest=dest;
         child->stack[child->sp++]=value;
@@ -224,18 +285,18 @@ void op(word opcode, word arg, word line) {
         if (opcode==21 && o->kind==TABLE && i==o->len && i<WIDTH) {
             o->key[o->len++]=key;
         }
-        if (i>=o->len) panic();
+        if (i>=o->len) trip("invalid object or index");
         if (opcode==20) push(o->val[i]);
         else if (opcode==21) o->val[i]=value;
         else erase(o,i);
         return;
     }
-    if (o->kind!=VECTOR) panic();
+    if (o->kind!=VECTOR) trip("expected vector");
     if (opcode==23) {
-        if (o->len>=WIDTH) panic();
+        if (o->len>=WIDTH) trip("collection full");
         o->val[o->len++]=key;
     } else if (opcode==24) {
-        if (!o->len) panic();
+        if (!o->len) trip("pop from empty list");
         push(o->val[0]);
         erase(o,0);
     } else if (opcode==25) {
@@ -247,7 +308,7 @@ void op(word opcode, word arg, word line) {
 
 void call_at(word back) {
     Task *t=task();
-    if (++t->fp >= FRAMES) panic();
+    if (++t->fp >= FRAMES) trip("call stack full");
     t->frames[t->fp].back=back;
     t->frames[t->fp].valid=0;
 }
@@ -270,6 +331,7 @@ word resume_at(word next) {
     word child=inactive_child(pop());
     Task *parent=task(), *t=&tasks[child];
     if (t->closed) { push(0); return next; }
+    parent->resumed_at=kitchen_line;
     parent->dest=next;
     t->parent=current;
     t->active=1;
@@ -284,12 +346,13 @@ word yield_at(word next) {
 word fail_at(word line) {
     if (!current) panic();
     const char *message=string(pop());
+    make_room();
     char *p=task()->diagnostic;
     for (const char *s="line "; *s;) *p++=*s++;
     p=decimal(p,line);
     for (const char *s=" (fail): "; *s;) *p++=*s++;
     while (*message) {
-        if (p==task()->diagnostic+sizeof task()->diagnostic-1) panic();
+        if (p==task()->diagnostic+sizeof task()->diagnostic-1) break; // keep the start
         *p++=*message++;
     }
     *p=0;

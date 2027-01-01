@@ -152,7 +152,11 @@ preemption, memory isolation or general-purpose OS services.
 This is a trusted Julia demo profile, **not a sandbox**. Use small integers
 (32-bit including intermediate results), integer tests and keys, NUL-free
 text and numeric or handle equality. No arbitrary arithmetic on handles.
-Unlike the host VM, collection errors and resource exhaustion panic.
+A checked fault in a child, collection errors and full stacks included,
+ends that child; its `resume` gets the diagnostic and -1, as on the host
+VM, though the wording can differ. Nothing the child changed is rolled
+back. A parent with no room for those two words faults instead, at its own
+`resume`. A fault in the root panics, as do fuel exhaustion and traps.
 Limits: 8 task slots including main, 8 frames and 32 operands per task,
 8 slots per frame, 16 collections of 16 entries, no reclamation.
 The guest records up to 256 events and prints @kind:pid:cycle after boot;
@@ -248,11 +252,19 @@ the hart goes to sleep. The delivery window after WFI lets the machine trap
 acknowledge the alarm and return. Unexpected traps panic. There is no
 preemption: a fiber that never yields still monopolizes the machine.
 
+**Faults in a cat.** A checked fault in a cat other than the root, such as an
+empty stack, a bad handle, a full collection or an unset slot, ends that cat
+only. Its parent's `resume` pushes the diagnostic, then -1, exactly as the
+hosted VM does (`line 14 (drop): pop from empty list`), and the parent carries
+on. The failing instruction is abandoned. A fault in the root, running out of
+fuel, or any machine trap still stops the machine with a fond.
+
 **Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
 
 ```
 !
 @fond:runtime                      or  @fond:trap:mcause:mepc:mtval
+@line:N                                source line, left out if none ran yet
 @task*:slot:pid:sp:fp:active:closed    (* marks the running slot)
 @stack:slot:value...                   bottom first, raw 64-bit words
 ```

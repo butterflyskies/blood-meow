@@ -114,19 +114,69 @@ rc=0
 timeout 10 sh rv64/boot.sh "$work/trap.elf" > "$work/serial" || rc=$?
 test "$rc" = 1
 sed -n 2p "$work/serial" | grep -Eqx '@fond:trap:2:[0-9]+:3221229683'
-# A crash in a child: both slots appear, the star is on slot 1, and the
-# root's 7 survives. Same fond from the kitchen and the compiled image.
+# A crash in a child ends the child only (#20): the root keeps its 7 and goes
+# on. The kitchen and the compiled image must say exactly what the hosted VM says.
 "$work/meow" -a tests/child-crash.masm > "$work/child.meow"
-printf '!\n@fond:runtime\n@task:0:0:1:0:0:0\n@stack:0:7\n@task*:1:0:0:0:1:0\n@stack:1\n' > "$work/child.fond"
-rc=0
-timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/child.meow" > "$work/serial" || rc=$?
-test "$rc" = 1
-cmp "$work/child.fond" "$work/serial"
+"$work/meow" "$work/child.meow" > "$work/child.expected"
+grep -Fx 'still here' "$work/child.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/child.meow" > "$work/serial"
+cmp "$work/child.expected" "$work/serial"
 sh rv64/build.sh "$work/child.meow" "$work/child.elf"
+timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial"
+cmp "$work/child.expected" "$work/serial"
+# Arithmetic on text is checked in the compiled image too.
+"$work/meow" -a tests/child-add.masm > "$work/add.meow"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/add.meow" > "$work/add.expected"
+printf '%s\n' -1 'line 15 (add): integer out of range' 7 'still here' | cmp - "$work/add.expected"
+sh rv64/build.sh "$work/add.meow" "$work/add.elf"
+timeout 10 sh rv64/boot.sh "$work/add.elf" > "$work/serial"
+cmp "$work/add.expected" "$work/serial"
+# A parent with no room for the result faults at its own resume.
+# A fault and an explicit fail take different routes, so both are checked.
+printf '@fond:runtime\n@line:37\n' > "$work/full.fond"
+for name in full-parent full-fail; do
+    "$work/meow" -a "tests/$name.masm" > "$work/$name.meow"
+    sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
+    for boot in "$work/kitchen.bin $work/$name.meow" "$work/$name.elf"; do
+        rc=0
+        timeout 10 sh rv64/boot.sh $boot > "$work/serial" || rc=$?
+        test "$rc" = 1
+        sed -n 2,3p "$work/serial" | cmp "$work/full.fond" -
+    done
+done
+# A full parent can still resume a child that yields, and a full parent that
+# isn't the root takes the fault itself.
+"$work/meow" -a tests/full-yield.masm > "$work/yield.meow"
+printf '%s\n' 1 7 'still here' > "$work/yield.expected"
+"$work/meow" -a tests/full-nested.masm > "$work/nested.meow"
+printf '%s\n' -1 'line 48 (resume): stack full' 'still here' > "$work/nested.expected"
+"$work/meow" -a tests/full-nested-fail.masm > "$work/nestedfail.meow"
+cp "$work/nested.expected" "$work/nestedfail.expected"
+"$work/meow" -a tests/full-ret.masm > "$work/ret.meow"
+printf '%s\n' 0 7 'still here' > "$work/ret.expected"
+for name in yield ret nested nestedfail; do
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
+    cmp "$work/$name.expected" "$work/serial"
+    sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
+    timeout 10 sh rv64/boot.sh "$work/$name.elf" > "$work/serial"
+    cmp "$work/$name.expected" "$work/serial"
+done
+# Syne's first Nine Lives ritual (#20): a real underflow in PID 1, the
+# supervisor keeps its 7, and PID 2 still wakes at its original deadline.
+"$work/meow" -a tests/supervisor.masm > "$work/supervisor.meow"
+timed_boot "$work/kitchen.bin" -initrd "$work/supervisor.meow"
+python3 rv64/check_supervisor.py "$work/serial"
+sh rv64/build.sh "$work/supervisor.meow" "$work/supervisor.elf"
+timed_boot "$work/supervisor.elf"
+python3 rv64/check_supervisor.py "$work/serial"
+# Running out of fuel isn't contained: the fond names the line and stars slot 1.
+"$work/meow" -a tests/child-spin.masm > "$work/spin.meow"
 rc=0
-timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial" || rc=$?
+timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/spin.meow" > "$work/serial" || rc=$?
 test "$rc" = 1
-cmp "$work/child.fond" "$work/serial"
+printf '@fond:runtime\n@line:7\n' > "$work/spin.fond"
+sed -n 2,3p "$work/serial" | cmp "$work/spin.fond" -
+grep -q '^@task\*:1:' "$work/serial"
 # One acknowledged alarm, then a runtime fault: the fond must not blame the
 # alarm's leftover trap CSRs. sys10 consumes the deadline, so drop underflows.
 printf 'sys8\nsys9\nnum 1000000\nadd\nsys10\ndrop\n' > "$work/stale.masm"

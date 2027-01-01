@@ -100,20 +100,25 @@ static void decode(const byte *p, const byte *end) {
     }
 }
 
-static word integer(word x) {
-    // A sign-extended i32 has only zeroes or only ones above bit 30.
-    if (x+0x80000000UL>0xffffffffUL) panic();
-    return x;
-}
+extern _Noreturn void trip(const char *why);
+extern word kitchen_catch(void) __attribute__((returns_twice));
+extern word kitchen_line, kitchen_op;
+static word fuel=FUEL;
+
+extern word integer(word x);
 
 void julia(const void *dtb) {
     const byte *begin=0, *end=0;
     initrd(dtb,&begin,&end);
     decode(begin,end);
-    word ip=0, fuel=FUEL;
+    // A contained fault in a child resumes its parent here (see trip()).
+    word thrown=kitchen_catch();
+    word ip=thrown ? thrown-1 : 0;
     while (ip!=END) {
         if (!fuel-- || ip>=count) panic();
         const struct instruction *ins=&code[ip++];
+        kitchen_line=ins->line;
+        kitchen_op=ins->opcode;
         word a=ins->arg, x, y;
         switch (ins->opcode) {
         case 0: push(a); break;
