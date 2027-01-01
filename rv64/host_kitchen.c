@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
     if (argc==3) {
         if (!(f=fopen(argv[2],"rb"))) return 2;
         typed=fread(keys,1,sizeof keys,f);
+        if (getc(f)!=EOF) return 2; // more than it holds: say so, don't lose the end
         fclose(f);
     }
     julia(0);

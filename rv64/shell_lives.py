@@ -5,15 +5,15 @@ many times over, maybe with a typo or a pause halfway through. A model of the sh
 must be on the screen, byte for byte. Cats and programs are run by a second, smaller kitchen
 below, straight from their recipes, so the model knows when each one's 4,096 instructions end.
 
-A failure shrinks to a short evening in words. FAILURE saves its keys, pauses and all, to
-play again with host_kitchen.
+A failure shrinks to a short evening in words. With FAILURE, its keys, pauses and all, are
+saved there and its boot archive beside them: `host_kitchen FAILURE.boot FAILURE` plays it again.
 
 This is 🦋's idea: make the delays part of the input, and shrink both. Lain started it, and
 Ari suggested the repeat counts.
 
 usage: shell_lives.py HOST_KITCHEN CURIOSITY.masm CURIOSITY.meow [FAILURE]
 """
-import os, subprocess, sys, tempfile
+import os, shutil, subprocess, sys, tempfile
 from collections import Counter
 from hypothesis import HealthCheck, example, given, settings, strategies as st
 here = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +22,7 @@ sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 LIFE, STACK, FRAMES, KEPT, JOBS = 4096, 32, 8, 8, 3
 CATS = ["mochi", "tofu", "miso"]
 LAST = "curiosity> "
+ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
 SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
 
 def recipe(text):
@@ -85,9 +86,9 @@ class Shell:
 
     def put(self, *texts): self.screen += texts
     def fell(self, name, how):
-        self.faults += 1; self.reports = (self.reports+[(self.faults, name, how)])[-KEPT:]
-        self.seen["crash report"] += 1
-        if len(self.reports) == KEPT and self.reports[0][0] > 1: self.seen["old report let go"] += 1
+        self.faults += 1; self.seen["crash report"] += 1
+        self.seen["old report let go"] += len(self.reports) == KEPT
+        self.reports = (self.reports+[(self.faults, name, how)])[-KEPT:]
         self.put(f"{name} crashed! {how}\neveryone else is fine. crash report {self.faults}\n")
     def wake(self, cat):
         self.lives += 1; cat.life = Worker(self.shell, "90", cat.number)
@@ -217,14 +218,16 @@ def evening(shell, library, steps):
         model.wait(wait)
         # A bare kill means the oldest job there is, or else one that isn't there.
         if command == "kill": command = f"kill {min((job[0] for job in model.jobs if job), default=model.last+1)}"
-        before = model.breaths
-        for n in range(times): model.type(command, *((None, None) if n else (pause, slip)))
-        line = (f"wait {wait} s, " if wait else "")+command+(f" x{times}" if times > 1 else "")
+        before, typed = model.breaths, 0
+        while typed < times and len(model.keys) < ENOUGH:
+            model.type(command, *((None, None) if typed else (pause, slip))); typed += 1
+        line = (f"wait {wait} s, " if wait else "")+command+(f" x{typed}" if typed != 1 else "")
         if pause: line += f", pausing {pause[1]} s before letter {pause[0] % len(command)+1}"
         if slip is not None: line += f", with a typo at letter {slip % len(command)+1}"
         # Too much typing with no pause at all ends the shell, and that's documented.
         if model.breaths > before: line += f", and {model.breaths-before} s to let the shell catch up"
         words.append("  "+line)
+        if len(model.keys) >= ENOUGH: words.append("  (and that filled the keyboard)"); break
     for command in ("cats", "ps", "report", "uptime", "quit"): model.type(command)
     return model, "\n".join(words)
 
@@ -250,18 +253,24 @@ def main(kitchen, masm, meow, failure=None):
         @given(evenings)
         @example(EVERYTHING)
         @example([(0, "start mochi", 1, None, None), (0, "pet mochi", 584, None, None), (3, "pet mochi", 16, None, None)])
+        # Six instructions left for a pat that costs seven. One more in her life, and she'd purr.
+        @example([(0, "start mochi", 1, None, None), (0, "pet mochi", 582, None, None), (3, "pet mochi", 1, None, None)])
+        # More typing than the keyboard holds.
+        @example([(0, "spawn counter", 590, None, None)]*8)
         # Nobody types for 100 minutes: fifteen lives wear out, and no old record may be left over.
         @example([*((0, f"start {cat}", 1, None, None) for cat in CATS), (6000, "pet mochi", 1, None, None)])
         def the_screen_says_what_the_model_says(steps):
             model, words = evening(shell, library, steps)
             with open(keys, "wb") as f: f.write(model.keys)
-            ran = subprocess.run([kitchen, boot, keys], capture_output=True, timeout=20)
-            want, got = "".join(model.screen), ran.stdout.decode(errors="replace")
-            if got != want or ran.returncode:
-                if failure:
-                    with open(failure, "wb") as f: f.write(model.keys)
+            try:
+                ran = subprocess.run([kitchen, boot, keys], capture_output=True, timeout=20)
+                status, got = ran.returncode, ran.stdout
+            except subprocess.TimeoutExpired as late: status, got = "never", late.stdout or b""
+            want, got = "".join(model.screen), got.decode(errors="replace")
+            if got != want or status:
+                if failure: shutil.copy(keys, failure); shutil.copy(boot, failure+".boot")
                 at = next((n for n, (a, b) in enumerate(zip(want, got)) if a != b), min(len(want), len(got)))
-                raise AssertionError(f"exit {ran.returncode}, and the screen goes wrong after {got[max(0, at-120):at]!r}\n"
+                raise AssertionError(f"exit {status}, and the screen goes wrong after {got[max(0, at-120):at]!r}\n"
                                      f"wanted {want[at:at+120]!r}\n   got {got[at:at+120]!r}\nthe evening:\n{words}")
             seen.update(model.seen)
         the_screen_says_what_the_model_says()
