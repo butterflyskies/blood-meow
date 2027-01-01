@@ -232,3 +232,33 @@ before emitting anything, and prints its own message for each refusal. It prints
 sector fits in one 4,096-instruction life. The worker never reads the disk.
 An unexpected yield or wrong request ends the transfer. Worker faults go
 through the usual shell report path; bytes already printed stay printed.
+
+### A second file app: count newlines
+
+[lines](../../MEOW/lines.py) counts LF bytes like `wc -l`. It prints zero
+for an empty file and the negative status for a refusal. It has no filename
+or sector number. The Python script expands repeated MASM instructions at
+build time, not the input file. Reading the first 160 bytes at fixed offsets
+when they fit leaves enough of the worker's 4,096 instructions for a full
+sector. The rest uses blocks of 32 and 8, then individual bytes.
+
+From the repository root, with mtools and the keepsake image from above:
+
+```sh
+work=$(mktemp -d)
+sh rv64/disk/build_memories.sh "$work"
+cp 2026.img "$work/note.img"
+printf 'first\nsecond\nno newline here' > "$work/notes"
+mcopy -i "$work/note.img" "$work/notes" ::NOTES.TXT
+python3 MEOW/lines.py > "$work/lines.masm"
+"$work/meow" -a "$work/lines.masm" > "$work/lines.meow"
+python3 tools/pack_archive.py "$work/boot" shell="$work/shell.meow" \
+    hello="$work/hello.meow" memories="$work/memories.meow" lines="$work/lines.meow" \
+    --grant memories=2026.TXT --file-app lines --grant lines=NOTES.TXT
+```
+
+Use the same `cd "$work"` and QEMU command as above. Try `run lines` (2),
+`run memories` (the original note), then `quit`. From the repo root, repack
+with the two filenames swapped and boot again: `run lines` prints 1 and
+`run memories` prints the notes without a final newline. Remove just the
+`--grant lines=…` argument, keeping `--file-app lines`, to see `-4`.

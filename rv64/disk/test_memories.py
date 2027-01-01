@@ -57,16 +57,17 @@ def relocated(original, note):
     return disk
 
 
-def worker(work, recipe):
+def worker(work, recipe, *, granted=True):
     # Keep the production shell and kernel, replace just the worker.
     source = work / "worker.masm"
     source.write_text(recipe)
     child = work / "worker.meow"
     with child.open("wb") as out:
         subprocess.run([work / "meow", "-a", source], stdout=out, check=True)
+    grant = ["--grant", "memories=2026.TXT"] if granted else ["--file-app", "memories"]
     subprocess.run([sys.executable, "tools/pack_archive.py", work / "boot",
                     f"shell={work / 'shell.meow'}", f"hello={work / 'hello.meow'}",
-                    f"memories={child}", "--grant", "memories=2026.TXT"], check=True)
+                    f"memories={child}", *grant], check=True)
 
 
 with TemporaryDirectory() as tmp:
@@ -130,3 +131,17 @@ with TemporaryDirectory() as tmp:
     boot(work, "disk stays with root", relocated(original, full),
          b"memories crashed! memories:line 4 (sys230): only the root may use this instruction\n"
          b"everyone else is fine. crash report 1\n")
+
+    # Reuse the memories slot with an independently built file app.
+    lines = subprocess.check_output([sys.executable, "MEOW/lines.py"], text=True)
+    worker(work, lines)
+    boot(work, "lines empty", empty, b"0\n")
+    boot(work, "lines missing", missing, b"-1\n")
+    boot(work, "lines no disk", None, b"-2\n")
+    boot(work, "lines too large", longer, b"-3\n")
+    boot(work, "lines short", moved, b"1\n")
+    # The long tail at 511 bytes costs more instructions than a full sector.
+    boot(work, "lines longest tail", relocated(original, b"\n" * 511), b"511\n")
+    boot(work, "lines full sector", relocated(original, full), b"2\n")
+    worker(work, lines, granted=False)
+    boot(work, "lines no grant", original, b"-4\n")
