@@ -164,7 +164,12 @@ printf '%s\n' \
 printf '%s\n' \
     -1 'line 25 (resume): only the root may control an isolated worker' \
     -1 'line 31 (sys7): only the root may control an isolated worker' 57 0 > "$work/shed-control.expected"
-for name in shed shed-isolation shed-control; do
+# Six parked siblings force FAULT -> DONE -> FAULT into the same slot.
+# Each occupant starts empty and fills all 16 private collection slots.
+underflow='line 63 (drop): pop from empty list'
+printf '%s\n' 0 -1 "$underflow" 1 7 1 0 0 0 -1 "$underflow" 3 7 2 > "$work/shed-reuse.expected"
+printf '%s\n' 0 0 0 -1 'line 32 (sys7): expected inactive live fiber' 57 0 > "$work/shed-stale.expected"
+for name in shed shed-isolation shed-control shed-reuse shed-stale; do
     "$work/meow" -a "tests/$name.masm" > "$work/$name.meow"
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
     cmp "$work/$name.expected" "$work/serial"
@@ -236,6 +241,19 @@ python3 rv64/check_supervisor.py "$work/serial"
 sh rv64/build.sh "$work/supervisor.meow" "$work/supervisor.elf"
 timed_boot "$work/supervisor.elf"
 python3 rv64/check_supervisor.py "$work/serial"
+
+for policy in restart decline; do
+    # The same worker and kitchen; only the supervisor's retry budget changes.
+    budget=9
+    if [ "$policy" = decline ]; then budget=0; fi
+    sed "25s/^num 9$/num $budget/" tests/nine-lives.masm > "$work/$policy.masm"
+    "$work/meow" -a "$work/$policy.masm" > "$work/$policy.meow"
+    timed_boot "$work/kitchen.bin" -initrd "$work/$policy.meow"
+    python3 rv64/check_supervisor.py "$work/serial" "$policy"
+    sh rv64/build.sh "$work/$policy.meow" "$work/$policy.elf"
+    timed_boot "$work/$policy.elf"
+    python3 rv64/check_supervisor.py "$work/serial" "$policy"
+done
 # Running out of fuel isn't contained: the fond names the line and stars slot 1.
 "$work/meow" -a tests/child-spin.masm > "$work/spin.meow"
 rc=0
