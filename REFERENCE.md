@@ -258,9 +258,11 @@ any delay below 2^30 is still a 32-bit integer. Ticks are serial numbers,
 as in RFC 1982: y is after x when it is 1 to 2^29-1 ticks ahead (about
 53.7 s). Compare ticks with `sys11`, never with integer `<`. `sys10`
 reaches the deadline on the 64-bit hardware clock, so a boot may run
-indefinitely, but each sleep is at most 53.7 s. A deadline more than
-53.7 s in the past reads as future. Step a long schedule from a fresh
-`sys9`, not by adding a period to a deadline forever, because that sum
+indefinitely. Keep each sleep below 2^29 ticks, and split longer waits
+into shorter sleeps: a single 60 s wait returns at once. An old deadline
+is only known mod 2^30, so one more than half a wrap in the past may read
+as future, and one a whole wrap ago reads as now. Step a long schedule
+from a fresh `sys9`, not by adding a period to a deadline forever, because that sum
 leaves the integer profile. Arguments outside 0..2147483647 fault. Event
 lines keep full 64-bit ticks.
 
