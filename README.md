@@ -103,8 +103,16 @@ everyone else is fine. crash report 1
 
 Each cat is an isolated worker with her own memory. The prompt can only reach
 her with a note, and she reads it on her next turn. `report` shows the last
-eight crashes. A cat who uses up her 4,096 instructions, after about 17
-minutes of naps, is quietly given a new life.
+eight crashes.
+
+A cat who only naps uses up her 4,096 instructions in about 17 minutes. What
+happens then depends on what she was doing:
+
+- **Napping:** the prompt quietly gives her a new life.
+- **Being petted:** it gives her a new life, says so, and asks you to pet her
+  again.
+- **Being crashed:** that is her crash. It goes in the report and she stays
+  asleep.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can
