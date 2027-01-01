@@ -1,0 +1,51 @@
+the kitchen is warm. type help
+curiosity> help
+uptime       how long i've been awake
+cats         who is here
+start mochi  wake a cat, also after a crash
+crash mochi  be curious
+quit         lights out
+curiosity> cats
+miso is asleep
+tofu is asleep
+mochi is asleep
+curiosity> start mochi
+mochi wakes up. lives so far: 1
+curiosity> start tofu
+tofu wakes up. lives so far: 2
+curiosity> start miso
+miso wakes up. lives so far: 3
+curiosity> start miso
+already awake
+curiosity> cats
+miso is awake, naps N
+tofu is awake, naps N
+mochi is awake, naps N
+curiosity> crash mochi
+mochi crashed! line 511 (drop): pop from empty list
+everyone else is fine. crash report 1
+curiosity> crash tofu
+tofu crashed! line 520 (call): call stack full
+everyone else is fine. crash report 2
+curiosity>  crash  miso
+miso crashed! line 524 (dup): stack full
+everyone else is fine. crash report 3
+curiosity> cats
+miso is asleep
+tofu is asleep
+mochi is asleep
+curiosity> start moxx  chi
+mochi wakes up. lives so far: 4
+curiosity> uptime
+up N seconds
+curiosity> crash tofu
+fast asleep. start it first
+curiosity> crash
+which cat? try cats
+curiosity> start zzzzzzzz
+which cat? try cats
+curiosity> hello
+i don't know that one. try help
+curiosity> 
+curiosity> quit
+goodnight!
