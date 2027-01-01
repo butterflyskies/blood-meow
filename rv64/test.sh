@@ -380,6 +380,16 @@ for opt in -O0 -O2; do
     cmp "$work/fuel.expected" "$work/serial"
 done
 
+# End a suspended life. The old handle misses whoever has her slot next.
+"$work/meow" -a tests/end-life.masm > "$work/end.meow"
+printf '%s\n' 1 1 0 0 1 0 parked done 0 -1 'line 74 (sys36): only the root may end a life' \
+    'still here' > "$work/end.expected"
+sh rv64/build.sh "$work/end.meow" "$work/end.elf"
+for boot in "$work/kitchen.bin $work/end.meow" "$work/end.elf"; do
+    timeout 10 sh rv64/boot.sh $boot > "$work/serial"
+    diff -u "$work/end.expected" "$work/serial"
+done
+
 # Isolated instructions do not spend the kitchen's shared million.
 "$work/meow" -a tests/worker-reserve.masm > "$work/reserve.meow"
 timed_boot "$work/kitchen.bin" -initrd "$work/reserve.meow"

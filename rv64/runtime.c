@@ -17,7 +17,7 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
-enum { BYTE=66, SLICE=68 }; // sys35, sys37
+enum { BYTE=66, END_LIFE=67, SLICE=68 }; // sys35, sys36, sys37
 enum { EMIT=69, LT=70 }; // sys38, sys39
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
@@ -557,6 +557,17 @@ void op(word opcode, word arg, word line) {
         if (t->sp+(t->has_mail ? 2 : 1) > STACK) trip("stack full");
         if (t->has_mail) { t->has_mail=0; push(t->mail); push(1); }
         else push(0);
+        return;
+    }
+    // The root ends a suspended child by handle. Nothing in her runs again. Her
+    // slot and crash-record reservation come back, as at a normal finish. A
+    // handle to a finished life ends nothing, whoever has the slot now.
+    if (opcode==END_LIFE) {
+        if (current) trip("only the root may end a life");
+        int finished;
+        word child=inactive_child(pop(),&finished);
+        if (!finished) { tasks[child].closed=1; release(child); }
+        push(!finished);
         return;
     }
     if (opcode==SLICE) {
