@@ -252,6 +252,16 @@ for opt in -O0 -O2; do
         sed -n 2,3p "$work/serial" | cmp "$work/holder.expected" -
     done
 done
+# One worker twice in a row: her second life gets a reset, zeroed pool.
+"$work/meow" -a tests/buffers-reuse.masm > "$work/reuse-bytes.meow"
+printf '%s\n' 0 0 0 0 > "$work/reuse-bytes.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/reuse-bytes.meow" > "$work/serial"
+cmp "$work/reuse-bytes.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/reuse-bytes.meow" "$work/reuse-bytes.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/reuse-bytes.elf" > "$work/serial"
+    cmp "$work/reuse-bytes.expected" "$work/serial"
+done
 echo "PASS byte buffers: hosted, kitchen and AOT agree; pools, isolation and handle 0"
 # Preemption at instruction boundaries: cut off 60 times, the sum still comes
 # out, and a sys21 turn that was cut off still answers under status 2.
