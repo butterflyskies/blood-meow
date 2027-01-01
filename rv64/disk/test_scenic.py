@@ -1,4 +1,4 @@
-"""Boot a single read-only MEOW recipe against disposable FAT16 volumes."""
+"""Boot read-only MEOW recipes against disposable FAT16 volumes."""
 import os
 import subprocess
 import sys
@@ -10,13 +10,13 @@ from tempfile import TemporaryDirectory
 from hypothesis import example, given, settings, strategies as st
 
 
-def boot(name, image, expected, *, quiet=False):
+def boot(name, image, expected, *, quiet=False, recipe="scenic.meow"):
     disk = work / "test.img"
     disk.write_bytes(image)
     output = subprocess.check_output([
         "qemu-system-riscv64", "-machine", "virt", "-smp", "1", "-m", "128M",
         "-bios", "none", "-display", "none", "-monitor", "none", "-serial", "stdio",
-        "-nic", "none", "-kernel", "kitchen.bin", "-initrd", "scenic.meow",
+        "-nic", "none", "-kernel", "kitchen.bin", "-initrd", recipe,
         "-global", "virtio-mmio.force-legacy=false",
         "-drive", "file=test.img,format=raw,if=none,id=hd0",
         "-device", "virtio-blk-device,drive=hd0",
@@ -136,3 +136,84 @@ with TemporaryDirectory() as tmp:
 
     same_file()
     print("PASS scenic: same bytes across generated FAT16 layouts")
+
+    # One buffer, eight calls, no waits. Reject short and long names
+    # before scanning. A last-byte miss must not poison a hit.
+    # Check both stack balance (123) and all bytes, including NUL and FF.
+    source = work / "lookup.masm"
+    source.write_text("""adopt "fat16"
+num 123
+num 512
+bytes
+store 0
+load 0
+text "HELLO   TX"
+call fat16.read
+say
+load 0
+text "HELLO   TXT0"
+call fat16.read
+say
+load 0
+text "HELLO   TXZ"
+call fat16.read
+say
+num 5
+store 1
+label again
+load 0
+text "HELLO   TXT"
+call fat16.read
+dup
+say
+store 2
+load 1
+num 1
+sub
+dup
+store 1
+unless output
+jump again
+label output
+num 0
+store 3
+label next
+load 3
+load 2
+lt
+unless done
+load 0
+load 3
+get
+emit
+load 3
+num 1
+add
+store 3
+jump next
+label done
+say
+ret
+""")
+    (work / "lookup.meow").write_bytes(subprocess.check_output(
+        [work / "meow", "-a", source, "MEOW/lib"]))
+
+    def lookup(name, image, count, payload=b"", miss=-1):
+        expected = (f"-2\n-2\n{miss}\n" + f"{count}\n"*5).encode() + payload + b"123\n"
+        boot("fat16.read " + name, image, expected, recipe="lookup.meow")
+
+    binary = bytes(range(256))*2
+    lookup("last slot and cluster", layout(original, 511, [16224], binary), 512, binary)
+    lookup("one byte", layout(original, 1, [256], b"A"), 1, b"A")
+    lookup("513 bytes", layout(original, 1, [2, 4], b"B"*513), -3)
+    image = layout(original, 1, [2], b"C")
+    pack_into("<H", image, 516, 2)
+    lookup("cycle", image, -2)
+    pack_into("<HI", image, entry+26, 0, 0)
+    lookup("empty", image, 0)
+    pack_into("<I", image, entry+28, 0x80000000)
+    lookup("high size bit", image, -3)
+    image[entry+11] = 0x10
+    lookup("directory", image, -1)
+    image[510] = 0
+    lookup("bad signature", image, -2, miss=-2)
