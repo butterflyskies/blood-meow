@@ -30,6 +30,7 @@
 38	emit	-
 39	lt	-
 40	bytes	-
+41	give	-
 224	sectors	-
 225	scratch_get	-
 226	scratch_put	-

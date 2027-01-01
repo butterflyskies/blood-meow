@@ -39,11 +39,11 @@ label 3
 # A holds 3 of her 4 buffers and waits in sys20.
 num 10
 num 0
-sys2
+worker
 store 3
 load 3
 num 0
-sys21
+resume_with
 say
 drop
 # Refused: past the end, offset -1, len 0, len 1025, len -1, would wrap.
@@ -90,7 +90,7 @@ say
 # The good give takes her last slot, so the refusals spent none. A
 # one-instruction slice cuts her before her first get (status 3).
 num 1
-sys37
+slice
 load 3
 load 0
 num 5
@@ -98,7 +98,7 @@ num 42
 give
 say
 num 0
-sys37
+slice
 # Overwrite the source; she must still read the original 255.
 load 0
 num 5
@@ -124,7 +124,7 @@ give
 say
 load 3
 num 0
-sys21
+resume_with
 say
 # Her put on her copy did not reach the root.
 load 0
@@ -138,11 +138,11 @@ say
 # B reuses A's slot. A's old handle is stale: refused, nothing allocated.
 num 20
 num 0
-sys2
+worker
 store 4
 load 4
 num 0
-sys21
+resume_with
 say
 drop
 load 3
@@ -160,7 +160,7 @@ say
 # C never ran, so she is not waiting in sys20.
 num 20
 num 0
-sys2
+worker
 store 5
 load 5
 load 0
@@ -171,9 +171,9 @@ say
 # D tries to give and faults.
 num 30
 num 0
-sys2
+worker
 num 0
-sys21
+resume_with
 say
 say
 ret
@@ -190,7 +190,7 @@ num 1
 bytes
 drop
 num 0
-sys20
+yield_value
 store 0
 load 0
 size
@@ -225,14 +225,14 @@ num 0
 get
 say
 num 0
-sys20
+yield_value
 drop
 ret
 label 20
 drop
 drop
 num 0
-sys20
+yield_value
 store 0
 load 0
 size

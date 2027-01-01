@@ -152,7 +152,7 @@ workload_names = {
     **dict(enumerate("fault_info fault_text worker retire wait_key record_enqueue record_cancel bind "
                      "clock ticks idle after record_sleep record_wake key".split())),
     **dict(enumerate("post take endpoint grant yield_value resume_with".split(), 16)),
-    **dict(enumerate("images image_name launch text_byte kill slice emit lt bytes".split(), 32)),
+    **dict(enumerate("images image_name launch text_byte kill slice emit lt bytes give".split(), 32)),
     **dict(enumerate("sectors scratch_get scratch_put scratch_read scratch_write flush "
                      "read_sector write_sector".split(), 224)),
     240: "run_slice",
@@ -161,7 +161,7 @@ probe_names = dict(enumerate("event_tag event_time count_event histogram record_
 numbers = [f"sys{i}" for i in range(256)]
 numeric = assemble("numbers", "\n".join(numbers) + "\n")
 listing = numbers.copy()
-listing[38:41] = ["emit", "lt", "bytes"]  # established plain -d spellings
+listing[38:42] = ["emit", "lt", "bytes", "give"]  # established plain -d spellings
 assert run("-d", numeric).stdout == ("\n".join(listing) + "\n").encode()
 
 for names, mode, other in ((workload_names, "--workload", "--probe"),

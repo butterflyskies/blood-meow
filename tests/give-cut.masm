@@ -6,21 +6,21 @@ bytes
 store 0
 num 1
 num 0
-sys2
+worker
 store 1
 load 1
 num 0
-sys21
+resume_with
 say
 drop
 num 1
-sys37
+slice
 load 1
 num 0
-sys21
+resume_with
 say
 num 0
-sys37
+slice
 load 1
 load 0
 num 0
@@ -42,10 +42,10 @@ label 1
 drop
 drop
 num 0
-sys20
+yield_value
 drop
 num 0
-sys20
+yield_value
 store 0
 load 0
 size

@@ -297,15 +297,15 @@ bytes
 store 0
 load 0
 num 161
-sys230
+read_sector
 drop
 num 1
 num 0
-sys2
+worker
 store 1
 load 1
 num 0
-sys21
+resume_with
 drop
 drop
 load 1
@@ -319,7 +319,7 @@ label 1
 drop
 drop
 num 0
-sys20
+yield_value
 store 0
 num 0
 store 1
