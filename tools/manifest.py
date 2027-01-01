@@ -20,7 +20,11 @@ def shape(m):
     """Mistakes in the file itself, before any arithmetic."""
     bad = [f"{key}: not a field I know" for key in m if key not in ("keep_reports", "role", "asks")]
     if not whole(m.get("keep_reports")): bad.append("keep_reports: needs a whole number")
-    roles = m.get("role", {})
+    roles, asks = m.get("role", {}), m.get("asks", [])
+    if not isinstance(roles, dict) or not all(isinstance(role, dict) for role in roles.values()):
+        return bad+["role: needs a [role.NAME] table for each role"]
+    if not isinstance(asks, list) or not all(isinstance(ask, dict) for ask in asks):
+        return bad+["asks: needs an [[asks]] table for each request"]
     root = roles.get("root")
     if root != {"count": 1} or not whole(root["count"]): bad.append("root: there is exactly one, and nothing limits her")
     for name, role in roles.items():
@@ -31,11 +35,13 @@ def shape(m):
         if not whole(role["quantum"]): bad.append(f"{name}: quantum is a whole number, or 0 for no limit")
         if role["lifetime"] != "unlimited" and not (whole(role["lifetime"]) and role["lifetime"]):
             bad.append(f'{name}: lifetime is a whole number from 1, or "unlimited"')
-    for ask in m.get("asks", []):
+    for ask in asks:
         what = f"{ask.get('from')} -> {ask.get('to')} ({ask.get('for')})"
         fields = {"from", "to", "for", "waits"} | ({"if_full"} if ask.get("waits") is False else set())
         if set(ask) != fields or type(ask["waits"]) is not bool:
             bad.append(f"{what}: needs from, to, for and waits, and a note also needs if_full"); continue
+        if not all(isinstance(ask[key], str) and ask[key].strip() for key in ("from", "to", "for")):
+            bad.append(f"{what}: from, to and for are words"); continue
         bad += [f"{what}: nobody here is called {who}" for who in (ask["from"], ask["to"]) if who not in roles]
         if ask.get("if_full", "lost") not in ("lost", "kept"): bad.append(f'{what}: if_full is "lost" or "kept"')
         if not ask["waits"] and ask["to"] == "root": bad.append(f"{what}: root has no mailbox")

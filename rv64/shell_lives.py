@@ -19,11 +19,16 @@ from hypothesis import HealthCheck, example, given, settings, strategies as st
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 
-from manifest import load
+from manifest import check, limits, load
 SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity.toml"))
+if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity.toml: "+"; ".join(bad))
 LIFE, KEPT, JOBS = SYSTEM["role"]["job"]["lifetime"], SYSTEM["keep_reports"], SYSTEM["role"]["job"]["count"]
 STACK, FRAMES = 32, 8
-CATS = ["mochi", "tofu", "miso"][:SYSTEM["role"]["cat"]["count"]]
+CATS = ["mochi", "tofu", "miso"]
+# These evenings know three cats by name and one program in front. They can't vouch for more.
+played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
+declared = {name: role["count"] for name, role in SYSTEM["role"].items()}
+if declared != played: sys.exit(f"MEOW/curiosity.toml declares {declared}, but these evenings play {played}")
 LAST = "curiosity> "
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
 SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
@@ -91,7 +96,8 @@ class Shell:
     def fell(self, name, how):
         self.faults += 1; self.seen["crash report"] += 1
         self.seen["old report let go"] += len(self.reports) == KEPT
-        self.reports = (self.reports+[(self.faults, name, how)])[-KEPT:]
+        self.reports.append((self.faults, name, how))
+        if len(self.reports) > KEPT: self.reports.pop(0)
         self.put(f"{name} crashed! {how}\neveryone else is fine. crash report {self.faults}\n")
     def wake(self, cat):
         self.lives += 1; cat.life = Worker(self.shell, "90", cat.number)
