@@ -440,7 +440,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 
 **Words through a turn (RV64).** `yield` and `resume` keep their meaning.
 Without slices (`sys37`, below) `resume` returns only 1, 0 or -1; with
-them it can also return 3, or the `integer 2` of a cut `sys21` turn.
+them it can also return 3, or the `integer 2` of a cut `sys21` or `give` turn.
 Both directions carry one integer, for every fiber, not only isolated
 workers: a handle or string is refused as with any other integer operand.
 `sys21` sends a value into the turn it starts: a child waiting in `sys20`
