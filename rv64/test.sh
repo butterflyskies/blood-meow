@@ -95,14 +95,15 @@ for boot in "$work/kitchen.bin MEOW/curiosity.meow" "$work/curiosity.elf"; do
     # It keeps the last eight.
     grep -Ec '^[0-9]+ mochi: line' "$work/serial" | grep -Fxq 8
     grep -q '^13 mochi: line' "$work/serial"
-    # Long enough to wear a cat out once: she lasts 584 pats. Every pat still
-    # gets a whole line. A key that is already waiting refills nothing, so if
-    # the host types faster than the shell reads, all of this has to fit in the
-    # kitchen's shared million. 600 pats take about 920,000; 700 do not fit.
-    { echo 'start mochi'; yes 'pet mochi' | head -n 600; echo quit; } |
+    # Every pat gets one whole answer on a real keyboard, and the prompt is
+    # still there after. Seconds pass while we type, so when a cat wears out
+    # here is not ours to say: pet_naps.py below checks that on its own clock.
+    # A key that is already waiting refills nothing, so if the host types
+    # faster than the shell reads, all of this has to fit in the kitchen's
+    # shared million. 600 pats take about 920,000; 700 do not fit.
+    { echo 'start mochi'; yes 'pet mochi' | head -n 600; echo cats; echo quit; } |
         timeout 60 sh rv64/boot.sh $boot > "$work/serial"
-    grep -Fxc 'mochi: prrr' "$work/serial" | grep -Fxq 599
-    grep -Fxc 'mochi was worn out, and has just woken up again. pet her now' "$work/serial" | grep -Fxq 1
+    python3 -B rv64/pet_naps.py --replies "$work/serial" 600
 done
 
 # A panic is not a hung guest, a QEMU launch error or an ordinary exit.
@@ -298,6 +299,7 @@ clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitc
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
+timeout 120 python3 -B rv64/pet_naps.py "$work/host_kitchen" MEOW/curiosity.meow
 "$work/meow" -a tests/mail-old-address.masm > "$work/old-address.meow"
 printf '%s\n' -1 0 > "$work/old-address.expected"
 "$work/host_kitchen" "$work/old-address.meow" | cmp "$work/old-address.expected" -
