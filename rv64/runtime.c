@@ -214,9 +214,9 @@ void fond_tasks(void) {
 }
 
 static Task *task(void) { return &tasks[current]; }
-#ifdef USER_SLICES
+#if defined(USER_SLICES) || defined(MEOW_DISK)
 void require_root(void) {
-    if (current) trip("only the root may dispatch a U worker");
+    if (current) trip("only the root may use this instruction");
 }
 #endif
 word pc(void) { return task()->dest; }

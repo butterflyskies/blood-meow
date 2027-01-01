@@ -1,0 +1,678 @@
+# The scenic route. Read HELLO.TXT from a FAT16 superfloppy.
+# Globals: 0 first FAT, 1 sectors/FAT, 2 data LBA, 3 cluster limit
+# (exclusive), 4 file sector list, 5 file length, 6 character table.
+num 0
+sys227
+unless 90
+num 510
+call 50
+num 43605
+eq
+unless 90
+num 11
+call 50
+num 512
+eq
+unless 90
+num 13
+sys225
+num 1
+eq
+unless 90
+num 14
+call 50
+dup
+save 0
+unless 90
+num 22
+call 50
+dup
+save 1
+unless 90
+# A small volume: the 16-bit sector count must match the device.
+num 19
+call 50
+dup
+store 0
+sys224
+eq
+unless 90
+num 28
+call 50
+num 30
+call 50
+add
+num 32
+call 50
+add
+num 34
+call 50
+add
+unless 1
+jump 90
+
+# Root follows one or two FATs. Use only the first FAT for lookup.
+label 1
+num 21
+sys225
+store 6
+load 6
+num 240
+eq
+unless 8
+jump 9
+label 8
+num 247
+load 6
+call 58
+unless 90
+label 9
+num 16
+sys225
+store 1
+global 0
+global 1
+add
+load 1
+num 1
+eq
+unless 2
+jump 3
+label 2
+load 1
+num 2
+eq
+unless 90
+global 1
+add
+label 3
+store 2
+# One sector holds sixteen 32-byte entries. Require whole root sectors.
+num 17
+call 50
+dup
+store 1
+num 513
+call 58
+unless 90
+load 1
+unless 90
+load 2
+store 3
+label 4
+load 1
+unless 5
+text "0123456789abcdef"
+load 1
+sys35
+unless 6
+jump 90
+label 6
+load 1
+num 16
+sub
+store 1
+load 3
+num 1
+add
+store 3
+jump 4
+label 5
+load 3
+save 2
+
+# Cluster numbers start at 2. Stay in FAT16 and below reserved FFF0.
+global 2
+load 0
+call 58
+unless 90
+load 0
+global 2
+sub
+num 2
+add
+save 3
+num 4086
+global 3
+call 58
+unless 90
+global 3
+num 65521
+call 58
+unless 90
+# Enough 16-bit FAT entries for the entire data area?
+global 1
+call 51
+global 3
+call 58
+unless 7
+jump 90
+label 7
+global 0
+sys227
+unless 90
+num 0
+sys225
+load 6
+eq
+unless 90
+num 1
+sys225
+num 255
+eq
+unless 90
+num 2
+call 50
+num 65535
+eq
+unless 90
+
+# Scan the root. Zero ends the directory. The exact short name cannot
+# match a deleted entry. Accept regular-file attributes 0..7 or 32..39.
+label 10
+load 2
+global 2
+eq
+unless 11
+jump 91
+label 11
+load 2
+sys227
+unless 90
+num 0
+store 3
+label 12
+load 3
+sys225
+unless 91
+load 3
+call 52
+unless 13
+jump 15
+label 13
+load 3
+num 32
+add
+store 3
+load 3
+num 512
+eq
+unless 12
+load 2
+num 1
+add
+store 2
+jump 10
+
+# First cluster and exact byte count. At most four sectors.
+label 15
+load 3
+num 20
+add
+call 50
+unless 17
+jump 90
+label 17
+load 3
+num 26
+add
+call 50
+store 0
+load 3
+num 30
+add
+call 50
+unless 16
+jump 90
+label 16
+load 3
+num 28
+add
+call 50
+dup
+save 5
+unless 90
+global 5
+num 2049
+call 58
+unless 90
+vector
+save 4
+global 5
+store 1
+
+# Validate the chain before printing. Each pass consumes a sector of the
+# declared length. A cycle can never supply the required final EOC.
+label 20
+num 1
+load 0
+call 58
+unless 90
+load 0
+global 3
+call 58
+unless 90
+global 4
+global 2
+load 0
+add
+num 2
+sub
+append
+# FAT LBA = first FAT + cluster / 256, offset = 2 * (cluster % 256).
+global 0
+store 2
+label 21
+load 0
+call 59
+unless 22
+jump 23
+label 22
+load 0
+num 256
+sub
+store 0
+load 2
+num 1
+add
+store 2
+jump 21
+label 23
+load 2
+sys227
+unless 90
+load 0
+dup
+add
+call 50
+store 0
+load 1
+num 513
+call 58
+unless 24
+num 65527
+load 0
+call 58
+unless 90
+jump 30
+label 24
+load 1
+num 512
+sub
+store 1
+jump 20
+
+# First pass validates the text. Second pass emits exactly the same bytes
+# from the stable disk. No implicit LF, no cluster slack.
+label 30
+num 0
+store 4
+label 31
+num 0
+store 0
+global 5
+store 1
+label 32
+global 4
+load 0
+get
+sys227
+unless 90
+num 0
+store 2
+label 33
+load 2
+sys225
+store 3
+load 4
+unless 34
+load 3
+call 60
+jump 36
+label 34
+load 3
+num 10
+eq
+unless 35
+jump 36
+label 35
+# sys35 tests for a byte below 32, then one below 127.
+text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+load 3
+sys35
+unless 37
+jump 90
+label 37
+text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+load 3
+sys35
+unless 90
+label 36
+load 1
+num 1
+sub
+dup
+store 1
+unless 38
+load 2
+num 1
+add
+dup
+store 2
+num 512
+eq
+unless 33
+load 0
+num 1
+add
+store 0
+jump 32
+label 38
+load 4
+unless 39
+ret
+label 39
+call 70
+num 1
+store 4
+jump 31
+
+label 90
+text "disk: invalid, unsupported or unreadable"
+say
+ret
+label 91
+text "disk: HELLO.TXT not found"
+say
+ret
+
+# u16(offset) in the current sector.
+label 50
+dup
+num 1
+add
+sys225
+call 51
+store 0
+sys225
+load 0
+add
+ret
+
+# Multiply by 256.
+label 51
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+ret
+
+# Is this HELLO.TXT?
+label 52
+store 0
+load 0
+num 11
+add
+sys225
+store 1
+text "01234567"
+load 1
+sys35
+unless 53
+jump 54
+label 53
+# Skip volume labels, directories, LFN slots and reserved attributes.
+text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+load 1
+sys35
+unless 57
+jump 56
+label 57
+text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+load 1
+sys35
+unless 56
+label 54
+num 0
+store 1
+label 55
+text "HELLO   TXT"
+load 1
+sys35
+load 0
+load 1
+add
+sys225
+eq
+unless 56
+load 1
+num 1
+add
+dup
+store 1
+num 11
+eq
+unless 55
+num 1
+ret
+label 56
+num 0
+ret
+
+# Less than (x, y), for x >= 0 and 0 <= y <= 65536.
+# x + 65536 - y fits in two bytes iff x < y. Count off up to 256 pages.
+# sys11 needs clock mode, which appends a trace to the serial output.
+label 58
+store 0
+num 65536
+add
+load 0
+sub
+store 0
+num 256
+store 1
+label 580
+load 0
+call 59
+unless 581
+num 1
+ret
+label 581
+load 0
+num 256
+sub
+store 0
+load 1
+num 1
+sub
+dup
+store 1
+unless 582
+jump 580
+label 582
+num 0
+ret
+
+# sys35 returns zero beyond the end of a literal. Here the literal is
+# 16 groups of 16 bytes: any nonzero result means the index fits a byte.
+label 59
+store 0
+text "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+load 0
+sys35
+ret
+
+# show prints integers in decimal. Use single-character strings instead.
+# LF occupies the otherwise unused DEL position.
+label 60
+dup
+num 10
+eq
+unless 61
+drop
+num 127
+label 61
+num 32
+sub
+store 0
+num 0
+store 1
+label 62
+text "0123456789abcdef"
+load 0
+sys35
+unless 63
+global 6
+load 1
+get
+load 0
+get
+show
+ret
+label 63
+load 0
+num 16
+sub
+store 0
+load 1
+num 1
+add
+store 1
+jump 62
+
+# Build the table in rows of sixteen, pushed in reverse order.
+label 70
+vector
+save 6
+text "/"
+text "."
+text "-"
+text ","
+text "+"
+text "*"
+text ")"
+text "("
+text "'"
+text "&"
+text "%"
+text "$"
+text "#"
+text "\""
+text "!"
+text " "
+call 80
+text "?"
+text ">"
+text "="
+text "<"
+text ";"
+text ":"
+text "9"
+text "8"
+text "7"
+text "6"
+text "5"
+text "4"
+text "3"
+text "2"
+text "1"
+text "0"
+call 80
+text "O"
+text "N"
+text "M"
+text "L"
+text "K"
+text "J"
+text "I"
+text "H"
+text "G"
+text "F"
+text "E"
+text "D"
+text "C"
+text "B"
+text "A"
+text "@"
+call 80
+text "_"
+text "^"
+text "]"
+text "\\"
+text "["
+text "Z"
+text "Y"
+text "X"
+text "W"
+text "V"
+text "U"
+text "T"
+text "S"
+text "R"
+text "Q"
+text "P"
+call 80
+text "o"
+text "n"
+text "m"
+text "l"
+text "k"
+text "j"
+text "i"
+text "h"
+text "g"
+text "f"
+text "e"
+text "d"
+text "c"
+text "b"
+text "a"
+text "`"
+call 80
+text "\n"
+text "~"
+text "}"
+text "|"
+text "{"
+text "z"
+text "y"
+text "x"
+text "w"
+text "v"
+text "u"
+text "t"
+text "s"
+text "r"
+text "q"
+text "p"
+call 80
+ret
+label 80
+vector
+store 0
+label 81
+store 1
+load 0
+load 1
+append
+load 0
+size
+num 16
+eq
+unless 81
+global 6
+load 0
+append
+ret
