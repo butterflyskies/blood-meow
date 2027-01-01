@@ -251,13 +251,25 @@ static void erase(Object *o, word i) {
     }
 }
 
+// Guest ticks are serial numbers, as in RFC 1982: mtime mod 2^30, so a
+// reading plus any delay below 2^30 stays inside the 32-bit integer profile.
+// y is after x when it is 1..2^29-1 ticks ahead, about 53.7 s at 10 MHz.
+// The board keeps full 64-bit mtime; only the guest view wraps.
+enum { SERIAL_BITS=30 };
+#define SERIAL_HALF (1UL<<(SERIAL_BITS-1))
+static word serial(word n) { return n & ((1UL<<SERIAL_BITS)-1); }
+static word after(word x, word y) {
+    word d=serial(y-x);
+    return d && d<SERIAL_HALF;
+}
+
 // Match the cartridge arithmetic domain on both RV64 execution paths.
-static word tick(word n) {
+static word small(word n) {
     if (n>0x7fffffffUL) trip("tick out of range");
     return n;
 }
 static word positive_pid(void) {
-    word pid=tick(pop());
+    word pid=small(pop());
     if (!pid) trip("expected PID");
     return pid;
 }
@@ -382,13 +394,15 @@ void op(word opcode, word arg, word line) {
     }
     if (opcode>=40 && opcode<=44) {
         if (!timed) trip("clock mode is off");
-        if (opcode==40) push(tick(kitchen_now()));
+        if (opcode==40) push(serial(kitchen_now()));
         else if (opcode==41) {
             if (current) trip("only the root may idle");
-            kitchen_idle(tick(pop()));
+            word now=kitchen_now();
+            word ahead=serial(small(pop())-serial(now));
+            if (ahead && ahead<SERIAL_HALF) kitchen_idle(now+ahead);
         } else if (opcode==42) {
-            word y=tick(pop());
-            push(tick(pop())<y);
+            word y=small(pop());
+            push(after(small(pop()),y));
         } else {
             event(opcode==43 ? 6 : 7,positive_pid());
         }

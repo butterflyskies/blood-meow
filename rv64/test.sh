@@ -140,6 +140,8 @@ cmp "$work/child.expected" "$work/serial"
 # Test storage lifetime independently of guest slot reuse, then the public ABI.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_fond.c -o "$work/test_fond"
 timeout 5 "$work/test_fond"
+clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_clock.c -o "$work/test_clock"
+timeout 5 "$work/test_clock"
 "$work/meow" -a tests/retained.masm > "$work/retained.meow"
 message='line 47 (drop): pop from empty list'
 printf '%s\n' -1 -1 1 1 2 1 2 1 "$message" 1 2 1 "$message" 1 1 2 0 > "$work/retained.expected"
