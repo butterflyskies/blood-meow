@@ -359,6 +359,12 @@ eight cats on the host build of the kitchen, and checks every line against a
 small model. Both sides keep a marker under the words they exchange, so an
 extra or missing word shows at once. `TALK_RANDOM=1` tries new ones.
 
+`rv64/buffer_lives.py` checks successive workers in the same slot against
+fresh Python byte arrays. A return, a fault and a kill must all give the
+next worker four clean buffers. One case goes from 1024 bytes to 1 and
+back to 1024: the last byte must be zero even though the middle worker
+couldn't see it. `BUFFER_RANDOM=1` tries new histories.
+
 **Read-only boot archive.** From the repository root, run
 `sh rv64/test_images.sh` for two boots of the same kitchen and
 [MEOW supervisor](tests/archive/supervisor.masm). The second archive changes
