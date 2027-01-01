@@ -191,10 +191,15 @@ woken() {
 }
 woken "$work/kitchen.bin" -initrd "$work/wake.meow"
 woken "$work/wake.elf"
-(sleep 2; printf k) | timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/wake.meow" > "$work/serial"
-first3 '-1 107 0 '
-(sleep 2; printf k) | timeout 10 sh rv64/boot.sh "$work/wake.elf" > "$work/serial"
-first3 '-1 107 0 '
+# Only the two real-time boots announce the start of a UART wait.
+MEOW_TEST_KEYWAIT=1 sh rv64/kitchen.sh "$work/cue.bin"
+MEOW_TEST_KEYWAIT=1 sh rv64/build.sh "$work/wake.meow" "$work/cue.elf"
+mid_wait() {
+    timeout -k 2 10 python3 -u rv64/type_key.py "$@" > "$work/serial"
+    first3 '-1 107 0 '
+}
+mid_wait "$work/cue.bin" "$work/wake.meow"
+mid_wait "$work/cue.elf"
 echo "PASS wake-on-key: waiting key, deadline, and a key mid-wait on both paths"
 # Mail between isolated workers: delivered, full, stale after a restart.
 "$work/meow" -a tests/mail.masm > "$work/mail.meow"

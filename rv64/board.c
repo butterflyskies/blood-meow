@@ -140,6 +140,10 @@ void kitchen_idle(word deadline) {
 static void sleep_until(word deadline, word enabled) {
     MTIMECMP = deadline;
     event(9, 0);
+#if MEOW_TEST_KEYWAIT
+    // The UART receive interrupt is armed and this idle interval has begun.
+    if (enabled & MEIE) out("@keywait\n");
+#endif
     word due;
     __asm__ volatile (".option push\n.option arch,+zicsr\nfence iorw, iorw\ncsrr %0, mip\n.option pop"
                       : "=r"(due) :: "memory");
