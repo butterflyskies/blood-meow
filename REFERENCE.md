@@ -279,7 +279,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys33 | index → name or 0 | Immutable image name, or 0 if absent (RV64) |
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
-| sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over (RV64 root only) |
+| sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
 
 **Words through a turn (RV64).** `yield` and `resume` are unchanged.
 Both directions carry one integer, for every fiber, not only isolated

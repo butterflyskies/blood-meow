@@ -60,27 +60,12 @@ printf 'run hello2\nquit\n' | timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$w
 sed -n '3,4p' "$work/raw" | tr '\n' ' ' | grep -Fxq 'counter 1 '
 echo 'PASS near names launch nothing'
 
-# Background jobs, typed. hello parks inside a call after her first turn, with
-# her greeting on the stack. Job 1 is over when job 2 takes her slot, so the old
-# number must miss. Then job 3 is stopped while parked, and must stay silent.
-# A turn wipes the empty prompt and draws it again; drop that here.
-typed() { printf '%s\n' "$1"; sleep "$2"; }
-{
-    typed 'spawn hello2' 2.5
-    typed 'spawn hello' 1.5
-    typed 'kill 1' 2.5
-    typed 'spawn hello' 1.5
-    typed 'kill 3' 2.5
-    typed ps 0
-    typed quit 0
-} | timeout 60 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/raw"
-tr '\r' '\n' < "$work/raw" | sed '/^@clock/,$d; /^ *$/d; /^curiosity> $/d' > "$work/out"
-printf '%s\n' 'the kitchen is warm. type help' 'curiosity> spawn hello2' 'job 1, hello2' \
-    counter 1 'job 1, hello2 is done' 'curiosity> spawn hello' 'job 2, hello' \
-    'curiosity> kill 1' 'no such job. try ps' 'Hello, butterfly!' 'hello done' \
-    'job 2, hello is done' 'curiosity> spawn hello' 'job 3, hello' 'curiosity> kill 3' \
-    'job 3, hello stopped' 'curiosity> ps' 'curiosity> quit' 'goodnight!' | diff -u - "$work/out"
-echo 'PASS background jobs: a stale number misses, a current one stops'
+# Background jobs, typed as the guest's own clock goes by.
+printf 'label 1\nyield\njump 1\n' > "$work/nap.masm"
+"$work/meow" -a "$work/nap.masm" > "$work/nap.meow"
+python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow hello="$work/hello.meow" \
+    hello2="$work/counter.meow" nap="$work/nap.meow"
+timeout 60 python3 -B rv64/type_jobs.py "$work/kitchen.bin" "$work/boot"
 
 # A child that asks for sys34 gets the same answer on both paths.
 printf 'num 1\nnum 0\nsys2\nresume\nsay\nsay\nret\nlabel 1\nsys34\nret\n' > "$work/ask.masm"

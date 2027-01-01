@@ -757,6 +757,8 @@ jump 61
 label 62
 num 27
 store 0
+num 6
+store 2
 jump 61
 # Skip spaces in front of a word.
 label 63
@@ -766,12 +768,15 @@ label 64
 load 0
 ret
 
-# number() -> the number on the line, or 0. At most four digits.
+# number() -> the number on the line, or 0 if there is anything else. Up to nine
+# digits always fit in an integer.
 label 128
 num 0
 store 0
 num 0
 store 2
+num 0
+store 4
 label 129
 global 1
 size
@@ -785,17 +790,21 @@ load 1
 num 48
 eq
 unless 154
-# A space: skip it in front, stop at it after.
+# A space: skip it in front. After the number, only more spaces may follow.
 load 2
-unless 129
-jump 156
+store 4
+jump 129
 label 154
+load 4
+unless 159
+jump 155
+label 159
 load 1
 num 10
 sys11
 unless 155
 load 2
-num 4
+num 9
 sys11
 unless 155
 load 0
