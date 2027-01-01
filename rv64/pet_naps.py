@@ -74,6 +74,16 @@ def model(pets, naps):
         for _ in range(naps.get(n, 0)): left = left-NAP if left >= NAP else LIFE-WAKING
     return purrs
 
+def edge(naps, more):
+    """The same naps, and `more` of them right where she runs out: after the last pat she
+    answers in her first life, or one of the two before it."""
+    back, extra = more
+    purrs = model(600, naps)
+    if all(purrs): return naps            # already worn out in a nap, or never
+    last = purrs.index(False)             # the pat before the one that finds her worn out
+    at = max(1, last-back)
+    return {**naps, at: naps.get(at, 0)+extra}
+
 def boot(kitchen, recipe, pets, naps):
     keys = b"start mochi\n"+b"".join(b"pet mochi\n"+b"\0"*naps.get(n, 0) for n in range(1, pets+1))+b"cats\nquit\n"
     with tempfile.NamedTemporaryFile() as f:
@@ -93,18 +103,23 @@ def main(kitchen, recipe):
     assert all(boot(kitchen, recipe, 600, {584: 2})), "worn out in a nap, so every pat should purr"
     the_check_can_fail("curiosity> start mochi\nmochi wakes up. lives so far: 1\n"+f"curiosity> pet mochi\n{PURR}\n"*5
         +"curiosity> cats\nmiso is asleep\ntofu is asleep\nmochi is awake, naps 2\ncuriosity> quit\ngoodnight!\n", 5)
-    missed = 0
+    missed = tried = 0
+    # Scattered naps almost never land on the few pats where they matter, so half the
+    # histories put some there.
+    scattered = st.dictionaries(st.integers(1, 600), st.integers(1, 4), max_size=20)
     @settings(max_examples=int(os.environ.get("NAP_EXAMPLES", 200)), deadline=None, database=None,
               derandomize="NAP_RANDOM" not in os.environ, suppress_health_check=[HealthCheck.too_slow])
-    @given(st.dictionaries(st.integers(1, 600), st.integers(1, 4), max_size=20))
+    @given(st.one_of(scattered, st.builds(edge, scattered, st.tuples(st.integers(0, 2), st.integers(1, 5)))))
     def a_nap_costs_what_it_costs(naps):
-        nonlocal missed
+        nonlocal missed, tried
         want = model(600, naps); got = boot(kitchen, recipe, 600, naps)
         assert got == want, f"naps {naps}: worn at {[n for n, p in enumerate(got, 1) if not p]}, " \
                             f"wanted {[n for n, p in enumerate(want, 1) if not p]}"
-        missed += all(want)
+        missed += all(want); tried += 1
     a_nap_costs_what_it_costs()
-    print(f"PASS pets and naps: worn out on pat 585, or in a nap after 584; {missed} random histories wore out in a nap")
+    assert missed*10 >= tried, f"only {missed} of {tried} histories wore her out in a nap; that's the case this is for"
+    print(f"PASS pets and naps: worn out on pat 585, or in a nap after 584; "
+          f"{missed} of {tried} random histories wore out in a nap")
 
 if __name__ == "__main__":
     if sys.argv[1] == "--replies":
