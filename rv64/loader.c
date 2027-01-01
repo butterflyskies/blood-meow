@@ -108,7 +108,10 @@ static void decode(const byte *p, const byte *end) {
 extern _Noreturn void trip(const char *why);
 extern word kitchen_catch(void) __attribute__((returns_twice));
 extern void begin_instruction(word line, word opcode, word *shared_fuel);
+// Shared by the root and ordinary fibers. It limits work between waits, not a
+// whole boot. Isolated workers have their own and get nothing back here.
 static word fuel=FUEL;
+extern word kitchen_waited;
 
 extern word integer(word x);
 
@@ -143,7 +146,10 @@ void julia(const void *dtb) {
         case 28: ip=resume_at(ip); break;
         case 29: ip=yield_at(ip); break;
         case 30: ip=fail_at(ins->line); break;
-        default: op(ins->opcode,a,ins->line); break;
+        default:
+            op(ins->opcode,a,ins->line);
+            if (kitchen_waited) { kitchen_waited=0; fuel=FUEL; }
+            break;
         }
     }
 }

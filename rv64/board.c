@@ -125,6 +125,10 @@ void kitchen_trap(void) {
 
 static void sleep_until(word deadline, word enabled);
 
+// Set when no enabled wake-up was pending just before WFI. One can still arrive
+// between that look and WFI itself. The loader reads and clears it to refill the shared instruction budget.
+word kitchen_waited;
+
 void kitchen_idle(word deadline) {
     if (deadline <= kitchen_now()) return;
     sleep_until(deadline, MTIE);
@@ -136,6 +140,10 @@ void kitchen_idle(word deadline) {
 static void sleep_until(word deadline, word enabled) {
     MTIMECMP = deadline;
     event(9, 0);
+    word due;
+    __asm__ volatile (".option push\n.option arch,+zicsr\nfence iorw, iorw\ncsrr %0, mip\n.option pop"
+                      : "=r"(due) :: "memory");
+    if (!(due & enabled)) kitchen_waited = 1;
     // MIE stays clear across WFI: a pending interrupt wakes us but cannot be
     // serviced before we sleep. Open MIE immediately afterwards, then close
     // it before testing the handler's acknowledgement. Retry spurious wakes.
