@@ -7,7 +7,9 @@ depends on when the seconds fall, so the real keyboard can't test it. Here the k
 all typed at once and each pause is exactly one second.
 
 usage: pet_naps.py HOST_KITCHEN CURIOSITY.meow
-       pet_naps.py --replies SERIAL PETS     every pat in a real boot got one whole answer
+       pet_naps.py --replies SERIAL PETS STATUS
+           every pat in a real boot got one whole answer. STATUS is how the boot ended; if
+           it isn't 0 this logs the conditions and ends the same way.
 """
 import os, re, subprocess, sys, tempfile
 
@@ -29,7 +31,10 @@ def replies(serial, pets):
         and after[1][0] == "quit", f"after {pets} pats the prompt should answer cats, then take quit: {after}"
     return [turn[1] == PURR+"\n" for turn in got]
 
-def naps_taken(serial): return int(re.findall(r"^mochi is awake, naps (\d+)$", serial, re.M)[-1])
+def naps_taken(serial):
+    """What the last whole `cats` line says, or None."""
+    counts = re.findall(r"^mochi is awake, naps (\d+)\n", serial, re.M)
+    return int(counts[-1]) if counts else None
 
 def the_check_can_fail(serial, pets):
     """Each change leaves most of a good transcript in place, and has to be refused."""
@@ -90,9 +95,14 @@ def main(kitchen, recipe):
 
 if __name__ == "__main__":
     if sys.argv[1] == "--replies":
-        with open(sys.argv[2], errors="replace", newline="") as f: serial = f.read().replace("\r", "")
-        purrs = replies(serial, int(sys.argv[3]))
-        # Green runs too: naps and load say whether a busy host really makes her nap more.
-        print(f"PASS pets: {len(purrs)} pats, {len(purrs)} answers, worn out {purrs.count(False)} times, "
-              f"{naps_taken(serial)} naps, host load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs")
+        path, pets, status = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+        with open(path, errors="replace", newline="") as f: serial = f.read().replace("\r", "")
+        naps = naps_taken(serial)
+        # Before anything can fail, and on green runs too: naps and load say whether a busy
+        # host really makes her nap more.
+        print(f"pets: naps {'unknown' if naps is None else naps}, "
+              f"host load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs, boot status {status}", flush=True)
+        if status: sys.exit(status)
+        purrs = replies(serial, pets)
+        print(f"PASS pets: {len(purrs)} pats, {len(purrs)} answers, worn out {purrs.count(False)} times")
     else: main(os.path.abspath(sys.argv[1]), sys.argv[2])
