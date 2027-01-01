@@ -27,6 +27,7 @@ python3 rv64/check.py "$work/serial" MEOW/boot.txt tests/julia.tsv
 
 # One unchanged kitchen. Pass raw, case-sensitive files as the initrd.
 sh rv64/kitchen.sh "$work/kitchen.bin"
+sh rv64/test_bytes.sh "$work"
 cartridge() {
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$1" > "$work/serial"
     python3 rv64/check.py "$work/serial" "$2" "$3"

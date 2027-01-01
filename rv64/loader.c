@@ -98,8 +98,8 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14, 16..21, 32..35 and 37.
-            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k==67 || k>68));
+            // Workload sys0..14, 16..21, 32..35 and 37..39.
+            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k==67 || k>70));
 #ifdef USER_SLICES
             if (n==240) unsupported=0;
 #endif

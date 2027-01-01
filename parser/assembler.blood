@@ -26,7 +26,7 @@ priv fn encode_line(mut out: str, s: str, n: u64) fails { std.Malformed } {
     let operand = s[end..].trim()
     let op: i64 = -1
     for j in 0..287 {
-        if name == op_name(j.to_i64()) {
+        if name == workload_name(j.to_i64()) || name == op_name(j.to_i64()) {
             op = j.to_i64()
             break
         }
@@ -82,7 +82,7 @@ fn assemble(src: str) -> str fails { std.Malformed } {
 fn disassemble(p: Program) -> str {
     let out = ""
     for ins in p.code {
-        out.push(op_name(ins.op))
+        out.push(workload_name(ins.op))
         if ins.op == 1 {
             out.push(" ")
             out.push(std.json.encode(ins.text))
