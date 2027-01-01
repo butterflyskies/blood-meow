@@ -269,25 +269,30 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys11 | x y → bit | 1 when y is after x, across the wrap |
 | sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
 | sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys) |
-| sys16 | endpoint value → 1 or 0 | Post an integer to that life's one-word mailbox; 0 if it is full or the endpoint is stale (RV64) |
+| sys16 | index value → 1 or 0 | Post an integer through the caller's send right at index 1 to 4; 0 if the mailbox is full or the right is stale (RV64) |
 | sys17 | → value 1, or 0 | Take the caller's mail, or 0 if there is none (RV64) |
-| sys18 | fiber → endpoint | The live fiber's endpoint, an integer the root can give a worker (RV64 root only) |
+| sys18 | fiber → endpoint | The live fiber's endpoint (RV64 root only) |
+| sys19 | holder index endpoint → | Put that endpoint in the holder's send right at index 1 to 4, replacing what was there. The holder is a live fiber, or 0 for the root itself (RV64 root only) |
 
-**Mail (RV64).** Each life has a one-word mailbox. An endpoint is
-`generation<<8 | slot`, a positive integer, so the root can pass it to an
-isolated worker as her `sys2` argument. A post to an earlier generation's
-endpoint returns 0, and a slot's mailbox is emptied when a life ends and
-when the next one starts, so mail meant for a cat never reaches her
-replacement. A take checks there is room for both words before it removes
-the mail. Zero or a negative endpoint is a checked fault, and `sys18`
-refuses once a slot's generation no longer fits (about 8 million lives).
-Workers still share one address space; they share no MEOW collections.
+**Mail (RV64).** Each life has a one-word mailbox and four send rights. An
+endpoint is `generation<<8 | slot`, a positive integer: the root's record of
+one life. Nobody posts to an endpoint directly. The root grants a right with
+`sys19`, and `sys16` names an index in the caller's own table, so an integer
+a worker makes up, or copies from another, reaches nobody she wasn't
+granted. An index of 0, above 4 or with no right there is a checked fault.
+A post through a right to an earlier generation returns 0. A new life
+starts with an empty mailbox and no rights, so mail and rights meant for a
+cat never pass to her replacement. A take checks there is room for both
+words before it removes the mail. `sys19` refuses an endpoint of zero or
+below, and `sys18` refuses once a slot's generation no longer fits (about 8
+million lives). Workers still share one address space; they share no MEOW
+collections.
 
 `rv64/mail_lives.py` starts, restarts, mails and crashes cats at random on a
 host build of the kitchen and checks every answer against a small model. Old
-endpoints stay in play after their cat is gone. It replays the same histories
-each run; `MAIL_RANDOM=1` tries new ones. The host build has no board,
-interrupts or native image.
+endpoints stay in play after their cat is gone, granted to new cats and to
+the root. It replays the same histories each run; `MAIL_RANDOM=1` tries new
+ones. The host build has no board, interrupts or native image.
 
 The guest keeps the small integer profile, so ticks wrap. `sys9` reads
 mtime mod 2^30 (about 107 s at 10 MHz), which means that a reading plus
