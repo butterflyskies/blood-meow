@@ -1,7 +1,7 @@
 # DRAFT: Curiosity after the split in #100. It doesn't fit today's runtime, and
 # tools/manifest.py says why. MEOW/curiosity.toml explains the fields.
 
-keep_reports = 8
+keep_reports = 6        # eight would need two more crash records
 
 [role.root]
 count = 1
@@ -50,14 +50,21 @@ waits = true
 
 [[asks]]
 from = "foreground"
-to = "files"
+to = "root"
 for = "the bytes of her granted file"
 waits = true
 
 [[asks]]
+from = "root"
+to = "files"
+for = "look up a granted file"
+waits = false
+if_full = "kept"
+
+[[asks]]
 from = "files"
 to = "root"
-for = "a sector"
+for = "a sector, then to hand over the answer"
 waits = true
 
 [[asks]]
@@ -75,7 +82,7 @@ waits = false
 if_full = "kept"
 
 [[asks]]
-from = "root"
+from = "keeper"
 to = "cat"
 for = "a pat, or to be curious"
 waits = false

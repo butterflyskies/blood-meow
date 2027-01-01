@@ -45,6 +45,7 @@ def shape(m):
         bad += [f"{what}: nobody here is called {who}" for who in (ask["from"], ask["to"]) if who not in roles]
         if ask.get("if_full", "lost") not in ("lost", "kept"): bad.append(f'{what}: if_full is "lost" or "kept"')
         if not ask["waits"] and ask["to"] == "root": bad.append(f"{what}: root has no mailbox")
+        if ask["waits"] and ask["from"] == "root": bad.append(f"{what}: root never waits, or everybody does")
     return bad
 
 def circle(asks):
@@ -76,7 +77,8 @@ def check(m, limit):
             # Every living child has a crash record set aside, as well as the reports already kept.
             fits("crash records", live+m["keep_reports"], limit["FONDS"], f"{m['keep_reports']} kept + {who}")]
     for name in roles:
-        to = {ask["to"] for ask in asks if ask["from"] == name and not ask["waits"]}
+        # Root is asked by yielding. Anyone else is reached by mail, and that takes one send right each.
+        to = {ask["to"] for ask in asks if ask["from"] == name}-{"root"}
         if to: used.append(fits(f"send rights for {name}", sum(roles[t]["count"] for t in to), limit["GRANTS"],
                                 " + ".join(f"{roles[t]['count']} {t}" for t in sorted(to))))
     for name, role in children.items():

@@ -27,18 +27,23 @@ no(today, "task slots: needs 8, has 7", TASKS=7)
 no(today, "crash records: needs 15, has 14", FONDS=14)
 no(today, "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
 
-# The split needs more than slots. Twelve are enough; sixteen crash records and four send rights are not.
+# The split needs more slots, and lives the runtime can't give yet.
 lives = ["shell: wants a lifetime of unlimited", "keeper: wants a lifetime of unlimited"]
-no(split, "task slots: needs 11, has 8", "crash records: needs 18, has 16", "send rights for root: needs 5, has 4", *lives)
-no(split, "crash records: needs 18", "send rights for root: needs 5", *lives, TASKS=12)
-no(split, *lives, TASKS=12, FONDS=18, GRANTS=5)
+no(split, "task slots: needs 11, has 8", *lives)
+no(split, *lives, TASKS=12)
+no(split, "crash records: needs 16, has 15", "send rights for root: needs 3, has 2", "send rights for keeper: needs 3, has 2", *lives,
+   TASKS=12, FONDS=15, GRANTS=2)
+# A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
+no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
+no(asking(("job", "cat", "x", True), ("job", "root", "z", True)), "send rights for job: needs 3, has 2 (3 cat)", GRANTS=2)
+no(asking(("root", "cat", "x", True)), "root never waits")
 
 # Waiting in a circle, directly or the long way round. Notes may go round.
 no(asking(("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")
 no(asking(("cat", "cat", "x", True)), "circle: cat -> cat")
 no(asking(("foreground", "cat", "w", True), ("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")
 no(asking(("cat", "job", "x", True), ("job", "cat", "y", False, "lost")))
-no(asking(("foreground", "cat", "w", True), ("foreground", "job", "x", True), ("cat", "job", "y", True)))
+no(asking(("foreground", "cat", "w", True), ("foreground", "job", "x", True), ("cat", "job", "y", True)), GRANTS=6)
 
 # Mistakes in the file.
 no(but(role__cat__quantom=1), "cat: needs count, lifetime and quantum")
