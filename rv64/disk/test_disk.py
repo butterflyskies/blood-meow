@@ -1,4 +1,4 @@
-"""Cold boots, one kitchen. Only the first boot gets the payload."""
+"""Cold boots, one kitchen. Readback boots get no expected data."""
 import os
 import secrets
 import subprocess
@@ -114,7 +114,8 @@ ret
     blank.write_bytes(before)
     result = run(blank, b"", recipe="inside.meow")
     before[161 * 512 + 511] = 241
-    if result.returncode or result.stdout.splitlines() != [b"513", b"1", b"1", b"1", b"37", b"1", b"241"] or blank.read_bytes() != before:
+    answers = b"513\n1\n1\n1\n37\n1\n241\n"
+    if result.returncode or result.stdout != answers or blank.read_bytes() != before:
         raise SystemExit(f"interior sector swap failed: {result.stdout!r}")
     print("PASS MEOW alone selects 161 and 163 and constructs a different payload")
     # A failed flush is not a promise that earlier writes were undone.
@@ -122,3 +123,14 @@ ret
     for event in ("write_aio", "flush_to_disk"):
         boot(blank, b"W" + first.hex().encode(), None, error=event)
     print("PASS device read, write and flush errors reach the caller")
+
+    for bad in ("num 512\nsys225", "num 0\nnum 256\nsys226"):
+        assemble("bounds", bad + "\nret\n")
+        result = run(blank, b"", recipe="bounds.meow")
+        if result.returncode != 1 or b"@line:" not in result.stdout:
+            raise SystemExit(f"expected buffer fault: {result.stdout!r}")
+    assemble("child", "num 1\nnum 0\nsys2\nresume\nsay\ndrop\nret\nlabel 1\nsys224\nret\n")
+    result = run(blank, b"", recipe="child.meow")
+    if result.returncode or result.stdout != b"-1\n":
+        raise SystemExit(f"expected child fault: {result.stdout!r}")
+    print("PASS byte bounds and root-only access")
