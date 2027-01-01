@@ -4,11 +4,11 @@ load 4
 call 170
 unless 179
 num 161
-sys227
+scratch_read
 unless 175
 load 4
 num 42
-sys34
+launch
 store 5
 num 0
 store 2
@@ -18,8 +18,8 @@ store 2
 label 172
 load 5
 load 2
-sys225
-sys21
+scratch_get
+resume_with
 load 2
 num 1
 add
@@ -60,24 +60,24 @@ text "memories: disk read failed"
 jump 9
 label 176
 load 5
-sys36
+kill
 drop
 text "memories: transfer failed"
 jump 9
 
 # is_memories(index): compare the full name, including the trailing zero.
 label 170
-sys33
+image_name
 store 0
 num 0
 store 1
 label 177
 load 0
 load 1
-sys35
+text_byte
 text "memories"
 load 1
-sys35
+text_byte
 eq
 unless 178
 load 1

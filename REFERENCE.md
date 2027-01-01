@@ -28,6 +28,42 @@ fibers. It is for trusted programs: the million-instruction limit is not a memor
 or wall-time sandbox. Printing, comparing and searching also spend a separate work
 limit, so one instruction can't walk a nested value forever. Deeply nested values and formatting can differ from Python.
 
+## Naming system calls
+
+Use `yield_value` to send a value to the parent and wait; use `resume_with`
+to resume a child with a value. The [memories child](MEOW/memories.masm)
+and [its parent](MEOW/memories-root.masm) use these instead of `sys20` and
+`sys21`. The cartridges are identical either way.
+
+The [syscall table](parser/syscalls.tsv) is the vocabulary for both assembly
+and named disassembly. Each row gives a decimal number, its workload name
+and its probe name. A dash means there is no alias in that column. The build
+compiles the table into Blood with awk; the executable needs no sidecar file.
+
+```sh
+./meow -d --workload MEOW/clock.meow     # ticks reads the clock
+./meow -d --probe probes/wait.meow       # event_tag reads the current event
+./meow -d --probe probes/wait.meow > wait.masm
+./meow -a --probe wait.masm > wait.meow
+```
+
+Both `ticks` and `event_tag` encode `sys9`. The bytes carry no role.
+Choose the mode for the program you mean to read or write:
+
+- `-a` defaults to `--workload`. In `--probe`, a workload name such as
+  `ticks` is an error. Likewise `event_tag` is an error in a workload.
+  Both modes accept `sys0` through `sys255`, including unassigned numbers.
+  Naming a call doesn't enable it on a particular machine or grant permission.
+- Plain `-d` keeps its original output: `emit`, `lt`, `bytes`, otherwise
+  `sysN` for system calls. The named modes use `sysN` when their column
+  has no name. Disassembly omits comments and blank lines.
+
+A MASM line is blank, a whole-line `#` comment, or one instruction. Use
+spaces or tabs before an operand. `text` takes a JSON string; `num`, `load`,
+`store`, `global`, `save`, `label`, `jump`, `unless` and `call` take a
+nonnegative integer. All other instructions, including the names above,
+take no inline operand: put their arguments on the stack first.
+
 ## Raw output, signed comparison and byte buffers
 
 The hosted VM, RV64 cartridge kitchen and RV64 AOT support three named

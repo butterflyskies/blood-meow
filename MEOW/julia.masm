@@ -54,7 +54,7 @@ append
 dup
 global 0
 load 0
-sys7
+bind
 append
 store 2
 global 1
@@ -65,7 +65,7 @@ global 2
 global 0
 append
 global 0
-sys5
+enqueue
 text "forked "
 show
 global 0
@@ -129,7 +129,7 @@ global 2
 load 0
 remove
 load 0
-sys6
+cancel
 text "killed "
 show
 load 0
@@ -184,7 +184,7 @@ global 2
 load 0
 append
 load 0
-sys5
+enqueue
 jump 40
 # Normal completion.
 label 42

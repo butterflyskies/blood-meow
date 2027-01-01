@@ -14,7 +14,9 @@ priv fn emit_number(mut out: str, x: i64) {
     emit_digit(mut out, x % 16)
 }
 
-priv fn encode_line(mut out: str, s: str, n: u64) fails { std.Malformed } {
+struct WrongVocabulary { name: str, line: u64, probe: bool }
+
+priv fn encode_line(mut out: str, s: str, n: u64, probe: bool) fails { std.Malformed, WrongVocabulary } {
     let end = s.len()
     for i in 0..s.len() {
         if s.byte(i) == 32 || s.byte(i) == 9 {
@@ -26,12 +28,19 @@ priv fn encode_line(mut out: str, s: str, n: u64) fails { std.Malformed } {
     let operand = s[end..].trim()
     let op: i64 = -1
     for j in 0..287 {
-        if name == workload_name(j.to_i64()) || name == op_name(j.to_i64()) {
+        if name == listing_name(j.to_i64(), probe) || name == op_name(j.to_i64()) {
             op = j.to_i64()
             break
         }
     }
-    if op == -1 { fail std.Malformed { at: n } }
+    if op == -1 {
+        for j in 31..287 {
+            if name == listing_name(j.to_i64(), !probe) {
+                fail WrongVocabulary { name: name.clone(), line: n, probe: !probe }
+            }
+        }
+        fail std.Malformed { at: n }
+    }
     if op >= 15 {
         out.push("MEOW ")
         if op >= 47 {
@@ -64,14 +73,14 @@ priv fn encode_line(mut out: str, s: str, n: u64) fails { std.Malformed } {
     } else if !operand.is_empty() { fail std.Malformed { at: n } }
 }
 
-fn assemble(src: str) -> str fails { std.Malformed } {
+fn assemble(src: str, probe: bool) -> str fails { std.Malformed, WrongVocabulary } {
     let out = ""
     let n: u64 = 0
     for row in src.lines() {
         n = n + 1
         let s = row.trim()
         if !s.starts_with("#") {
-            if !s.is_empty() { encode_line(mut out, s, n)? }
+            if !s.is_empty() { encode_line(mut out, s, n, probe)? }
             out.push("\n")
         }
     }
@@ -79,10 +88,10 @@ fn assemble(src: str) -> str fails { std.Malformed } {
     out
 }
 
-fn disassemble(p: Program) -> str {
+fn disassemble(p: Program, named: bool, probe: bool) -> str {
     let out = ""
     for ins in p.code {
-        out.push(workload_name(ins.op))
+        out.push(if named { listing_name(ins.op, probe) } else { workload_name(ins.op) })
         if ins.op == 1 {
             out.push(" ")
             out.push(std.json.encode(ins.text))

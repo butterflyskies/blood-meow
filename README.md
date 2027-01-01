@@ -60,6 +60,7 @@ turn. Someone opens the oven.
 
 The [readable recipe](MEOW/julia.masm) and [executable meows](MEOW/julia.meow)
 are the same program. Follow `call 30` to find the culprit.
+Use `./meow -d --workload MEOW/julia.meow` to see [system call names](REFERENCE.md#naming-system-calls) like `enqueue` and `cancel` instead of numbers.
 To see all 26 scheduling events, record a trace and choose **Open trace**
 in Blood Trail.
 

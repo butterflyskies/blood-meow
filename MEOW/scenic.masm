@@ -2,7 +2,7 @@
 # Globals: 0 first FAT, 1 sectors/FAT, 2 data LBA, 3 cluster limit
 # (exclusive), 4 file sector list, 5 file length.
 num 0
-sys227
+scratch_read
 unless 90
 num 510
 call 50
@@ -15,7 +15,7 @@ num 512
 eq
 unless 90
 num 13
-sys225
+scratch_get
 num 1
 eq
 unless 90
@@ -34,7 +34,7 @@ num 19
 call 50
 dup
 store 0
-sys224
+sectors
 eq
 unless 90
 num 28
@@ -54,7 +54,7 @@ jump 90
 # Root follows one or two FATs. Use only the first FAT for lookup.
 label 1
 num 21
-sys225
+scratch_get
 store 6
 load 6
 num 240
@@ -68,7 +68,7 @@ lt
 unless 90
 label 9
 num 16
-sys225
+scratch_get
 store 1
 global 0
 global 1
@@ -147,15 +147,15 @@ unless 7
 jump 90
 label 7
 global 0
-sys227
+scratch_read
 unless 90
 num 0
-sys225
+scratch_get
 load 6
 eq
 unless 90
 num 1
-sys225
+scratch_get
 num 255
 eq
 unless 90
@@ -175,13 +175,13 @@ unless 11
 jump 91
 label 11
 load 2
-sys227
+scratch_read
 unless 90
 num 0
 store 3
 label 12
 load 3
-sys225
+scratch_get
 unless 91
 load 3
 call 52
@@ -276,7 +276,7 @@ store 2
 jump 21
 label 23
 load 2
-sys227
+scratch_read
 unless 90
 load 0
 dup
@@ -313,13 +313,13 @@ label 32
 global 4
 load 0
 get
-sys227
+scratch_read
 unless 90
 num 0
 store 2
 label 33
 load 2
-sys225
+scratch_get
 store 3
 load 4
 unless 34
@@ -384,10 +384,10 @@ label 50
 dup
 num 1
 add
-sys225
+scratch_get
 call 51
 store 0
-sys225
+scratch_get
 load 0
 add
 ret
@@ -418,7 +418,7 @@ store 0
 load 0
 num 11
 add
-sys225
+scratch_get
 store 1
 load 1
 num 8
@@ -441,11 +441,11 @@ store 1
 label 55
 text "HELLO   TXT"
 load 1
-sys35
+text_byte
 load 0
 load 1
 add
-sys225
+scratch_get
 eq
 unless 56
 load 1

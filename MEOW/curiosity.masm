@@ -17,8 +17,8 @@
 # compared as one number: 32 times what came before, plus the next letter.
 # Six letters fit, so a command or a cat has at most six. A program's name is
 # compared letter by letter and can be longer.
-sys8
-sys9
+clock
+ticks
 save 4
 num 0
 save 5
@@ -116,7 +116,7 @@ text "curiosity> "
 show
 
 # One loop: let time pass, then sleep until a key or the next full second.
-# sys4 says -1 for no key. Add one, so that is 0 and every key is one higher.
+# wait_key says -1 for no key. Add one, so that is 0 and every key is one higher.
 label 11
 global 6
 store 6
@@ -141,7 +141,7 @@ num 10000000
 add
 global 5
 sub
-sys4
+wait_key
 num 1
 add
 store 0
@@ -176,7 +176,7 @@ unless 10
 #disk
 load 4
 num 0
-sys34
+launch
 store 5
 # Time passes for the cats while it runs. 4096 instructions is its whole life,
 # so this loop always ends.
@@ -193,7 +193,7 @@ jump 108
 label 109
 unless 10
 load 4
-sys33
+image_name
 call 84
 jump 10
 
@@ -231,12 +231,12 @@ load 3
 num 1
 load 4
 num 0
-sys34
+launch
 put
 load 3
 num 2
 load 4
-sys33
+image_name
 put
 global 3
 num 3
@@ -276,7 +276,7 @@ store 3
 load 3
 num 1
 get
-sys36
+kill
 drop
 load 3
 call 146
@@ -438,11 +438,11 @@ num 0
 store 4
 label 59
 load 4
-sys32
-sys11
+images
+after
 unless 10
 load 4
-sys33
+image_name
 say
 load 4
 num 1
@@ -469,7 +469,7 @@ global 3
 num 0
 get
 size
-sys11
+after
 unless 10
 global 3
 num 0
@@ -490,7 +490,7 @@ show
 text ": "
 show
 load 5
-sys1
+fault_text
 say
 load 4
 num 1
@@ -639,33 +639,33 @@ jump 26
 label 23
 load 0
 num 33
-sys11
+after
 unless 120
 jump 11
 label 120
 num 97
 load 0
-sys11
+after
 unless 121
 load 0
 num 124
-sys11
+after
 unless 121
 jump 26
 # A digit goes in as its byte less 96, so that adding 96 gives the byte back.
 label 121
 num 48
 load 0
-sys11
+after
 unless 126
 load 0
 num 59
-sys11
+after
 unless 126
 global 1
 size
 num 16
-sys11
+after
 unless 122
 global 1
 load 0
@@ -685,7 +685,7 @@ label 26
 global 1
 size
 num 16
-sys11
+after
 unless 122
 global 1
 load 0
@@ -696,7 +696,7 @@ store 0
 append
 load 0
 num 16
-sys11
+after
 unless 24
 global 2
 num 0
@@ -725,7 +725,7 @@ show
 jump 11
 
 # word() -> the next word as one number, or 0. Local 2 counts its letters.
-# sys11 compares around the clock's circle, so it is only asked about small
+# after compares around the clock's circle, so it is only asked about small
 # numbers here, never about a whole word.
 label 60
 num 0
@@ -745,13 +745,13 @@ load 1
 num 48
 add
 num 10
-sys11
+after
 unless 127
 jump 62
 label 127
 load 2
 num 6
-sys11
+after
 unless 62
 load 0
 dup
@@ -820,11 +820,11 @@ jump 155
 label 159
 load 1
 num 10
-sys11
+after
 unless 155
 load 2
 num 9
-sys11
+after
 unless 155
 load 0
 dup
@@ -1006,7 +1006,7 @@ ret
 # happened if it was in its upper half before and isn't now. Each full second,
 # every awake cat gets a turn and naps through it.
 label 80
-sys9
+ticks
 store 0
 global 5
 load 0
@@ -1016,11 +1016,11 @@ sub
 save 5
 num 536870912
 global 4
-sys11
+after
 unless 79
 num 536870912
 load 0
-sys11
+after
 num 0
 eq
 unless 79
@@ -1034,7 +1034,7 @@ save 4
 label 81
 global 5
 num 10000000
-sys11
+after
 unless 82
 ret
 label 82
@@ -1107,10 +1107,10 @@ call 84
 num 0
 ret
 label 87
-sys0
+fault_info
 drop
 drop
-sys3
+retire
 load 0
 call 89
 num 0
@@ -1127,7 +1127,7 @@ show
 load 1
 say
 load 1
-sys0
+fault_info
 drop
 drop
 store 2
@@ -1150,13 +1150,13 @@ global 3
 num 0
 get
 size
-sys11
+after
 unless 99
 global 3
 num 0
 get
 shift
-sys3
+retire
 global 3
 num 1
 get
@@ -1200,7 +1200,7 @@ sub
 delete
 jump 102
 label 104
-sys32
+images
 store 0
 label 106
 load 0
@@ -1210,7 +1210,7 @@ num 1
 sub
 store 0
 load 0
-sys33
+image_name
 call 110
 unless 106
 call 112
@@ -1239,7 +1239,7 @@ label 111
 load 1
 global 1
 size
-sys11
+after
 unless 113
 global 1
 load 1
@@ -1248,7 +1248,7 @@ num 96
 add
 load 0
 load 1
-sys35
+text_byte
 eq
 unless 114
 load 1
@@ -1259,7 +1259,7 @@ jump 111
 label 113
 load 0
 load 1
-sys35
+text_byte
 num 0
 eq
 ret
@@ -1287,7 +1287,7 @@ load 0
 num 6
 get
 load 1
-sys16
+post
 unless 119
 load 0
 call 85
@@ -1310,7 +1310,7 @@ num 90
 load 0
 num 6
 get
-sys2
+worker
 put
 num 0
 load 0
@@ -1319,8 +1319,8 @@ get
 load 0
 num 1
 get
-sys18
-sys19
+endpoint
+grant
 load 0
 num 3
 num 0
@@ -1340,7 +1340,7 @@ label 90
 store 0
 label 91
 yield
-sys17
+take
 unless 91
 num 1
 eq

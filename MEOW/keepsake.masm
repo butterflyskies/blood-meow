@@ -1,7 +1,7 @@
 # Root only. For keepsake.py's disposable image ONLY: sector 161 is
 # preallocated to 2026.TXT. Keep the rest of that sector intact.
 num 161
-sys227
+scratch_read
 unless 9
 num 0
 store 0
@@ -9,8 +9,8 @@ label 1
 load 0
 text "meow\\x00\\xffmeow 6c7a9a6ff7f9ae9451401559\n"
 load 0
-sys35
-sys226
+text_byte
+scratch_put
 load 0
 num 1
 add
@@ -20,9 +20,9 @@ num 42
 eq
 unless 1
 num 161
-sys228
+scratch_write
 unless 9
-sys229
+flush
 unless 9
 text "OK"
 say

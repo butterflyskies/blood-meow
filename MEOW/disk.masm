@@ -1,7 +1,7 @@
-# One command on a disposable disk. sys224 gives the number of sectors;
-# sys225/226 get/set a byte of the one buffer, sys227/228 read/write a
-# sector through it and sys229 flushes. The first and last must differ.
-sys224
+# One command on a disposable disk. The first and last sectors must differ.
+# scratch_read and scratch_write move a sector through the shared buffer.
+# scratch_get and scratch_put operate on one byte at a time.
+sectors
 store 0
 load 0
 unless 9
@@ -18,12 +18,12 @@ store 1
 
 # Both operations must refuse the first sector beyond the disk.
 load 0
-sys227
+scratch_read
 unless 1
 jump 9
 label 1
 load 0
-sys228
+scratch_write
 unless 2
 jump 9
 label 2
@@ -60,7 +60,7 @@ dup
 add
 load 4
 add
-sys226
+scratch_put
 load 2
 num 1
 add
@@ -70,7 +70,7 @@ num 512
 eq
 unless 3
 num 0
-sys228
+scratch_write
 unless 9
 
 # The other sector is the one's complement, byte for byte.
@@ -80,9 +80,9 @@ label 4
 load 2
 num 255
 load 2
-sys225
+scratch_get
 sub
-sys226
+scratch_put
 load 2
 num 1
 add
@@ -94,9 +94,9 @@ unless 4
 load 0
 num 1
 sub
-sys228
+scratch_write
 unless 9
-sys229
+flush
 unless 9
 jump 8
 
@@ -135,13 +135,13 @@ num 16
 eq
 unless 6
 num 0
-sys227
+scratch_read
 unless 9
 call 40
 load 0
 num 1
 sub
-sys227
+scratch_read
 unless 9
 call 40
 label 8
@@ -155,7 +155,7 @@ ret
 
 # Poll until the UART has a byte. Only -1 means no key.
 label 10
-sys14
+key
 dup
 num 1
 add
@@ -174,7 +174,7 @@ store 1
 label 21
 text "0123456789abcdef"
 load 1
-sys35
+text_byte
 load 0
 eq
 unless 22
@@ -182,7 +182,7 @@ jump 23
 label 22
 text "0123456789ABCDEF"
 load 1
-sys35
+text_byte
 load 0
 eq
 unless 24
@@ -201,21 +201,21 @@ unless 21
 num 16
 ret
 
-# Dump the buffer. sys35 returns zero beyond a 16-character string,
+# Dump the buffer. text_byte returns zero beyond a 16-character string,
 # so subtract 16 until the low digit fits, counting the high digit.
 label 40
 num 0
 store 0
 label 41
 load 0
-sys225
+scratch_get
 store 1
 num 0
 store 2
 label 42
 text "0123456789abcdef"
 load 1
-sys35
+text_byte
 unless 43
 global 0
 load 2
