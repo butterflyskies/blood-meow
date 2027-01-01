@@ -96,7 +96,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused call must fail during decode, before the first say.
-for call in sys15 sys20; do
+for call in sys15 sys22; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -192,6 +192,17 @@ for opt in -O0 -O2; do
     timeout 10 sh rv64/boot.sh "$work/rights.elf" > "$work/serial"
     cmp "$work/rights.expected" "$work/serial"
 done
+# A word each way through one turn, and every mismatch as a checked fault.
+"$work/meow" -a tests/value-yield.masm > "$work/value.meow"
+printf '%s\n' 5 2 0 7 0 5 2 0 -1 0 -1 -1 > "$work/value.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/value.meow" > "$work/serial"
+cmp "$work/value.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/value.meow" "$work/value.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/value.elf" > "$work/serial"
+    cmp "$work/value.expected" "$work/serial"
+done
+echo "PASS value yield: a 0 reply, both mismatches, on the kitchen and AOT"
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_mail.c -o "$work/test_mail"
 timeout 5 "$work/test_mail"
 echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT"

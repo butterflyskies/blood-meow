@@ -19,6 +19,9 @@ enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
+enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
+// How a child last gave up her turn, so the next resume can match it.
+enum { FRESH, PLAIN, VALUED };
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
 #define TABLE  (0x83UL << 56)
@@ -35,6 +38,7 @@ typedef struct {
     word fuel;
     word mail, has_mail; // one integer, posted by a holder of a send right to this life
     word grants[GRANTS]; // endpoints this life may post to; 0 is an empty right
+    word waits, by_value, yielded_at; // FRESH/PLAIN/VALUED; this turn came from sys21; sys20's line
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -310,6 +314,7 @@ static word admit(void) {
     if (slot>children) children=slot;
     Task *t=&tasks[slot];
     t->dest=t->sp=t->fp=t->parent=t->pid=t->active=t->closed=t->resumed_at=0;
+    t->waits=FRESH;
     t->isolated=0;
     t->frames[0].valid=0;
     t->diagnostic[0]=0;
@@ -562,6 +567,8 @@ void call_at(word back) {
     t->frames[t->fp].back=back;
     t->frames[t->fp].valid=0;
 }
+// A value yield leaves this word for the parent, under status 2.
+static word yielded, has_yielded;
 static word leave(word reason) {
     for (;;) {
         Task *t=task();
@@ -584,7 +591,11 @@ static word leave(word reason) {
             }
             push(MESSAGE | f->id);
         }
-        push(reason==FAULT ? END : reason==YIELD);
+        if (reason==YIELD && has_yielded) {
+            has_yielded=0;
+            push(yielded);
+            push(2);
+        } else push(reason==FAULT ? END : reason==YIELD);
         return pc();
     }
 }
@@ -593,23 +604,57 @@ word return_to(void) {
     if (t->fp) return t->frames[t->fp--].back;
     return current ? leave(DONE) : END;
 }
-word resume_at(word next) {
+// Plain resume and sys21 share this. A child waiting in a value yield must
+// get a value: a plain resume faults her, at her own sys20, so an old caller
+// sees the usual diagnostic and -1 rather than an extra word.
+static word enter(word next, int valued, word value) {
     if (task()->isolated) trip("isolated worker cannot resume");
     int finished;
     word child=inactive_child(pop(),&finished);
     Task *parent=task(), *t=&tasks[child];
     if (finished) { push(0); return next; }
+    if (valued && t->waits==PLAIN) trip("child is not waiting for a value");
     parent->resumed_at=kitchen_line;
     parent->dest=next;
     t->parent=current;
     t->active=1;
+    t->by_value=valued;
     if (t->pid) event(RESUME,t->pid);
     current=child;
+    if (valued) {
+        if (t->sp>=STACK) trip("stack full");
+        push(value);
+    } else if (t->waits==VALUED) {
+        kitchen_line=t->yielded_at;
+        kitchen_op=YIELD_VALUE;
+        return fault("resumed without a value");
+    }
     return pc();
+}
+word resume_at(word next) { return enter(next,0,0); }
+word resume_value_at(word next) {
+    word value=integer(pop());
+    return enter(next,1,value);
 }
 word yield_at(word next) {
     task()->dest=next;
+    if (current) task()->waits=PLAIN;
     return current ? leave(YIELD) : next;
+}
+// Only a child resumed by sys21 may yield a value, and her parent needs room
+// for the word and the status.
+word yield_value_at(word next) {
+    Task *t=task();
+    if (!current) trip("only a child can yield a value");
+    word value=integer(pop());
+    if (!t->by_value) trip("value yield to a plain resume");
+    if (tasks[t->parent].sp+2>STACK) trip("parent stack full");
+    t->dest=next;
+    t->waits=VALUED;
+    t->yielded_at=kitchen_line;
+    yielded=value;
+    has_yielded=1;
+    return leave(YIELD);
 }
 word fail_at(word line) {
     if (!current) panic();

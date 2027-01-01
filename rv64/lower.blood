@@ -4,6 +4,7 @@ fn lower(p:Program) -> str fails { std.Malformed } {
     let ir = "declare void @push(i64)\ndeclare i64 @pop()\ndeclare i64 @integer(i64)\ndeclare void @text(ptr)\ndeclare void @op(i64,i64,i64)\n"
     ir.push("declare i64 @kitchen_catch() returns_twice\ndeclare void @begin_instruction(i64,i64,ptr)\n")
     ir.push("declare void @call_at(i64)\ndeclare i64 @return_to()\ndeclare i64 @resume_at(i64)\ndeclare i64 @yield_at(i64)\ndeclare i64 @fail_at(i64)\ndeclare void @panic() noreturn\n")
+    ir.push("declare i64 @yield_value_at(i64)\ndeclare i64 @resume_value_at(i64)\n")
     let labels = "define i64 @resolve(i64 %label) {\n  switch i64 %label, label %bad [\n"
     let targets = ""
     let n = p.code.len()
@@ -49,6 +50,7 @@ fn lower(p:Program) -> str fails { std.Malformed } {
             let action = match k {
                 10 => "return_to()", 28 => "resume_at(i64 $next)",
                 29 => "yield_at(i64 $next)", 30 => "fail_at(i64 $line)",
+                51 => "yield_value_at(i64 $next)", 52 => "resume_value_at(i64 $next)",
                 _ => fail std.Malformed { at:line.to_u64() },
             }
             ir.push("  %r$i = call i64 @$action\n  store i64 %r$i, ptr %dest\n  br label %dispatch\n")
