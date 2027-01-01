@@ -194,7 +194,7 @@ for opt in -O0 -O2; do
 done
 # A word each way through one turn, and every mismatch as a checked fault.
 "$work/meow" -a tests/value-yield.masm > "$work/value.meow"
-printf '%s\n' 5 2 0 7 0 5 2 0 -1 0 -1 -1 > "$work/value.expected"
+printf '%s\n' 5 2 0 7 0 0 99 0 99 5 2 0 -1 0 -1 -1 > "$work/value.expected"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/value.meow" > "$work/serial"
 cmp "$work/value.expected" "$work/serial"
 for opt in -O0 -O2; do

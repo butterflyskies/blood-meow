@@ -7,6 +7,9 @@
 # 3. A child resumed plainly tries sys20: she faults, -1.
 # 4. A fiber uses sys21 on a child waiting at a plain yield: the fiber
 #    faults, since nothing would receive the value, -1.
+# Between 1 and 2, and again once 2 has reused that slot, sys21 on the
+# finished first life's handle leaves exactly its answer 0 over a sentinel
+# 99. The value sent is gone, and the new life never sees it.
 num 1
 num 0
 sys2
@@ -20,11 +23,23 @@ global 0
 num 7
 sys21
 say
+num 99
+global 0
+num 3
+sys21
+say
+say
 
 num 1
 num 0
 sys2
 save 1
+num 99
+global 0
+num 3
+sys21
+say
+say
 global 1
 num 5
 sys21
