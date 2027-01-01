@@ -191,6 +191,35 @@ offset or a count below 0.
 | `bytes.same` | a a_offset b b_offset n → 1 if the n bytes match, else 0 |
 | `bytes.match` | buffer offset text → 1 if the text's bytes are there, else 0 (RV64) |
 
+[`fat16`](MEOW/lib/fat16.masm) adopts `bytes`. In the RV64 disk kitchen,
+the root can read a regular file of at most one sector:
+
+```text
+adopt "fat16"
+num 512
+bytes
+store 0
+load 0
+text "2026    TXT"
+call fat16.read
+say
+ret
+```
+
+`fat16.read` takes the caller's 512-byte buffer and an exact 11-byte
+short name (uppercase, space-padded, no dot). It returns the byte count
+0..512, -1 for no match, -2 for an invalid name length, unsupported
+geometry, malformed entry/chain or I/O failure, or -3 for a declared
+length above 512 (without walking that chain). Only the first count
+bytes are file data. The rest, or the entire buffer on failure, is
+scratch. Reuse the same buffer on the next call.
+
+Like [the scenic reader](MEOW/scenic.masm), this reads the fixed root
+of a small FAT16 superfloppy with 512-byte sectors, one sector per
+cluster, a 16-bit sector count, one or two FATs (reads the first),
+and up to 512 entries in whole root sectors. Empty files must have
+start cluster zero. The library does not validate file contents.
+
 ## Following a Blood Trail
 
 The trace and stats modes write the boot to stderr. Trace writes one JSON object

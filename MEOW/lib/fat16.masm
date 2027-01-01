@@ -1,0 +1,375 @@
+# RV64 disk root only. Read one regular file in the root of a small
+# FAT16 superfloppy (512 bytes per cluster, as in scenic.masm).
+adopt "bytes"
+
+# buffer (512 bytes) padded short name (11 bytes) -> length 0..512,
+# -1 not found, -2 bad volume/name or I/O error, -3 length exceeds 512.
+# Only [0, length) is file data. All other bytes, including the whole
+# buffer on error, are scratch. No allocations; the caller can reuse it.
+label fat16.read
+store 1
+store 0
+load 1
+num 10
+text_byte
+unless bad
+load 1
+num 11
+text_byte
+unless name_ok
+jump bad
+label name_ok
+load 0
+num 0
+read_sector
+unless bad
+load 0
+num 510
+call bytes.u16le
+num 43605
+eq
+unless bad
+load 0
+num 11
+call bytes.u16le
+num 512
+eq
+unless bad
+load 0
+num 13
+get
+num 1
+eq
+unless bad
+load 0
+num 19
+call bytes.u16le
+sectors
+eq
+unless bad
+# Neither a partition offset nor a large-volume sector count.
+load 0
+num 28
+call bytes.u32le
+add
+load 0
+num 32
+call bytes.u32le
+add
+add
+unless small
+jump bad
+
+# Locals 2 first FAT, 3 sectors/FAT, 4 root LBA, 5 data LBA,
+# 6 root entries remaining, 7 media descriptor.
+label small
+load 0
+num 14
+call bytes.u16le
+dup
+store 2
+unless bad
+load 0
+num 22
+call bytes.u16le
+dup
+store 3
+unless bad
+load 2
+load 3
+add
+store 4
+load 0
+num 16
+get
+num 1
+eq
+unless two
+jump root
+label two
+load 0
+num 16
+get
+num 2
+eq
+unless bad
+load 4
+load 3
+add
+store 4
+label root
+load 0
+num 17
+call bytes.u16le
+dup
+store 6
+num 513
+lt
+unless bad
+load 6
+unless bad
+load 4
+store 5
+label count
+load 6
+unless data
+num 15
+load 6
+lt
+unless bad
+load 6
+num 16
+sub
+store 6
+load 5
+num 1
+add
+store 5
+jump count
+
+# FAT16 starts at 4085 clusters. Reserve entries 0 and 1, exclude
+# cluster numbers >= FFF0, and require enough FAT entries for the disk.
+label data
+sectors
+load 5
+sub
+num 2
+add
+store 6
+num 4086
+load 6
+lt
+unless bad
+load 6
+num 65521
+lt
+unless bad
+load 3
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+load 6
+lt
+unless media
+jump bad
+label media
+load 0
+num 21
+get
+store 7
+load 7
+num 240
+eq
+unless fixed
+jump header
+label fixed
+num 247
+load 7
+lt
+unless bad
+label header
+load 0
+load 2
+read_sector
+unless bad
+load 0
+num 0
+get
+load 7
+eq
+unless bad
+load 0
+num 1
+get
+num 255
+eq
+unless bad
+load 0
+num 2
+call bytes.u16le
+num 65535
+eq
+unless bad
+
+# Scan the fixed root only. A zero byte ends it, even mid-sector.
+label scan
+load 4
+load 5
+lt
+unless missing
+load 0
+load 4
+read_sector
+unless bad
+num 0
+store 3
+label slot
+load 0
+load 3
+get
+store 7
+load 7
+unless missing
+load 7
+num 229
+eq
+unless live
+jump next
+label live
+load 0
+load 3
+load 1
+call bytes.match
+unless next
+# Regular files only: skip directories, volume labels, LFN slots
+# and reserved attributes. Accept 0..7 and 32..39.
+load 0
+load 3
+num 11
+add
+get
+store 7
+load 7
+num 8
+lt
+unless archive
+jump found
+label archive
+num 31
+load 7
+lt
+unless next
+load 7
+num 40
+lt
+unless next
+jump found
+label next
+load 3
+num 32
+add
+dup
+store 3
+num 512
+eq
+unless slot
+load 4
+num 1
+add
+store 4
+jump scan
+
+# Save the size and cluster before overwriting the directory sector.
+label found
+load 0
+load 3
+num 20
+add
+call bytes.u16le
+unless size
+jump bad
+label size
+load 0
+load 3
+num 28
+add
+call bytes.u32le
+store 7
+store 1
+load 7
+unless low
+jump large
+label low
+load 1
+num 513
+lt
+unless large
+load 0
+load 3
+num 26
+add
+call bytes.u16le
+store 4
+load 1
+unless empty
+num 1
+load 4
+lt
+unless bad
+load 4
+load 6
+lt
+unless bad
+
+# 256 entries per FAT sector. The low byte indexes an entry and
+# the high byte indexes a sector in the first copy of the FAT.
+load 0
+load 3
+num 26
+add
+get
+dup
+add
+store 7
+load 0
+load 0
+load 3
+num 27
+add
+get
+load 2
+add
+read_sector
+unless bad
+num 65527
+load 0
+load 7
+call bytes.u16le
+lt
+unless bad
+load 0
+load 5
+load 4
+add
+num 2
+sub
+read_sector
+unless bad
+load 1
+ret
+
+label empty
+load 4
+unless zero
+jump bad
+label zero
+num 0
+ret
+label missing
+num 0
+num 1
+sub
+ret
+label bad
+num 0
+num 2
+sub
+ret
+label large
+num 0
+num 3
+sub
+ret
