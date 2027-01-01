@@ -212,8 +212,9 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   512 instructions, 4096 decoded text bytes including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret. The root and
   ordinary fibers share 1,000,000 instructions between waits. The budget is
-  full again after a `sys4` or `sys10` that really put the hart to sleep. A
-  deadline already past, or a key already queued, gives nothing back.
+  full again after a `sys4` or `sys10` that reached WFI with no enabled
+  wake-up pending just before it. A deadline already past, or a key already
+  queued, gives nothing back.
   The fixed pools and trusted-input constraints above still apply.
 * call saves a continuation and supplies fresh locals on the same operand
   stack. fiber pops an initial value then a label, and returns a handle.

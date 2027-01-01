@@ -125,8 +125,8 @@ void kitchen_trap(void) {
 
 static void sleep_until(word deadline, word enabled);
 
-// Set when WFI began with no wake-up already due, so the hart really waited.
-// The loader reads and clears it to refill the shared instruction budget.
+// Set when no enabled wake-up was pending just before WFI. One can still arrive
+// between that look and WFI itself. The loader reads and clears it to refill the shared instruction budget.
 word kitchen_waited;
 
 void kitchen_idle(word deadline) {

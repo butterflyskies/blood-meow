@@ -317,9 +317,9 @@ printf 'still here\n' | cmp - "$work/serial"
 # The shared million is refilled by a real wait, and only that. The same work
 # must stop the kitchen if every deadline has already passed. Her own fuel
 # must run out at the same instruction either way: native has no shared limit.
-printf '%s\n' 1 -1 'line 61 (label): worker out of fuel' 'still here' > "$work/refill.expected"
+printf '%s\n' 1 -1 'line 67 (jump): worker out of fuel' 'still here' > "$work/refill.expected"
 sed 's/^sys10$/sys4\ndrop/' tests/refill.masm > "$work/refill-key.masm"
-sed 's/line 61/line 62/' "$work/refill.expected" > "$work/refill-key.expected"
+sed 's/line 67/line 68/' "$work/refill.expected" > "$work/refill-key.expected"
 for wait in refill refill-key; do
     masm=$work/refill-key.masm
     if [ "$wait" = refill ]; then masm=tests/refill.masm; fi
