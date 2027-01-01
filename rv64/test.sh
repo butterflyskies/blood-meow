@@ -82,7 +82,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused range must fail during decode, before the first say.
-for call in sys2 sys3 sys4; do
+for call in sys3 sys4; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -150,6 +150,41 @@ for opt in -O0 -O2; do
     timeout 10 sh rv64/boot.sh "$work/retained.elf" > "$work/serial"
     cmp "$work/retained.expected" "$work/serial"
 done
+# Isolated workers: both machines must report the same retained fault,
+# surviving sibling state, pool limits and exact isolation failures.
+overflow='line 85 (vector): out of collections'
+printf '%s\n' 1 1 1 41 -1 "$overflow" 42 0 1 43 0 73 -1 \
+    'line 65 (vector): out of collections' 73 "$overflow" 1 2 1 > "$work/shed.expected"
+printf '%s\n' \
+    -1 'line 28 (global): isolated worker cannot access globals' \
+    -1 'line 31 (save): isolated worker cannot access globals' \
+    -1 'line 36 (fiber): isolated worker cannot spawn' \
+    -1 'line 39 (resume): isolated worker cannot resume' \
+    -1 'line 44 (sys2): only the root may spawn an isolated worker' 73 > "$work/shed-isolation.expected"
+printf '%s\n' \
+    -1 'line 25 (resume): only the root may control an isolated worker' \
+    -1 'line 31 (sys7): only the root may control an isolated worker' 57 0 > "$work/shed-control.expected"
+for name in shed shed-isolation shed-control; do
+    "$work/meow" -a "tests/$name.masm" > "$work/$name.meow"
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
+    cmp "$work/$name.expected" "$work/serial"
+    sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
+    timeout 10 sh rv64/boot.sh "$work/$name.elf" > "$work/serial"
+    cmp "$work/$name.expected" "$work/serial"
+done
+# The root cannot pass a shared object as an isolated worker's argument.
+printf 'num 1\nvector\nsys2\ndrop\nret\nlabel 1\nret\n' > "$work/shed-arg.masm"
+"$work/meow" -a "$work/shed-arg.masm" > "$work/shed-arg.meow"
+sh rv64/build.sh "$work/shed-arg.meow" "$work/shed-arg.elf"
+printf '@fond:runtime\n@line:3\n' > "$work/shed-arg.expected"
+check_shed_arg() {
+    rc=0
+    timeout 10 sh rv64/boot.sh "$@" > "$work/serial" || rc=$?
+    test "$rc" = 1
+    sed -n '2,3p' "$work/serial" | cmp - "$work/shed-arg.expected"
+}
+check_shed_arg "$work/kitchen.bin" "$work/shed-arg.meow"
+check_shed_arg "$work/shed-arg.elf"
 # Arithmetic on text is checked in the compiled image too.
 "$work/meow" -a tests/child-add.masm > "$work/add.meow"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/add.meow" > "$work/add.expected"

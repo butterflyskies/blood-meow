@@ -25,16 +25,20 @@ enum { KEY=45 }; // sys14
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
-    word dest, sp, fp, parent, pid, active, closed, resumed_at, generation;
+    word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
 } Task;
 typedef struct { word len, kind, key[WIDTH], val[WIDTH]; } Object;
+// Arena 0 is shared by the root and ordinary fibers. Each isolated worker
+// owns its slot's arena; its only input is an integer and only status and
+// retained diagnostic strings can cross back to the root.
+typedef struct { word used; Object pool[OBJECTS]; } Arena;
 static Task tasks[TASKS];
-static Object pool[OBJECTS];
+static Arena arenas[TASKS];
 static Frame globals;
-static word current, children, used;
+static word current, children;
 
 static char *decimal(char *p, word x);
 
@@ -190,10 +194,14 @@ static void show(word x) {
     while (*s) uart((unsigned char)*s++);
 }
 
+static word arena_slot(void) { return task()->isolated ? current : 0; }
 static Object *object(word id) {
-    word n=id ^ KIND(id);
-    if (n >= used || pool[n].kind != KIND(id)) trip("invalid object or index");
-    return &pool[n];
+    word slot=arena_slot(), kind=KIND(id);
+    Arena *a=&arenas[slot];
+    word n=(id ^ kind) - slot*OBJECTS;
+    if ((kind!=VECTOR && kind!=TABLE) || n>=a->used || a->pool[n].kind!=kind)
+        trip("invalid object or index");
+    return &a->pool[n];
 }
 static word find(Object *o, word key) {
     if (o->kind == VECTOR) return key;
@@ -222,8 +230,27 @@ static word positive_pid(void) {
 static word inactive_child(word handle) {
     word child=handle ^ FIBER;
     if (KIND(handle)!=FIBER || !child || child>children) trip("expected fiber");
+    if (current && tasks[child].isolated && !tasks[child].closed)
+        trip("only the root may control an isolated worker");
     if (tasks[child].active) trip("generator already executing");
     return child;
+}
+
+static void spawn(word isolated) {
+    if (isolated && current) trip("only the root may spawn an isolated worker");
+    if (task()->isolated) trip("isolated worker cannot spawn");
+    word value=pop();
+    if (isolated) value=integer(value);
+    word label=pop();
+    word dest=resolve(isolated ? integer(label) : label);
+    if (dest==END) trip("no such label");
+    if (children+1 >= TASKS) trip("out of tasks");
+    Task *child=&tasks[++children];
+    child->generation=1;
+    child->isolated=isolated;
+    child->dest=dest;
+    child->stack[child->sp++]=value;
+    push(FIBER | children);
 }
 
 static int timed;
@@ -251,6 +278,10 @@ void op(word opcode, word arg, word line) {
         word id=integer(pop());
         if (id && id<=fond_count) text(fonds[id-1].diagnostic);
         else push(0);
+        return;
+    }
+    if (opcode==27 || opcode==33) {
+        spawn(opcode==33);
         return;
     }
     // Explicit scheduler events: globals and collection layout are private
@@ -288,6 +319,7 @@ void op(word opcode, word arg, word line) {
         return;
     }
     if (opcode >= 2 && opcode <= 5) {
+        if (opcode>=4 && t->isolated) trip("isolated worker cannot access globals");
         Frame *f=opcode < 4 ? &t->frames[t->fp] : &globals;
         if (arg >= SLOTS) trip("no such slot");
         word bit=1UL<<arg;
@@ -309,22 +341,14 @@ void op(word opcode, word arg, word line) {
     }
     if (opcode > 30) trip("unsupported system instruction");
     if (opcode==18 || opcode==19) {
-        if (used >= OBJECTS) trip("out of collections");
+        word slot=arena_slot();
+        Arena *a=&arenas[slot];
+        if (a->used >= OBJECTS) trip("out of collections");
         word tag=opcode==18 ? VECTOR : TABLE;
-        pool[used].kind=tag;
-        push(tag | used++);
-        return;
-    }
-    if (opcode==27) {
-        word value=pop();
-        word dest=resolve(pop());
-        if (dest==END) trip("no such label");
-        if (children+1 >= TASKS) trip("out of tasks");
-        Task *child=&tasks[++children];
-        child->generation=1;
-        child->dest=dest;
-        child->stack[child->sp++]=value;
-        push(FIBER | children);
+        Object *o=&a->pool[a->used];
+        o->len=0; // stale entries are unreachable until written again
+        o->kind=tag;
+        push(tag | (slot*OBJECTS + a->used++));
         return;
     }
     word value=opcode==21 ? pop() : 0;
@@ -372,7 +396,9 @@ static word leave(word reason) {
         t->active=0;
         t->closed=reason!=YIELD;
         if (t->pid) event(reason,t->pid);
-        current=t->parent;
+        word parent=t->parent;
+        if (t->isolated && reason!=YIELD) arenas[current].used=0;
+        current=parent;
         if (f) {
             // The child is already recorded. A parent without room for both
             // words faults at its own resume. Walk up without reentering trip.
@@ -395,6 +421,7 @@ word return_to(void) {
     return current ? leave(DONE) : END;
 }
 word resume_at(word next) {
+    if (task()->isolated) trip("isolated worker cannot resume");
     word child=inactive_child(pop());
     Task *parent=task(), *t=&tasks[child];
     if (t->closed) { push(0); return next; }
