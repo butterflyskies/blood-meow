@@ -15,7 +15,8 @@
 #
 # The line holds letter numbers: a is 1, z is 26, a space is 0. A word is
 # compared as one number: 32 times what came before, plus the next letter.
-# Six letters fit, so every word here has at most six.
+# Six letters fit, so a command or a cat has at most six. A program's name is
+# compared letter by letter and can be longer.
 sys8
 sys9
 save 4
@@ -624,8 +625,8 @@ unless 23
 num 97
 store 0
 jump 26
-# Ignore control keys. Small letters are 98 to 123 here. Any other key goes in
-# as letter 27, shown as ?, so that the line can't match anything by leaving
+# Ignore control keys. Small letters are 98 to 123 here, and digits are 49 to
+# 58. Any other key goes in as letter 27, shown as ?, so that the line can't match anything by leaving
 # out what was typed.
 label 23
 load 0

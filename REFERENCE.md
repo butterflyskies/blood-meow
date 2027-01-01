@@ -159,7 +159,7 @@ branches and calls. Returns and fiber changes dispatch by saved continuation.
 Freestanding C helpers provide tagged values, fixed storage, fiber state,
 tracing, serial output and the QEMU finisher. Julia owns the process table,
 scheduling, cancellation, fault handling and reaping. Cooperative only; no
-preemption, memory isolation or general-purpose OS services.
+timer preemption, memory isolation or general-purpose OS services.
 
 This is a trusted Julia demo profile, **not a sandbox**. Use small integers
 (32-bit including intermediate results), integer tests and keys, NUL-free
@@ -274,14 +274,17 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys18 | fiber → endpoint | The live fiber's endpoint (RV64 root only) |
 | sys19 | holder index endpoint → | Put that endpoint in the holder's send right at index 1 to 4, replacing what was there. The holder is a live fiber, or 0 for the root itself (RV64 root only) |
 | sys20 | integer → integer | Yield the integer to the parent and wait; continue with the integer the parent sends (RV64 child only) |
-| sys21 | fiber integer → integer 2, or 1, 0, diagnostic -1 | Resume the fiber, sending the integer. Status 2 means she yielded one with `sys20`; the rest are as for `resume` (RV64) |
+| sys21 | fiber integer → integer 2, or 3, 1, 0, diagnostic -1 | Resume the fiber, sending the integer. Status 2 means she yielded one with `sys20`, 3 that her slice ran out (see Slices); the rest are as for `resume` (RV64) |
 | sys32 | → count | Number of images including the root (RV64) |
 | sys33 | index → name or 0 | Immutable image name, or 0 if absent (RV64) |
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 | sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
+| sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 
-**Words through a turn (RV64).** `yield` and `resume` are unchanged.
+**Words through a turn (RV64).** `yield` and `resume` keep their meaning.
+Without slices (`sys37`, below) `resume` returns only 1, 0 or -1; with
+them it can also return 3, or the `integer 2` of a cut `sys21` turn.
 Both directions carry one integer, for every fiber, not only isolated
 workers: a handle or string is refused as with any other integer operand.
 `sys21` sends a value into the turn it starts: a child waiting in `sys20`
@@ -299,6 +302,18 @@ the next call. After **2** she is waiting for a value: use `sys21`. After
 **1** she yielded plainly: use `resume`. A root that sends `sys21` to a cat
 who napped with a plain `yield` faults itself, and a root fault ends the
 boot.
+
+**Slices (RV64).** After `n sys37`, an isolated worker's turn ends once she
+has run n instructions, even if she never yields. The cut comes before her
+next instruction starts, and the parent's `resume` or `sys21` returns **3**.
+Resume her with plain `resume`: the turn goes on where it stopped, and the
+instruction she hadn't started runs first. A turn begun with `sys21` can
+still answer with `sys20`, so plain `resume` can then return `integer 2`
+as well as 3. `sys21` to a cut-off cat is the caller's fault, like `sys21`
+after a plain `yield`. Each turn starts a fresh slice,
+and fuel still limits her whole life. The root and ordinary fibers are
+never cut off. This is preemption by instruction count in the runtime, not
+by a hardware timer.
 
 `rv64/talk_lives.py` holds random conversations between the root and up to
 eight cats on the host build of the kitchen, and checks every line against a
@@ -371,9 +386,10 @@ lines keep full 64-bit ticks.
 The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
 with global MIE clear across WFI so an alarm cannot be handled just before
 the hart goes to sleep. The delivery window after WFI lets the machine trap
-acknowledge the alarm and return. Unexpected traps panic. There is no
-preemption: an ordinary fiber that never yields can monopolize a native image
-or exhaust the kitchen’s shared budget.
+acknowledge the alarm and return. Unexpected traps panic. The one-shot wake
+alarm doesn't preempt ordinary fibers: an ordinary fiber that never yields can monopolize a
+native image or exhaust the kitchen’s shared budget. Isolated workers can
+be cut off by instruction count with `sys37`.
 
 **Faults in a cat.** A checked fault in a cat other than the root, such as an
 empty stack, a bad handle, a full collection or an unset slot, ends that cat

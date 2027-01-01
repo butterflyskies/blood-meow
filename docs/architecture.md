@@ -39,7 +39,10 @@ authority to decide admission requests, turns, deadlines and recovery.
 The [archive example](../tests/archive/supervisor.masm) is scripted.
 Launching an image creates a suspended worker; it does not schedule it.
 `resume` returns 1 on yield, 0 on completion and a diagnostic followed by
-−1 on a contained fault. A root fault ends the boot.
+−1 on a contained fault. A root fault ends the boot. If the root has set a
+slice (`sys37`), an isolated worker's turn can also end with 3, cut off
+before her next instruction, and continuing a cut `sys21` turn can return
+her answer under 2.
 
 ## 3. Who can do what?
 
@@ -61,8 +64,9 @@ Launching an image creates a suspended worker; it does not schedule it.
   no mail or rights and a fresh worker arena. An old handle resumes to 0.
 - **Time:** 4,096 instructions per isolated life on either path. Kitchen
   root and ordinary fibers share a million between qualifying waits; AOT
-  has no shared limit. Fuel is not preemption. An alarm wakes the hart;
-  MEOW still chooses the next task.
+  has no shared limit. Fuel is not preemption; an opt-in slice (`sys37`)
+  is, by instruction count. An alarm wakes the hart; MEOW still chooses the
+  next task.
 - **Evidence:** each live child reserves one of 16 Fond records. A fault
   converts the reservation into a kept record outside the slot. Only
   explicit retirement frees it. A record is not a copy of the whole arena.

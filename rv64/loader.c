@@ -98,14 +98,15 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14, 16..21 and 32..36.
-            if (k==46 || (k>52 && (k<IMAGE_COUNT || k>67))) {
+            // Workload sys0..14, 16..21 and 32..37.
+            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>68));
 #ifdef USER_SLICES
-                if (n!=240) panic();
-#else
-                panic();
+            if (n==240) unsupported=0;
 #endif
-            }
+#ifdef MEOW_DISK
+            if (n>=224 && n<=229) unsupported=0;
+#endif
+            if (unsupported) panic();
         }
         word a=0;
         if (k==1) a=literal(im,line,stop);
@@ -131,7 +132,7 @@ static void decode(const byte *p, const byte *end) {
 
 extern _Noreturn void trip(const char *why);
 extern word kitchen_catch(void) __attribute__((returns_twice));
-extern void begin_instruction(word line, word opcode, word *shared_fuel);
+extern void begin_instruction(word line, word opcode, word *shared_fuel, word here);
 // Shared by the root and ordinary fibers. It limits work between waits, not a
 // whole boot. Isolated workers have their own and get nothing back here.
 static word fuel=FUEL;
@@ -141,6 +142,9 @@ extern word integer(word x);
 
 #ifdef USER_SLICES
 #include "protection/slices.h"
+#endif
+#ifdef MEOW_DISK
+#include "disk/buffer.h"
 #endif
 
 void julia(const void *dtb) {
@@ -169,7 +173,7 @@ void julia(const void *dtb) {
         }
         const struct instruction *ins=&im->code[offset];
         ++ip;
-        begin_instruction(ins->line,ins->opcode,&fuel);
+        begin_instruction(ins->line,ins->opcode,&fuel,ip-1);
         word a=ins->arg, x, y;
         switch (ins->opcode) {
         case 0: push(a); break;
@@ -202,6 +206,13 @@ void julia(const void *dtb) {
         case 31+240:
             require_root();
             slice(integer(pop()));
+            break;
+#endif
+#ifdef MEOW_DISK
+        case 31+224: case 31+225: case 31+226:
+        case 31+227: case 31+228: case 31+229:
+            require_root();
+            disk_op(ins->opcode-31);
             break;
 #endif
         case IMAGE_START:
