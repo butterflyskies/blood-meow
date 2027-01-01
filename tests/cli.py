@@ -178,7 +178,7 @@ for names, mode, other in ((workload_names, "--workload", "--probe"),
         assert run("-a", source).stdout == numeric.read_bytes()
     for name in names.values():
         source.write_text(name + "\n")
-        assert f"line 1: {name} belongs to {mode}".encode() in run("-a", other, source, reject=True).stderr
+        assert f"{source}:1: {name} belongs to {mode}".encode() in run("-a", other, source, reject=True).stderr
         if other == "--workload":
             run("-a", source, reject=True)
         source.write_text(name + " 1\n")
@@ -232,5 +232,21 @@ for name, program in {
     for mode in ("trace", "stats"):
         rejected = run(mode, marker, bad, reject=True)
         assert b"invalid probe" in rejected.stderr, rejected.stderr
+
+# Explicit mode and optional library directory are independent. A library
+# inherits the caller's vocabulary; a misplaced name points at its own file.
+shelf = work / "symbolic"
+shelf.mkdir(exist_ok=True)
+recipe = work / "caller.masm"
+recipe.write_text('adopt "timer"\ncall timer.read\nret\n')
+library = shelf / "timer.masm"
+for mode, other, mnemonic in (("--workload", "--probe", "ticks"),
+                              ("--probe", "--workload", "event_tag")):
+    library.write_text(f"label timer.read\n{mnemonic}\nret\n")
+    named = run("-a", mode, recipe, shelf).stdout
+    err = run("-a", other, recipe, shelf, reject=True).stderr
+    assert f"{library}:2: {mnemonic} belongs to {mode}".encode() in err, err
+    library.write_text("label timer.read\nsys9\nret\n")
+    assert named == run("-a", mode, recipe, shelf).stdout
 
 print("PASS CLI: boot, round trips, 26 scheduler events, wait stats, bpfel bytes, verifier refusals")

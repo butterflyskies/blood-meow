@@ -18,10 +18,10 @@ BLOOD
 awk -f "$here/../parser/syscalls.awk" "$here/../parser/syscalls.tsv" >> main.blood
 cat "$here/../parser/parser.blood" "$here/../parser/assembler.blood" "$here/vm.blood" >> main.blood
 cat >> main.blood <<'BLOOD'
-pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, WrongVocabulary } {
+pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Stray } {
     let args = std.os.args()
     let boot = args.len() > 0
-    let src = if boot { std.sys.Fs.read_text(args[0])? } else { assemble(std.sys.Fs.read_text("sample.masm")?, false)? }
+    let src = if boot { std.sys.Fs.read_text(args[0])? } else { assemble([Recipe { name:"", path:"sample.masm", text:std.sys.Fs.read_text("sample.masm")?, adopts:[] }], false)? }
     let t = Trace { result:std.bytes.Bytes.new(), events:"" }
     let message = execute(parse(src)?,if boot { 1000000 } else { 100 },mut t)?
     std.sys.Stdio.write_out(t.result)?
