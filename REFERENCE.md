@@ -159,7 +159,8 @@ VM, though the wording can differ. Nothing the child changed is rolled
 back. A parent with no room for those two words faults instead, at its own
 `resume`. A fault in the root panics, as do fuel exhaustion and traps.
 Limits: 8 task slots including main, 8 frames and 32 operands per task,
-8 slots per frame, 16 collections of 16 entries, no reclamation.
+8 slots per frame, 16 collections of 16 entries per pool. Ordinary fibers share
+one pool with the root; those objects last until reboot.
 The guest records up to 256 events and prints @kind:pid:cycle after boot;
 the counter is guest rdcycle, **not nanoseconds**. No wall-time claim.
 
@@ -235,6 +236,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | --- | --- | --- |
 | sys0 | diagnostic → fault-number slot generation | Identify a retained diagnostic by handle, not by text (RV64 root only) |
 | sys1 | fault-number → diagnostic or 0 | Retrieve a retained diagnostic by boot-local number (RV64 root only) |
+| sys2 | label integer → fiber | Create an isolated worker (RV64 root only); resume it separately |
 | sys5 | pid → | Announce enqueue (hosted and RV64) |
 | sys6 | pid → | Announce cancellation (hosted and RV64) |
 | sys7 | pid fiber → fiber | Bind a PID for subsequent transitions (hosted and RV64) |
@@ -281,7 +283,20 @@ The table holds 16 faults, more than the seven children possible today.
 There is no guest restart yet: each child is generation 1. Future slot reuse
 must budget for retained records before admitting another life. These calls
 do not emit a serial dump or alter the terminal format. The hosted VM and
-`meow rehearse` do not accept these calls; workload sys2–sys4 remain unused.
+`meow rehearse` do not accept these calls; workload sys3 and sys4 remain unused.
+
+**Shedding (RV64).** Use `sys2` in place of `fiber` when the worker needs
+only a signed 32-bit starting value. Only the root can create, bind or
+resume a live isolated worker. The worker can use its own locals, vectors
+and maps, but cannot read or write globals, spawn children or resume another
+task. These restrictions keep collection handles inside the worker. Its
+private pool survives a yield. On return or fault the guest resets the pool
+after recording any Fond, before delivering the result. Raw stack words
+in a Fond are evidence, not a way to recover an old collection.
+
+This isolates collection lifetimes, not I/O, the instruction budget or
+hardware. Ordinary `fiber` still shares objects and globals. A root that
+passes a handle as the initial value to `sys2` faults at admission.
 
 **Terminal Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
 
