@@ -126,6 +126,8 @@ static void describe_fault(const char *why) {
     char num[22], sys[24];
     *decimal(num,kitchen_line)=0;
     if (kitchen_op<=30) parts[3]=names[kitchen_op];
+    else if (kitchen_op==EMIT) parts[3]="emit";
+    else if (kitchen_op==LT) parts[3]="lt";
     else {
         char *q=sys;
         for (const char *s="sys"; *s;) *q++=*s++;

@@ -19,3 +19,49 @@ for opt in -O0 -O2; do
     cmp "$work/bytes.expected" "$work/bytes.out"
 done
 echo 'PASS emit and lt: all 256 bytes and signed extremes on host, kitchen and AOT'
+
+# Each bad instruction faults its own child. No output byte may escape.
+cat > "$work/bad-bytes.masm" <<'MASM'
+num 1
+num 256
+fiber
+resume
+say
+say
+num 1
+num 0
+num 1
+sub
+fiber
+resume
+say
+say
+num 2
+num 0
+fiber
+resume
+say
+say
+ret
+label 1
+emit
+ret
+label 2
+vector
+lt
+ret
+MASM
+"$work/meow" -a "$work/bad-bytes.masm" > "$work/bad-bytes.meow"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/bad-bytes.meow" > "$work/bad.out"
+cat > "$work/bad.expected" <<'OUT'
+-1
+line 23 (emit): expected byte
+-1
+line 23 (emit): expected byte
+-1
+line 27 (lt): integer out of range
+OUT
+cmp "$work/bad.expected" "$work/bad.out"
+sh rv64/build.sh "$work/bad-bytes.meow" "$work/bad.elf"
+timeout 10 sh rv64/boot.sh "$work/bad.elf" > "$work/bad.out"
+cmp "$work/bad.expected" "$work/bad.out"

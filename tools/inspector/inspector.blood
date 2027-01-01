@@ -28,7 +28,7 @@ fn inspect(p: Program) -> str {
 // Returns why it didn't finish, or "".
 fn rehearse(p: Program) -> str needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
     for row in p.code {
-        if row.op > 30 && (row.op < 36 || row.op > 38) {
+        if row.op > 30 && (row.op < 36 || row.op > 38) && row.op != 69 && row.op != 70 {
             return "line ${row.line}: wants a call it wasn't given at the door (${op_name(row.op)})"
         }
     }
