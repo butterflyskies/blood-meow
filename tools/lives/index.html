@@ -8,7 +8,7 @@
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#f6ecec;--dim:#b79a9d;--rim:#43262b;--red:#ff4d5e;--deep:#dc143c;--mint:#7fe3b4;--bg:#120809;--panel:#1c0e11}
-body{margin:0;background:radial-gradient(ellipse at 50% -10%,#dc143c33,transparent 55%),var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#dc143c33,transparent 55%) no-repeat,var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:24px 14px 48px}
 h1{font-size:clamp(28px,8vw,44px);line-height:1.1;letter-spacing:-1px;margin:0 0 8px}
 p{margin:0 0 12px}.dim,small{color:var(--dim)}a{color:#ff9aa5}
@@ -42,7 +42,7 @@ details{margin-top:18px}summary{cursor:pointer}
 <main>
 <h1>Crash a cat</h1>
 <p>One cat is in charge, one is working, and one is asleep. When the worker falls off the table, you decide if she gets another life.</p>
-<div id="scene" class="asleep"><svg viewBox="0 0 410 222" role="img" aria-label="Three cats in a kitchen: one in charge, one at work on a table, one asleep">
+<div id="scene" class="asleep"><svg viewBox="0 0 410 222" role="img" id="picture">
 <defs><path id="sit" d="M14 60V34Q6 26 8 8l11 8h12L42 8q2 18-6 26 14 8 12 26 10 0 10-12 0-8-6-10 14-2 13 12 0 14-17 14H14Z"/><g id="loaf"><path class="cat" d="M4 42q-2-28 30-28h22l5-12 8 9h7l8-8q6 20-2 30-4 9-16 9Z"/><path class="eye" d="M62 24q3 3 6 0M73 24q3 3 6 0"/></g></defs>
 <g transform="translate(22 142)"><use href="#sit" class="cat"/><path class="eye" d="M19 24v3M31 24v3"/><text x="32" y="76">in charge</text></g>
 <g transform="translate(58 96)"><rect x="-15" y="-15" width="30" height="24" rx="6" fill="#2a1519" stroke="#5b333a"/><text y="2" style="fill:var(--ink);font-size:14px">7</text></g>
@@ -56,7 +56,7 @@ details{margin-top:18px}summary{cursor:pointer}
 <ol id="fond" aria-label="Crash reports she left"></ol>
 <section id="end" hidden><h2>One word decided that</h2><p>Both runs use the same kernel, the same cats and the same crash. Only the number of retries is different, and it’s written in the recipe, not the kernel:</p>
 <div class="pick"><code data-run="restart">meow MeoW</code><span>nine more tries</span><code data-run="decline">meow meow</code><span>none</span></div><p class="dim" id="late"></p></section>
-<details><summary>The real recording</summary><p class="dim" style="margin-top:10px">This page replays what the machine sent down its serial line, recorded on 64-bit RISC-V in QEMU. Lines with @ are events: what happened, to which cat, and when, in tenths of a microsecond. The replay is slowed down a lot: all ten lives took about 55 microseconds.</p><pre id="raw" tabindex="0"></pre></details>
+<details><summary>The real recording</summary><p class="dim" style="margin-top:10px">This page replays what the machine sent down its serial line, recorded on 64-bit RISC-V in QEMU. The two lines starting <code>@clock</code> and <code>@enqueue</code> say how to read what follows. Each line like <code>@4:1:962</code> is an event: what happened, to which cat, and when, in tenths of a microsecond. <span id="pace"></span></p><pre id="raw" tabindex="0"></pre></details>
 <p class="dim" style="margin-top:22px"><a href="../../">More cats</a> · <a href="https://github.com/butterflyskies/blood-meow/blob/main/tests/nine-lives.masm">Read the recipe</a></p>
 </main>
 <script>
@@ -212,12 +212,15 @@ if (typeof document !== "undefined") {
   const say = (big,small="") => { $("say").firstChild.textContent = big; $("say").lastChild.textContent = small; };
   const buttons = (...list) => $("buttons").replaceChildren(...list.map(([text,onclick,big])=>Object.assign(document.createElement("button"),{textContent:text,onclick,className:big?"big":""})));
   const micro = tick => (tick/10).toLocaleString("en",{maximumFractionDigits:1})+" µs";
-  const only = policy => { for (const e of document.querySelectorAll("[data-run]")) e.classList.toggle("now",e.dataset.run===policy); $("raw").textContent = RUNS[policy]; };
-  async function arrive() { worker.style.transition="none"; worker.setAttribute("class","away"); worker.getBoundingClientRect(); worker.style.transition=""; await wait(60); worker.removeAttribute("class"); await wait(calm?60:330); }
-  function fall(life) { worker.setAttribute("class","fell"); const li=document.createElement("li"); li.textContent="🍳 "+life.fault; li.title=li.ariaLabel=`Crash ${life.fault}: ${life.report}`; $("fond").append(li); }
+  const PACE = {restart:"The replay is slowed down a lot: all ten lives took about 55 microseconds.",decline:"The replay is slowed down a lot: she crashed about 5 microseconds in."};
+  // What the picture shows, for anyone who can't see it.
+  const picture = (she,sleeper="asleep") => $("picture").setAttribute("aria-label",`Three cats in a kitchen: one in charge, one ${she}, one ${sleeper}`);
+  const only = policy => { for (const e of document.querySelectorAll("[data-run]")) e.classList.toggle("now",e.dataset.run===policy); $("raw").textContent = RUNS[policy]; $("pace").textContent = PACE[policy]; };
+  async function arrive() { worker.style.transition="none"; worker.setAttribute("class","away"); worker.getBoundingClientRect(); worker.style.transition=""; await wait(60); worker.removeAttribute("class"); picture("at work on a table"); await wait(calm?60:330); }
+  function fall(life) { worker.setAttribute("class","fell"); picture("fallen on the floor"); const li=document.createElement("li"); li.textContent="🍳 "+life.fault; li.title=li.ariaLabel=`Crash ${life.fault}: ${life.report}`; $("fond").append(li); }
   async function begin() {
     buttons(); $("end").hidden = true; $("fond").replaceChildren(); scene.className="asleep"; only("restart");
-    say("She’s back at work","Nobody has fallen off anything yet.");
+    say("She’s hard at work","Nobody has fallen off anything yet.");
     await arrive(); buttons(["Crash a cat",crash,true]);
   }
   async function crash() {
@@ -234,9 +237,9 @@ if (typeof document !== "undefined") {
       if (life.done) { say("Life 10, and she finished her work","Nine falls, and she still got up."); await wait(1500); break; }
       await wait(Math.max(160,620-70*i)); fall(life); say(`Life ${i+1}: down again`,`${life.report}, after ${micro(life.tick)}`); await wait(Math.max(420,1000-90*i));
     }
-    if (policy === "decline") { worker.setAttribute("class","rests"); say("She’s allowed to stop","The cat in charge wrote it down and let her rest."); await wait(1700); }
+    if (policy === "decline") { worker.setAttribute("class","rests"); picture("curled up on the floor"); say("She’s allowed to stop","The cat in charge wrote it down and let her rest."); await wait(1700); }
     say("Meanwhile…","The sleeper’s alarm was set for 100 milliseconds the whole time."); await wait(1700);
-    scene.className="awake"; say("She woke up right on time","Nobody disturbed her.");
+    scene.className="awake"; picture(policy==="decline" ? "curled up on the floor" : "at work on a table","awake"); say("She woke up right on time","Nobody disturbed her.");
     $("late").textContent = `The sleeper woke ${micro(late)} after her alarm. The cat in charge still had her ${kept}, and could still read the first crash report: “${first.report}”.`;
     $("end").hidden = false; const other = policy==="restart" ? "decline" : "restart";
     buttons(["Start again",begin,true],[policy==="restart" ? "What if she rests instead?" : "What if she gets up?",async()=>{ await begin(); await crash(); await play(other); }]);
