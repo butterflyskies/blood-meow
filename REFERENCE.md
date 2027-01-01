@@ -362,7 +362,7 @@ VM, though the wording can differ. Nothing the child changed is rolled
 back. A parent with no room for those two words faults instead, at its own
 `resume`. A root fault or a machine trap panics. An isolated worker that
 runs out of fuel faults like any other child.
-Limits: 8 task slots including main, 8 frames and 32 operands per task,
+Limits: 12 task slots including main, 8 frames and 32 operands per task,
 8 slots per frame, 16 collections of 16 entries per pool, and 4 byte buffers
 of up to 1024 bytes per pool (a fifth `bytes` faults: `out of byte buffers`).
 Ordinary fibers share one pool with the root; those objects last until reboot.

@@ -1,0 +1,38 @@
+# Twelve task slots, root included (#100). Ten children yield and stay
+# alive. An eleventh takes the last slot and asks for one more, which is
+# refused; her fault comes back to the root, and the boot goes on.
+num 10
+store 0
+label 10
+load 0
+unless 11
+num 20
+num 0
+fiber
+resume
+say
+load 0
+num 1
+sub
+store 0
+jump 10
+label 11
+num 21
+num 0
+fiber
+resume
+say
+say
+text "still here"
+say
+ret
+label 20
+drop
+yield
+ret
+label 21
+drop
+num 20
+num 0
+fiber
+ret

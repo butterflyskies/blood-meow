@@ -506,7 +506,11 @@ printf '%s\n' 0 7 'still here' > "$work/ret.expected"
 printf '%s\n' 0 0 -1 2 1 1 0 0 fresh 0 'still here' > "$work/reuse.expected"
 "$work/meow" -a tests/reserved.masm > "$work/reserved.meow"
 printf '%s\n' -1 'line 46 (fail): parent gives up' 'line 50 (fiber): out of tasks' 'line 46 (fail): parent gives up' 0 > "$work/reserved.expected"
-for name in yield ret nested nestedfail reuse reserved; do
+# Twelve slots, root included: the thirteenth is refused (#100).
+"$work/meow" -a tests/slot-full.masm > "$work/full.meow"
+{ for i in 1 2 3 4 5 6 7 8 9 10; do echo 1; done
+  printf '%s\n' -1 'line 34 (fiber): out of tasks' 'still here'; } > "$work/full.expected"
+for name in yield ret nested nestedfail reuse reserved full; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
     cmp "$work/$name.expected" "$work/serial"
     sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"
