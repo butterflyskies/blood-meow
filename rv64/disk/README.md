@@ -64,10 +64,19 @@ zeroed 512-byte scratch buffer, not a handle or a physical address.
 | sys227 | sector → success bit (read into scratch) |
 | sys228 | sector → success bit (write from scratch) |
 | sys229 | → success bit (flush) |
+| sys230 | bytes sector → success bit (read into that buffer) |
+| sys231 | bytes sector → success bit (write from that buffer) |
 
 Indices outside 0..511 and bytes outside 0..255 fault. An invalid sector
 returns 0. A failed read leaves scratch unchanged. A new boot starts empty.
 No driver initialization is needed for byte access alone.
+
+`sys230` and `sys231` take a root buffer made with `bytes` instead of the
+scratch, so a recipe can hold several sectors at once (a FAT sector and a
+data sector, say). The buffer must be exactly 512 bytes: any other size
+returns 0 and changes neither buffer nor disk. The driver still copies
+through its own DMA buffer; the device never sees the caller's buffer.
+`sys227`/`sys228` and the scratch are unchanged.
 
 ## The scenic route: read a fragmented file
 
