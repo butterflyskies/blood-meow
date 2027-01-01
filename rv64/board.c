@@ -108,10 +108,12 @@ void kitchen_trap(void) {
     }
     if (cause == ((1UL << 63) | 11)) {
         // A byte is waiting. Leave it in the UART for key() and stop listening.
+        // The hart is awake either way, so close the idle interval like an alarm.
         unsigned int source = PLIC_CLAIM;
         PLIC_CLAIM = source;
         __asm__ volatile (".option push\n.option arch,+zicsr\ncsrw mie, zero\n.option pop"
                           ::: "memory");
+        event(8, 0);
         return;
     }
     if (kitchen_now() < MTIMECMP) return; // stale pending bit after rearm

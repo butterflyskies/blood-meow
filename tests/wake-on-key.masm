@@ -18,4 +18,9 @@ sub
 sys9
 sys11
 say
+# Idle once more, so the trace shows the key closed the first idle interval.
+sys9
+num 100000
+add
+sys10
 ret

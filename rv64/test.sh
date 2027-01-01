@@ -141,7 +141,11 @@ cmp "$work/child.expected" "$work/serial"
 # typed during the wait ends it early. The last needs real time, not icount.
 "$work/meow" -a tests/wake-on-key.masm > "$work/wake.meow"
 sh rv64/build.sh "$work/wake.meow" "$work/wake.elf"
-first3() { head -n 3 "$work/serial" | tr '\n' ' ' | grep -qx -- "$1"; }
+# Every idle (@9:0) is closed by a wake (@8:0) before the next one starts.
+first3() {
+    head -n 3 "$work/serial" | tr '\n' ' ' | grep -qx -- "$1"
+    grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' | grep -qx -- '\(@9:0:@8:0:\)\{2\}'
+}
 woken() {
     timed_boot "$@" < /dev/null; first3 '-1 -1 1 '
     printf k | timed_boot "$@"; first3 '107 -1 1 '
