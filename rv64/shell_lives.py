@@ -211,23 +211,26 @@ EVERYTHING = [(wait, command, times, pause, None) for wait, command, times, paus
 RARE = ["worn out by a pat", "worn out in a nap", "jobs wait for the line", "job done", "job crashed",
         "job stopped", "no room", "old report let go"]
 
+FULL = ", and the keyboard is full"
+
 def evening(shell, library, steps):
     """-> the model at the end, and what happened in words"""
     model, words = Shell(shell, library), []
     for wait, command, times, pause, slip in steps:
         model.wait(wait)
+        if len(model.keys) >= ENOUGH: words.append(f"  wait {wait} s{FULL}"); break
         # A bare kill means the oldest job there is, or else one that isn't there.
         if command == "kill": command = f"kill {min((job[0] for job in model.jobs if job), default=model.last+1)}"
         before, typed = model.breaths, 0
         while typed < times and len(model.keys) < ENOUGH:
             model.type(command, *((None, None) if typed else (pause, slip))); typed += 1
-        line = (f"wait {wait} s, " if wait else "")+command+(f" x{typed}" if typed != 1 else "")
+        line = (f"wait {wait} s, " if wait else "")+command+(f" x{typed}" if typed > 1 else "")
         if pause: line += f", pausing {pause[1]} s before letter {pause[0] % len(command)+1}"
         if slip is not None: line += f", with a typo at letter {slip % len(command)+1}"
         # Too much typing with no pause at all ends the shell, and that's documented.
         if model.breaths > before: line += f", and {model.breaths-before} s to let the shell catch up"
+        if len(model.keys) >= ENOUGH: words.append("  "+line+FULL); break
         words.append("  "+line)
-        if len(model.keys) >= ENOUGH: words.append("  (and that filled the keyboard)"); break
     for command in ("cats", "ps", "report", "uptime", "quit"): model.type(command)
     return model, "\n".join(words)
 
