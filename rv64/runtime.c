@@ -17,6 +17,7 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
+enum { POST=47, TAKE=48, ENDPOINT=49 }; // sys16, sys17, sys18
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
 #define TABLE  (0x83UL << 56)
@@ -30,6 +31,7 @@ typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
     word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated, in_use;
     word fuel;
+    word mail, has_mail; // one integer, posted by anyone holding this life's endpoint
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -304,6 +306,7 @@ static word admit(void) {
     t->isolated=0;
     t->frames[0].valid=0;
     t->diagnostic[0]=0;
+    t->has_mail=0;
     t->generation++;
     t->in_use=1;
     live++;
@@ -314,6 +317,7 @@ static word admit(void) {
 // its reservation and, if isolated, its private collections.
 static void release(word slot) {
     if (tasks[slot].isolated) arenas[slot].used=0;
+    tasks[slot].has_mail=0; // nothing posted to this life reaches the next
     tasks[slot].in_use=0;
     live--;
 }
@@ -436,6 +440,35 @@ void op(word opcode, word arg, word line) {
     }
     if (opcode==KEY) {
         push(key());
+        return;
+    }
+    // An endpoint is a live fiber's generation<<8 | slot as a positive
+    // integer, so the root can hand it to a worker. A stale one is refused:
+    // the same rule as handles, so a replacement never gets an old life's mail.
+    if (opcode==ENDPOINT) {
+        if (current) trip("only the root may make an endpoint");
+        int finished;
+        word child=inactive_child(pop(),&finished);
+        if (finished) trip("expected live fiber");
+        if (tasks[child].generation > 0x7fffffUL) trip("out of endpoint numbers");
+        push(tasks[child].generation<<8 | child);
+        return;
+    }
+    if (opcode==POST) {
+        word value=integer(pop()), e=integer(pop());
+        if (e > 0x7fffffffUL || !(e & 0xff)) trip("expected endpoint");
+        word slot=e & 0xff;
+        int ok=slot<=children && tasks[slot].in_use && !tasks[slot].closed
+            && tasks[slot].generation==e>>8 && !tasks[slot].has_mail;
+        if (ok) { tasks[slot].mail=value; tasks[slot].has_mail=1; }
+        push(ok);
+        return;
+    }
+    if (opcode==TAKE) {
+        // Check for room first: a take that can't push both words keeps the mail.
+        if (t->sp+(t->has_mail ? 2 : 1) > STACK) trip("stack full");
+        if (t->has_mail) { t->has_mail=0; push(t->mail); push(1); }
+        else push(0);
         return;
     }
     if (opcode > 30) trip("unsupported system instruction");

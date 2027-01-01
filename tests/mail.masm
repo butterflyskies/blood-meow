@@ -1,0 +1,73 @@
+# One integer between isolated workers, by endpoint. Queue 7 for the first
+# receiver, crash her, start a replacement in the same slot, then send 8:
+# the new cat gets only 8, and the old endpoint is refused.
+# Globals: 0 receiver, 1 her endpoint, 2 sender.
+num 1
+num 0
+sys2
+save 0
+global 0
+resume
+drop
+global 0
+sys18
+save 1
+num 2
+global 1
+sys2
+save 2
+global 2
+resume
+drop
+global 0
+resume
+say
+drop
+num 1
+num 1
+sys2
+save 0
+global 2
+resume
+say
+global 0
+sys18
+num 8
+sys16
+say
+global 0
+resume
+say
+ret
+
+# Receiver. Given 0: wait once, then crash with her mail unread.
+# Given 1: take, and take again from the empty mailbox.
+label 1
+unless 3
+sys17
+say
+say
+sys17
+say
+ret
+label 3
+yield
+text "crash"
+fail
+
+# Sender, given the first receiver's endpoint: 7 is delivered, 9 finds the
+# mailbox full, and 8 after the restart finds the endpoint stale.
+label 2
+dup
+num 7
+sys16
+say
+dup
+num 9
+sys16
+say
+yield
+num 8
+sys16
+say
+ret
