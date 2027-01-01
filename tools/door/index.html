@@ -87,15 +87,17 @@ function nibbles(line) {
 }
 
 // The same answers as `parse` and `inspect` in Blood. tests: node tools/door/test.mjs
-function inspect(source) {
+const inspect = source => firstProblem(source).why;
+// {why:""} if she may come in. `need` is set when that line is only unfinished.
+function firstProblem(source) {
   const code = [], labels = new Map(), lines = source.split(EOL);
-  const broken = at => `line ${at}: that isn't a meow program`;
+  const broken = (at,need) => ({why:`line ${at}: that isn't a meow program`,need:need && `line ${at}: ${need}.`});
   for (const [i,line] of lines.entries()) {
     const d = nibbles(line);
     if (d.includes(null)) return broken(i+1);
     const ins = decode(d);
     if (!ins) continue;
-    if (ins.bad) return broken(i+1);
+    if (ins.bad) return broken(i+1,ins.need && ins.bad);
     if (ins.op === 6) {
       if (labels.has(ins.arg)) return broken(i+1);
       labels.set(ins.arg,code.length);
@@ -105,21 +107,21 @@ function inspect(source) {
   for (const {op,arg,line} of code) if (op>6 && op<10 && !labels.has(arg)) return broken(line);
   for (const [pc,{op,arg,line}] of code.entries()) {
     const to = op>6 && op<10 ? labels.get(arg) : pc+1;
-    if (to <= pc) return op === 9
+    if (to <= pc) return {why:op === 9
       ? `line ${line}: calls backwards to line ${code[to].line}, so it might never come home`
-      : `line ${line}: chases its own tail (jumps back to line ${code[to].line})`;
-    if (op>26 && op<30) return `line ${line}: more than one cat in here (${name(op)})`;
-    if (op>30) return `line ${line}: wants a call it wasn't given at the door (${name(op)})`;
+      : `line ${line}: chases its own tail (jumps back to line ${code[to].line})`};
+    if (op>26 && op<30) return {why:`line ${line}: more than one cat in here (${name(op)})`};
+    if (op>30) return {why:`line ${line}: wants a call it wasn't given at the door (${name(op)})`};
   }
-  return "";
+  return {why:""};
 }
 
 // What the door shows. If the first problem is only an unfinished line, ask for the rest.
 function decide(source) {
   const list = source.split(EOL).map(row=>{ const d=nibbles(row); return d.includes(null) ? {bad:"that word isn't a meow"} : decode(d); });
-  const why = inspect(source), first = list.find(x=>x?.bad);
+  const {why,need} = firstProblem(source);
   const [look,face,head,note] = list.every(x=>!x) ? ["","🐾","Nobody's at the door",""]
-    : first?.need ? ["","🐾","She's not finished yet",`line ${list.indexOf(first)+1}: ${first.bad}.`]
+    : need ? ["","🐾","She's not finished yet",need]
     : why ? ["out","🫳","Pushed off the table",why+"."] : ["in","🐈","She may come in",""];
   return {look,face,head,note,list};
 }

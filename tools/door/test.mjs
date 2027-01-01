@@ -19,6 +19,8 @@ for (const [source,head,note] of [
   ["meow\nwoof","She's not finished yet","line 1: num needs a number after it."],
   ["woof\nmeow","Pushed off the table","line 1: that isn't a meow program."],
   ["MeOw MeOw\nmeow","Pushed off the table","line 1: that isn't a meow program."],
+  ["mEOw meow\nmEOw meow\nmeow","Pushed off the table","line 2: that isn't a meow program."],
+  ["mEOW meow\nmeow","She's not finished yet","line 2: num needs a number after it."],
   ["MeOw","She may come in",""],
   [CATS["a tail-chaser"],"Pushed off the table","line 4: chases its own tail (jumps back to line 1)."],
 ]) { const shown = decide(source); assert.deepEqual([shown.head,shown.note],[head,note],JSON.stringify(source)); }
@@ -47,7 +49,7 @@ for (let i=0;i<1500;i++) {
     const d = op<15 ? [op] : [15,op-15];
     if (op===1) for (let k=roll(3);k>0;k--) d.push(roll(8),roll(16));
     else if (op<10) d.push(roll(3));
-    if (!roll(12)) d.push(roll(16));
+    if (!roll(12)) d.push(roll(16)); else if (!roll(16)) d.pop();
     lines.push(d.map(encode).join(" "));
   }
   sources.push(lines.join(roll(8) ? "\n" : "\r\n"));
@@ -66,7 +68,8 @@ try {
   sources.forEach((s,i)=>{
     const why = inspect(s);
     seen[why ? "out" : "in"]++;
-    assert(why || decide(s).look !== "out",JSON.stringify(s));
+    const shown = decide(s), line = why.match(/^line \d+: /)?.[0] ?? "";
+    assert(shown.note.startsWith(line) && (shown.look==="in") === (!why && !!s.trim()),JSON.stringify(s));
     assert.equal(`c${i}: ${why ? "🫳 pushed off the table. "+why : "🐈 may come in"}`,answers[i],JSON.stringify(s));
   });
   assert(seen.in>100 && seen.out>100,JSON.stringify(seen));
