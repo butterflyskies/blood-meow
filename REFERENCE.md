@@ -246,15 +246,23 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys6 | pid → | Announce cancellation (hosted and RV64) |
 | sys7 | pid fiber → fiber | Bind a PID for subsequent transitions (hosted and RV64) |
 | sys8 | — | Root opts into clock mode once, before events and other clock calls |
-| sys9 | → ticks | Read hart 0's monotonic mtime |
-| sys10 | deadline → | Root idles until this absolute tick; past deadlines return immediately |
-| sys11 | x y → bit | x < y for nonnegative ticks |
+| sys9 | → ticks | Read hart 0's monotonic mtime, mod 2^30 |
+| sys10 | deadline → | Root idles until this tick, at most 2^29-1 ahead; now and past deadlines return immediately |
+| sys11 | x y → bit | 1 when y is after x, across the wrap |
 | sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
 | sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys) |
 
-The guest retains the small integer profile: use ticks 0..2147483647
-(about 215 seconds from reset at 10 MHz). No rollover support. Hardware
-registers are 64-bit. This is a short boot experiment, not an uptime service.
+The guest keeps the small integer profile, so ticks wrap. `sys9` reads
+mtime mod 2^30 (about 107 s at 10 MHz), which means that a reading plus
+any delay below 2^30 is still a 32-bit integer. Ticks are serial numbers,
+as in RFC 1982: y is after x when it is 1 to 2^29-1 ticks ahead (about
+53.7 s). Compare ticks with `sys11`, never with integer `<`. `sys10`
+reaches the deadline on the 64-bit hardware clock, so a boot may run
+indefinitely, but each sleep is at most 53.7 s. A deadline more than
+53.7 s in the past reads as future. Step a long schedule from a fresh
+`sys9`, not by adding a period to a deadline forever, because that sum
+leaves the integer profile. Arguments outside 0..2147483647 fault. Event
+lines keep full 64-bit ticks.
 
 The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
 with global MIE clear across WFI so an alarm cannot be handled just before
