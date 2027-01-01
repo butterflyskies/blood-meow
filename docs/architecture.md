@@ -20,7 +20,8 @@ rules. Neither path is a sandbox for arbitrary native code.
   loop, not the shared [runtime](../rv64/runtime.c). No archive here.
 - **First Paw** is a [separate hardware experiment](../rv64/protection/README.md).
   Machine mode changes physical memory protection (PMP) windows and catches
-  a user-mode store fault. Neither assembly program is a MEOW worker.
+  a user-mode store fault. The companion timer experiment preempts two
+  U-mode calculations. Neither experiment runs MEOW workers.
 
 ## 2. What runs?
 
