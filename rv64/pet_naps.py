@@ -16,12 +16,16 @@ import os, re, subprocess, sys, tempfile
 WAKING, PAT, NAP, LIFE = 4, 7, 4, 4096
 PURR = "mochi: prrr"
 WORN = "mochi was worn out, and has just woken up again. pet her now"
-CATS = r"miso is asleep\ntofu is asleep\nmochi is awake, naps \d+\n"
+CATS = r"miso is asleep\ntofu is asleep\nmochi is awake, naps (\d+)\n"
+
+def turns_of(serial):
+    """What was typed at each prompt, and everything printed before the next one."""
+    return [turn.split("\n", 1) for turn in serial.replace("\r", "").split("curiosity> ")]
 
 def replies(serial, pets):
     """The answer to each pat. Nothing may be missing, doubled or cut short, and then the
     prompt still has to answer `cats` and ask for the next line."""
-    turns = [turn.split("\n", 1) for turn in serial.replace("\r", "").split("curiosity> ")]
+    turns = turns_of(serial)
     first = next((i for i, turn in enumerate(turns) if turn[0] == "pet mochi"), len(turns))
     got, after = turns[first:first+pets], turns[first+pets:first+pets+2]
     for n in range(1, pets+1):
@@ -32,9 +36,10 @@ def replies(serial, pets):
     return [turn[1] == PURR+"\n" for turn in got]
 
 def naps_taken(serial):
-    """What the last whole `cats` line says, or None."""
-    counts = re.findall(r"^mochi is awake, naps (\d+)\n", serial, re.M)
-    return int(counts[-1]) if counts else None
+    """The count in the prompt's whole answer to `cats`, or None. Nothing else is asked."""
+    answers = [turn[1] for turn in turns_of(serial) if turn[0] == "cats" and len(turn) == 2]
+    whole = re.fullmatch(CATS, answers[0]) if len(answers) == 1 else None
+    return int(whole[1]) if whole else None
 
 def the_check_can_fail(serial, pets):
     """Each change leaves most of a good transcript in place, and has to be refused."""
@@ -51,6 +56,14 @@ def the_check_can_fail(serial, pets):
         try: replies(bad, pets)
         except AssertionError: continue
         raise SystemExit(f"the reply check let this through: {why}")
+    stray = "mochi is awake, naps 999\n"
+    for why, text, want in (
+        ("a stray line after the end", serial+stray, 2),
+        ("a stray line before the pats", stray+serial, 2),
+        ("the right answer to another question", serial.replace("curiosity> cats", "curiosity> dogz")+stray, None),
+        ("cut off in the number", serial[:serial.rindex("naps ")+6], None),
+    ):
+        assert naps_taken(text) == want, f"naps read as {naps_taken(text)}, not {want}: {why}"
 
 def model(pets, naps):
     """naps[n] seconds pass after pat n."""
