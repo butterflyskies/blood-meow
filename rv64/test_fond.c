@@ -23,6 +23,7 @@ void event(word kind, word pid) { assert(pid==5 && (kind==RESUME || kind==FAULT)
 void clock_mode(void) { panic(); }
 void kitchen_idle(word deadline) { (void)deadline; panic(); }
 word kitchen_now(void) { panic(); }
+word kitchen_wait(word deadline) { (void)deadline; panic(); }
 word key(void) { panic(); }
 void uart(word byte) { (void)byte; panic(); }
 

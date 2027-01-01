@@ -8,7 +8,7 @@ extern void event(word kind, word pid);
 extern void clock_mode(void), kitchen_idle(word deadline);
 extern word kitchen_now(void);
 extern void uart(word byte);
-extern word key(void);
+extern word key(void), kitchen_wait(word deadline);
 extern _Noreturn void panic(void);
 extern _Noreturn void kitchen_throw(word resume);
 extern word resolve(word label);
@@ -390,6 +390,15 @@ void op(word opcode, word arg, word line) {
         if (current || timed) trip("clock mode is for the root, once");
         clock_mode();
         timed=1;
+        return;
+    }
+    if (opcode==35) {
+        // sys4: a key, or -1 at the deadline. Waiting costs one instruction.
+        if (!timed) trip("clock mode is off");
+        if (current) trip("only the root may wait");
+        word now=kitchen_now();
+        word ahead=serial(small(pop())-serial(now));
+        push(ahead && ahead<SERIAL_HALF ? kitchen_wait(now+ahead) : key());
         return;
     }
     if (opcode>=40 && opcode<=44) {

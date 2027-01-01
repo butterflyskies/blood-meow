@@ -80,8 +80,14 @@ deadline (`sleep_until`), so the scheduler can run other cats and wake sleepers
 on time. Don't requeue with a bare `yield`: each empty poll logs yield,
 enqueue and resume, and that filled the 256-event trace before a key held back
 550 ms arrived. A blocking read would stall the whole kitchen: with a key held back 550 ms, a 100 ms sleeper slept
-522 ms and every sleeper missed its deadline. A blocking read will return with
-interrupt-driven input.
+522 ms and every sleeper missed its deadline.
+
+On RV64 in clock mode the root can instead wait with `sys4`, giving the next
+sleeper's deadline: it returns the first key, or -1 at that deadline, and the
+wait costs one MEOW instruction however long it lasts. A received byte wakes
+the hart through the PLIC, so a key isn't held back until the deadline. A byte
+that is already waiting, or arrives with the alarm, is returned, never lost.
+The deadline follows the `sys10` rules.
 
 - `tests/keys.masm` polls for 104 and 105, then sees -1, for `hi` on every backend.
 - `tests/keywait.masm` is the clock recipe with a cook that checks nine times,
@@ -245,6 +251,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys1 | fault-number → diagnostic or 0 | Retrieve a retained diagnostic by boot-local number (RV64 root only) |
 | sys2 | label integer → fiber | Create an isolated worker (RV64 root only); resume it separately |
 | sys3 | fault-number → | Retire a retained diagnostic so its storage can be reused (RV64 root only) |
+| sys4 | deadline → byte or -1 | Root waits for the next key or this tick, whichever comes first (RV64, clock mode) |
 | sys5 | pid → | Announce enqueue (hosted and RV64) |
 | sys6 | pid → | Announce cancellation (hosted and RV64) |
 | sys7 | pid fiber → fiber | Bind a PID for subsequent transitions (hosted and RV64) |
@@ -309,7 +316,7 @@ checked fault too. [The ritual](tests/retire.masm) keeps fault 1 while 39
 later crashes come and go.
 
 These calls do not emit a serial dump or alter the terminal format. The
-hosted VM and `meow rehearse` do not accept them; workload sys4 remains unused.
+hosted VM and `meow rehearse` do not accept them.
 
 **Shedding (RV64).** Use `sys2` in place of `fiber` when the worker needs
 only a signed 32-bit starting value. Only the root can create, bind or
