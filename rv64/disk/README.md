@@ -165,23 +165,21 @@ To check the result independently with mtools and dosfstools:
     mtype -i 2026.img ::2026.TXT
     fsck.fat -n 2026.img
 
-To read that note in Curiosity, follow the instructions below. Run
-`cp 2026.img "$work/note.img"` just before `cd "$work"` and skip the `dd` step.
-
 ## A keepsake at the Curiosity prompt
 
-`run memories` is an opt-in, fixed-location demo, **not** a FAT lookup.
-Use a disposable image with a 42-byte note (including LF) at the start of
-sector 161. On the keepsake disk this is the preallocated `2026.TXT`.
-Only attach a trusted fixture: the child emits those bytes verbatim.
+The opt-in disk shell looks up `2026.TXT` in the FAT16 root directory on
+each `run memories`. The **writer** above still needs its original layout.
+The **reader** follows the directory entry, even if the file moved to the
+last cluster. Use a trusted fixture: the worker prints raw bytes to the
+terminal without adding a newline.
 
-From the repo root, run `python3 rv64/disk/test_memories.py` for the
-automated boots. To try a note of your own:
+From the repository root, run `python3 rv64/disk/test_memories.py` for the
+automated boots. To try it with the image made above:
 
     work=$(mktemp -d)
     sh rv64/disk/build_memories.sh "$work"
+    cp 2026.img "$work/note.img"
     cd "$work"
-    printf '%s\n' 'First memory: a cat sleeps near the fire.' | dd of=note.img bs=512 seek=161 conv=sync
     qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none \
       -display none -monitor none -serial stdio -nic none \
       -kernel kitchen.bin -initrd boot -global virtio-mmio.force-legacy=false \
@@ -190,12 +188,20 @@ automated boots. To try a note of your own:
 
 Try `ls`, `run memories`, `run hello`, then `quit`.
 
-The build expands the `#disk` markers in Curiosity before assembly; the
-ordinary shell cartridge is unchanged. For the exact foreground name
-`memories`, the [root fragment](../../MEOW/memories-root.masm) reads
-sector 161 once with `sys227`. It launches the [isolated child](../../MEOW/memories.masm)
-with length 42 and passes one byte per `sys21`. The child emits it and
-answers with the remaining count via `sys20`, returning after the final
-byte. No disk or buffer handle crosses. A failed read launches no child.
-An unexpected yield or wrong count stops the transfer; bytes already
-printed stay printed. Background `spawn memories` is refused.
+The build expands the `#disk` markers before assembly. The ordinary shell
+cartridge is unchanged. Only the foreground command `run memories` triggers
+the lookup; `spawn memories` is refused.
+
+The [root](../../MEOW/memories-root.masm) reuses one 512-byte buffer for
+[fat16.read](../../MEOW/lib/fat16.masm). An empty file returns straight to
+the prompt. A missing file, a failed or malformed read, and a file larger
+than 512 bytes have distinct messages. None of these launches a worker.
+
+For 1–512 bytes, root launches an [isolated worker](../../MEOW/memories.masm)
+with the length. The worker asks for that count with `yield_value`. Root
+checks the request and answers with `give`, copying just the file bytes
+into the worker's pool. The worker checks the copy's size before emitting
+anything. It prints eight bytes per loop iteration, then the tail, so a full
+sector fits in one 4,096-instruction life. The worker never reads the disk.
+An unexpected yield or wrong request ends the transfer. Worker faults go
+through the usual shell report path; bytes already printed stay printed.

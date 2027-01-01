@@ -1,19 +1,95 @@
-# The first resume_with gives us a byte above the length supplied by launch.
-# Each yield_value answers with the remaining count and receives the next byte.
-# Return immediately after the last byte, without asking for another.
-store 0
-store 1
-load 0
-label 1
-emit
-load 1
-num 1
-sub
+# Launch gives the file length; discard the initial resume_with value.
+# Ask for exactly that many bytes and check the private copy before printing.
+drop
 dup
 store 1
-unless 2
-load 1
 yield_value
-jump 1
-label 2
+dup
+store 0
+size
+load 1
+eq
+unless wrong_size
+num 0
+store 2
+
+# A worker has 4096 instructions. Emit eight at a time so even a full
+# sector fits in one life. Local 2 is the offset, local 1 the length.
+label block
+load 2
+num 7
+add
+load 1
+lt
+unless tail
+load 0
+load 2
+get
+emit
+load 0
+load 2
+num 1
+add
+get
+emit
+load 0
+load 2
+num 2
+add
+get
+emit
+load 0
+load 2
+num 3
+add
+get
+emit
+load 0
+load 2
+num 4
+add
+get
+emit
+load 0
+load 2
+num 5
+add
+get
+emit
+load 0
+load 2
+num 6
+add
+get
+emit
+load 0
+load 2
+num 7
+add
+get
+emit
+load 2
+num 8
+add
+store 2
+jump block
+
+label tail
+load 2
+load 1
+lt
+unless done
+load 0
+load 2
+get
+emit
+load 2
+num 1
+add
+store 2
+jump tail
+label done
 ret
+label wrong_size
+text "wrong memory size"
+fail
