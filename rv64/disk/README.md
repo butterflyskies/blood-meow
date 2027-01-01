@@ -78,9 +78,13 @@ Follow the FAT instead and the file ends with `Mochi took the scenic route.`
 All filesystem logic is in MEOW. The recipe uses only `sys224`, `sys225`
 and `sys227` for disk access.
 
-From the repository root, run `python3 rv64/disk/test_scenic.py` for the
-QEMU comparisons, including an unchanged-disk check on every boot. Or try
-the two routes by hand with one kernel and one cartridge:
+With Hypothesis installed, run `python3 rv64/disk/test_scenic.py` from the
+repository root. In addition to fixed cases, it boots pairs of FAT16 images
+with the same generated text in different root slots and disjoint cluster
+chains. Each boot must print exactly that text and leave the image unchanged.
+A pinned pair takes a backwards step from cluster 256 to 255 across a FAT
+sector boundary. Try the two original routes by hand with one kernel and
+one cartridge:
 
 ```sh
 work=$(mktemp -d)
