@@ -292,6 +292,12 @@ the parent sees the usual diagnostic and -1. `sys21` on a child waiting at
 a plain `yield` is the caller's fault, since nothing would receive the
 value.
 
+A child chooses how she gives up her turn, so let the last status choose
+the next call. After **2** she is waiting for a value: use `sys21`. After
+**1** she yielded plainly: use `resume`. A root that sends `sys21` to a cat
+who napped with a plain `yield` faults itself, and a root fault ends the
+boot.
+
 **Read-only boot archive.** From the repository root, run
 `sh rv64/test_images.sh` for two boots of the same kitchen and
 [MEOW supervisor](tests/archive/supervisor.masm). The second archive changes
