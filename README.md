@@ -87,6 +87,9 @@ through LLVM. The [test suite](rv64/test.sh) checks both paths.
 
 ### What survives a crash?
 
+[Who decides whether a cat gets another life?](docs/supervision.md) See what
+the runtime enforces and run the 100,000-life test.
+
 In the historical Deglaze capture, a child pops an empty stack and the whole
 machine stops. In the [current supervisor test](tests/supervisor.masm), the
 same mistake ends the child. The parent gets a diagnostic, keeps its `7`,
