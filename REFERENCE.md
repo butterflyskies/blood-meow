@@ -300,6 +300,11 @@ the next call. After **2** she is waiting for a value: use `sys21`. After
 who napped with a plain `yield` faults itself, and a root fault ends the
 boot.
 
+`rv64/talk_lives.py` holds random conversations between the root and up to
+eight cats on the host build of the kitchen, and checks every line against a
+small model. Both sides keep a marker under the words they exchange, so an
+extra or missing word shows at once. `TALK_RANDOM=1` tries new ones.
+
 **Read-only boot archive.** From the repository root, run
 `sh rv64/test_images.sh` for two boots of the same kitchen and
 [MEOW supervisor](tests/archive/supervisor.masm). The second archive changes
