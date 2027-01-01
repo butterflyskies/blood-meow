@@ -9,7 +9,7 @@ usage: talk_lives.py HOST_KITCHEN [FAILURE.masm]
 """
 import os, subprocess, sys, tempfile
 from collections import Counter
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mail_lives import assemble, number
 
@@ -67,17 +67,19 @@ def main(kitchen, failure=None):
     @settings(max_examples=int(os.environ.get("TALK_EXAMPLES", 600)), deadline=None, database=None,
               derandomize="TALK_RANDOM" not in os.environ, suppress_health_check=[HealthCheck.too_slow])
     @given(steps)
+    @example(steps=[("start", 7), ("turn", 0, True, 42, "answer", 0, 99)])    # an answer of 0 is still an answer
     def every_word_reaches_its_reader(steps):
         t = Talk()
         for name, *a in steps: getattr(t, name)(*a)
         masm = t.recipe()
         with tempfile.NamedTemporaryFile("w", suffix=".meow") as f:
             f.write(assemble(masm)); f.flush()
-            got = subprocess.run([kitchen, f.name], capture_output=True, text=True, timeout=10).stdout.splitlines()
-        if t.over: got = got[:got.index("!")+1] if "!" in got else got
-        if got != t.want:
+            ran = subprocess.run([kitchen, f.name], capture_output=True, text=True, timeout=10)
+        got = ran.stdout.splitlines()
+        want = t.want + [f"@line:{len(t.root)-1}"]*t.over    # the sys21 before a say that never runs
+        if ran.returncode != int(t.over) or got != want:
             if failure: open(failure, "w").write("\n".join(masm)+"\n")
-            raise AssertionError(f"wanted {t.want}\n     got {got}\nrecipe: "+"; ".join(masm))
+            raise AssertionError(f"wanted exit {int(t.over)} {want}\n     got exit {ran.returncode} {got}\nrecipe: "+"; ".join(masm))
         seen.update(t.seen)
     every_word_reaches_its_reader()
     print("PASS talk:", ", ".join(f"{k} {n}" for k, n in sorted(seen.items())))
