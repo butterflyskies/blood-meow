@@ -1,5 +1,5 @@
 SECTIONS {
-    /* Only the experimental interpreter supplies this section. */
+    /* One U interpreter per build. */
     .usertext ALIGN(4096) : {
         __user_start = .;
         *(.usertext)

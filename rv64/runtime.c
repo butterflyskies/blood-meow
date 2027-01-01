@@ -166,8 +166,9 @@ static word quantum;
 // Set just before a cut-off leave, so the parent sees status 3.
 static word preempted;
 
-// Both dispatchers enter here exactly once per MEOW instruction, including
-// labels and direct branches. Only the cartridge caps root and ordinary work;
+// Charge M instructions (including services and faults) here. app_dispatch
+// debits completed U instructions in batches, including labels and branches.
+// Only the cartridge caps root and ordinary work;
 // preserve its terminal report of the last instruction that ran.
 // here is this instruction's own PC. A worker whose slice is spent gives up
 // her turn before it runs, so her next turn starts with it. The check comes
@@ -824,3 +825,7 @@ word fail_at(word line) {
     kitchen_op=30;
     return fault(message);
 }
+
+#ifdef USER_APPS
+#include "protection/dispatch.h"
+#endif
