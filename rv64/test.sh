@@ -181,24 +181,28 @@ cmp "$work/child.expected" "$work/serial"
 "$work/meow" -a tests/wake-on-key.masm > "$work/wake.meow"
 sh rv64/build.sh "$work/wake.meow" "$work/wake.elf"
 # Every idle (@9:0) is closed by a wake (@8:0) before the next one starts.
+# Every idle or wake record, each with a numeric tick; other @ lines are ignored.
+pairs() {
+    grep '^@[89]:' "$work/serial" | sed 's/^\(@[89]:0:\)[0-9][0-9]*$/\1/' | tr -d '\n'
+}
 first3() {
     head -n 3 "$work/serial" | tr '\n' ' ' | grep -qx -- "$1"
-    grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' | grep -qx -- '\(@9:0:@8:0:\)\{2\}'
+    test "$(pairs)" = '@9:0:@8:0:@9:0:@8:0:'
 }
 # QEMU may read stdin only after the guest's first poll under icount (measured
 # in #55), so a key typed before boot can also end the wait just after it.
 typed_early() {
     case "$(grep -v '^@' "$work/serial" | tr '\n' ' ')" in
     '107 -1 1 ') first3 '107 -1 1 ' ;;
-    '-1 107 0 ') grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' |
-        grep -qx -- '\(@9:0:@8:0:\)\{1,2\}' ;;
+    '-1 107 0 ') case "$(pairs)" in '@9:0:@8:0:'|'@9:0:@8:0:@9:0:@8:0:') ;; *) return 1 ;; esac ;;
     *) return 1 ;;
     esac
 }
 # The matcher refuses a key that arrived yet let the wait run to its
-# deadline, and any line besides the three.
-for fake in '-1 107 1' '-1 107 0 107'; do
-    printf '%s\n' $fake @9:0:1 @8:0:2 @9:0:3 @8:0:4 > "$work/serial"
+# deadline, any line besides the three, and a record without a tick.
+for fake in '-1 107 1 @9:0:1 @8:0:2' '-1 107 0 107 @9:0:1 @8:0:2' \
+    '-1 107 0 @9:0:junk @8:0:2' '107 -1 1 @9:0:1 @8:0:x @9:0:3 @8:0:4'; do
+    printf '%s\n' $fake > "$work/serial"
     if typed_early; then echo "wake-on-key matcher accepted $fake" >&2; exit 1; fi
 done
 woken() {
