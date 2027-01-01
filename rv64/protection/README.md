@@ -33,3 +33,32 @@ qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none -display none \
 This is a fixed pair of stackless assembly programs, not MEOW task
 isolation. There is no general context switch, register scrubbing, timer,
 Fond or restart policy in this image. The kitchen hasn't changed.
+
+## Second Paw: interrupt a calculation and resume it
+
+The same test script also boots a second ELF. Run it separately with:
+
+```sh
+sh rv64/protection/build-preempt.sh out/preempt.elf
+qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none -display none \
+  -monitor none -serial stdio -nic none -kernel out/preempt.elf \
+  -icount shift=0,align=off,sleep=off -d int,exec -D out/preempt.log >out/preempt.txt
+python3 rv64/protection/check_preempt.py out/preempt.elf out/preempt.log out/preempt.txt
+```
+
+A sums 1 through 10,000; B sums 1 through 12,000. Neither yields. The
+only call to M is the final `ecall`. The machine timer must interrupt both
+loops before either finishes. On each trap M saves x1–x31 and `mepc` in the
+current worker's frame, checks register markers and switches to the other
+unfinished worker. Each dispatch resets both PMP windows and arms a new
+deadline. This is RV64IM with no floating-point or vector state.
+
+Use the indicated virtual clock: the short slice assumes a fixed time per
+instruction, not a particular host speed. The timer is the guest's actual
+`mtimecmp` interrupt, not a loop counter in either program. The test
+compares UART with QEMU's own trap and execution logs. The first translated
+block of each resumed worker must start at exactly its interrupted PC.
+Both final sums must match. The number of interrupts is not prescribed.
+
+This is a fixed two-worker scheduler in M-mode, not yet the MEOW supervisor
+or the production kitchen.
