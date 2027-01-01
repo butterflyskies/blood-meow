@@ -16,6 +16,7 @@ fn vm_event(mut trace:Trace,event:str,pid:i64) needs { std.sys.Clock } {
 }
 BLOOD
 awk -f "$here/../parser/syscalls.awk" "$here/../parser/syscalls.tsv" >> main.blood
+awk -v lang=blood -f "$here/../parser/grammar.awk" "$here/../parser/meow.grammar" >> main.blood
 cat "$here/../parser/parser.blood" "$here/../parser/assembler.blood" "$here/vm.blood" >> main.blood
 cat >> main.blood <<'BLOOD'
 pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Stray } {

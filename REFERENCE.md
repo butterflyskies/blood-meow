@@ -22,6 +22,18 @@ System calls start `MEOW MEOW`: one more nibble names `sys0` to `sys15`,
 and two more name `sys16` to `sys255`, high nibble first and never zero.
 The first four-word calls are the RV64 mailbox calls below. Every tool refuses
 a call it doesn't know.
+
+The format is written down once, in [parser/meow.grammar](parser/meow.grammar).
+`parser/grammar.awk` compiles it into a table, and both the Blood reader and the
+RV64 loader walk that table. The page in `tools/door` still has its own reader,
+checked against the Blood one. Words are separated by spaces or tabs, and lines
+end with LF, CR or CR LF. Any other byte is refused. After changing the grammar,
+remake the checked-in C table (`tests/grammar.py` fails until you do):
+
+```sh
+awk -v lang=c -f parser/grammar.awk parser/meow.grammar > rv64/grammar.h
+```
+
 Use the .masm listings to follow the instructions. The VM implements the 31
 base instructions with signed 64-bit numbers, shared collections and cooperative
 fibers. It is for trusted programs: the million-instruction limit is not a memory

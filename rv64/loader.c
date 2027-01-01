@@ -3,6 +3,7 @@
 // image supplies the scheduler; runtime.c owns storage and continuations.
 #include "images.h"
 #include "instruction.h"
+#include "grammar.h"
 extern void initrd(const void *, const byte **, const byte **);
 extern _Noreturn void panic(void);
 extern void start_image(word dest, word value, const char *name);
@@ -36,91 +37,69 @@ word resolve(word label) {
     return END;
 }
 
-static int space(byte c) { return c==' ' || c=='\t' || c=='\v' || c=='\f'; }
-static void skip(const byte **p, const byte *end) {
-    while (*p!=end && space(**p)) ++*p;
-}
-static unsigned digit(const byte **p, const byte *end) {
-    if (end-*p < 4) panic();
-    unsigned d=0;
-    for (unsigned i=0; i<4; ++i) {
-        byte c=*(*p)++;
-        if (c!="meow"[i] && c!="MEOW"[i]) panic();
-        d=d*2+(c=="MEOW"[i]);
+// The table in grammar.h says which bytes may come next and what they mean.
+// These functions only add up what it reports: words into instructions, and
+// pairs of words into text. Limits that belong to this machine are here too.
+static word part, high; // words so far in this instruction; first half of a text byte
+
+static void finish(struct image *im) {
+    if (!part) return; // a blank line, or the end after a final newline
+    part=0;
+    struct instruction *ins=&im->code[im->count];
+    unsigned k=ins->opcode;
+    // Workload sys0..14, 16..21 and 32..41.
+    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>72));
+#ifdef USER_SLICES
+    if (k==31+240) unsupported=0;
+#endif
+#ifdef MEOW_DISK
+    if (k>=31+224 && k<=31+231) unsupported=0;
+#endif
+    if (unsupported) panic();
+    if (k==1) {
+        if (im->used>=MAX_TEXT) panic();
+        im->strings[im->used++]=0;
     }
-    if (*p!=end && !space(**p)) panic();
-    skip(p,end);
-    return d;
+    if (k==6 && resolve(ins->arg)!=END) panic();
+    if (k>=2 && k<=5 && ins->arg>=8) panic();
+    ++im->count;
 }
 
-static word literal(struct image *im, const byte *p, const byte *end) {
-    word start=im->used;
-    unsigned continuation=0, lo=0x80, hi=0xbf;
-    while (p!=end) {
-        unsigned c=digit(&p,end);
-        c=c*16+digit(&p,end);
-        if (!c || im->used>=MAX_TEXT-1) panic();
-        if (continuation) {
-            if (c<lo || c>hi) panic();
-            --continuation;
-            lo=0x80; hi=0xbf;
-        } else if (c>=0x80) {
-            if (c<0xc2 || c>0xf4) panic();
-            continuation=c<0xe0 ? 1 : c<0xf0 ? 2 : 3;
-            if (c==0xe0) lo=0xa0;
-            if (c==0xed) hi=0x9f;
-            if (c==0xf0) lo=0x90;
-            if (c==0xf4) hi=0x8f;
-        }
-        im->strings[im->used++]=(char)c;
-    }
-    if (continuation || im->used>=MAX_TEXT) panic();
-    im->strings[im->used++]=0;
-    return start;
+static void nibble(struct image *im, unsigned line, word n) {
+    if (im->count>=MAX_CODE) panic();
+    struct instruction *ins=&im->code[im->count];
+    word i=part++;
+    if (!i) *ins=(struct instruction){n,line,n==1 ? im->used : 0};
+    else if (ins->opcode==1) {
+        if (i%2) { high=n; return; }
+        if (!(16*high+n) || im->used>=MAX_TEXT-1) panic();
+        im->strings[im->used++]=(char)(16*high+n);
+    } else if (ins->opcode<10) {
+        ins->arg=ins->arg*16+n;
+        if (ins->arg>0x7fffffffUL) panic();
+    } else if (i==1) ins->opcode=15+n;
+    else if (i==2) ins->opcode=31+n;
+    else ins->opcode=31+16*(ins->opcode-31)+n;
 }
 
 static void decode(const byte *p, const byte *end) {
     struct image *im=&images[selected];
-    for (unsigned n=1; p!=end; ++n) {
-        const byte *line=p;
-        while (p!=end && *p!='\r' && *p!='\n') ++p;
-        const byte *stop=p;
-        if (p!=end && *p++=='\r' && p!=end && *p=='\n') ++p;
-        skip(&line,stop);
-        if (line==stop) continue;
-        if (im->count>=MAX_CODE) panic();
-        unsigned k=digit(&line,stop);
-        if (k==15) k+=digit(&line,stop);
-        if (k==30 && line!=stop) {
-            unsigned n=digit(&line,stop);
-            if (line!=stop) { // sys16 ... sys255: a second nibble, high first
-                if (!n) panic();
-                n=16*n+digit(&line,stop);
-            }
-            k=31+n;
-            // Workload sys0..14, 16..21 and 32..41.
-            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>72));
-#ifdef USER_SLICES
-            if (n==240) unsupported=0;
-#endif
-#ifdef MEOW_DISK
-            if (n>=224 && n<=231) unsupported=0;
-#endif
-            if (unsupported) panic();
+    word at=1, bits=1;
+    unsigned line=1;
+    part=0;
+    for (; p!=end; ++p) {
+        word kind=*p<128 ? grammar_digit(grammar_bytes[*p]) : 0;
+        const char *cell=&grammar_cells[3*(at*GRAMMAR_KINDS+kind)];
+        at=64*grammar_digit(cell[0])+grammar_digit(cell[1]);
+        if (!at) panic();
+        if (cell[2]=='L') { finish(im); ++line; }
+        else if (cell[2]!='-') {
+            bits=2*bits+(cell[2]=='1');
+            if (bits>=16) { nibble(im,line,bits-16); bits=1; }
         }
-        word a=0;
-        if (k==1) a=literal(im,line,stop);
-        else if (k<10) {
-            if (line==stop) panic();
-            while (line!=stop) {
-                a=a*16+digit(&line,stop);
-                if (a>0x7fffffffUL) panic();
-            }
-            if (k==6 && resolve(a)!=END) panic();
-            if (k>=2 && k<=5 && a>=8) panic();
-        } else if (line!=stop) panic();
-        im->code[im->count++]=(struct instruction){k,n,a};
     }
+    if (grammar_accept[at]!='1') panic();
+    finish(im);
     if (!im->count) panic();
     for (word i=0;i<im->count;++i) {
         if (im->code[i].opcode<7 || im->code[i].opcode>9) continue;
