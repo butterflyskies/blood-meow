@@ -133,8 +133,8 @@ hello done
 ```
 
 The prompt reads 16 characters of small letters and spaces, so it can run names
-of up to 12 small letters. Anything else you type shows as `?` and matches
-nothing.
+of up to 12 small letters. Any other printable character shows as `?` and
+matches nothing. Control keys other than Enter and Backspace are ignored.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can
