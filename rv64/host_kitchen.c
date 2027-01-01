@@ -13,9 +13,10 @@ static jmp_buf caught;
 #define kitchen_catch(x) CATCH_##x
 #define CATCH_void board_catch(void)
 #define CATCH_ ((word)setjmp(caught))
+#include "archive.c"
 #include "loader.c"
 
-static byte source[MAX_SOURCE];
+static byte source[MAX_SOURCE+1];
 static size_t length;
 void initrd(const void *dtb, const byte **begin, const byte **end) {
     (void)dtb;

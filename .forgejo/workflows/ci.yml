@@ -45,3 +45,4 @@ jobs:
           node tools/lives/test.mjs
           WASM_LD=/usr/bin/wasm-ld-19 sh wasm/check.sh
           sh rv64/test.sh
+          sh rv64/protection/test.sh
