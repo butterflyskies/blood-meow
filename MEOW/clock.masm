@@ -57,7 +57,7 @@ global 2
 global 0
 append
 global 0
-enqueue
+record_enqueue
 ret
 
 # Drain due timers before choosing a ready task. Locals 0 PID, 1 record,
@@ -123,12 +123,12 @@ global 3
 load 2
 remove
 load 2
-wake
+record_wake
 global 2
 load 2
 append
 load 2
-enqueue
+record_enqueue
 jump 20
 
 # No timers left: an empty ready queue means all tasks have finished.
@@ -167,14 +167,14 @@ global 3
 load 0
 append
 load 0
-sleep
+record_sleep
 jump 20
 label 33
 global 2
 load 0
 append
 load 0
-enqueue
+record_enqueue
 jump 20
 label 34
 drop

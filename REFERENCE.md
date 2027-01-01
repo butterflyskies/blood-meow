@@ -47,6 +47,9 @@ compiles the table into Blood with awk; the executable needs no sidecar file.
 ./meow -a --probe wait.masm > wait.meow
 ```
 
+`record_enqueue`, `record_cancel`, `record_sleep` and `record_wake` report PID
+transitions. They do not schedule a task or wait. Use `idle` to wait for a deadline.
+
 Both `ticks` and `event_tag` encode `sys9`. The bytes carry no role.
 Choose the mode for the program you mean to read or write:
 

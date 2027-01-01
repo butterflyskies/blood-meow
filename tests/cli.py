@@ -141,11 +141,16 @@ assert b"expected inactive live fiber" in run(closed, reject=True).stderr
 active = assemble("active", "num 1\nnum 0\nfiber\ndup\nsave 0\nresume\nsay\nsay\nret\nlabel 1\nnum 2\nglobal 0\nsys7\n")
 assert run(active).stdout == b"-1\nline 13 (sys7): expected inactive live fiber\n"
 
+# A syscall named ret would disassemble as a core return, losing its number.
+shadow = subprocess.run(["awk", "-f", "parser/syscalls.awk"],
+                        input=b"#sys\tworkload\tprobe\n41\tret\t-\n", capture_output=True)
+assert shadow.returncode != 0 and b"row 2" in shadow.stderr, shadow
+
 # Workloads and probes share numbers, not syscall names. The assembler selects
 # a vocabulary, not a verifier: even unassigned numbers must still round trip.
 workload_names = {
-    **dict(enumerate("fault_info fault_text worker retire wait_key enqueue cancel bind "
-                     "clock ticks idle after sleep wake key".split())),
+    **dict(enumerate("fault_info fault_text worker retire wait_key record_enqueue record_cancel bind "
+                     "clock ticks idle after record_sleep record_wake key".split())),
     **dict(enumerate("post take endpoint grant yield_value resume_with".split(), 16)),
     **dict(enumerate("images image_name launch text_byte kill slice emit lt bytes".split(), 32)),
     **dict(enumerate("sectors scratch_get scratch_put scratch_read scratch_write flush "
