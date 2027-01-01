@@ -9,22 +9,25 @@ all typed at once and each pause is exactly one second.
 usage: pet_naps.py HOST_KITCHEN CURIOSITY.meow
        pet_naps.py --replies SERIAL PETS     every pat in a real boot got one whole answer
 """
-import os, subprocess, sys, tempfile
+import os, re, subprocess, sys, tempfile
 
 WAKING, PAT, NAP, LIFE = 4, 7, 4, 4096
 PURR = "mochi: prrr"
 WORN = "mochi was worn out, and has just woken up again. pet her now"
-AWAKE = "mochi is awake, naps "
+CATS = r"miso is asleep\ntofu is asleep\nmochi is awake, naps \d+\n"
 
 def replies(serial, pets):
-    """The answer to each pat. Nothing may be missing, doubled or cut short."""
-    got = [turn.split("\n", 1) for turn in serial.replace("\r", "").split("curiosity> ")]
-    got = [turn[1] for turn in got if turn[0] == "pet mochi" and len(turn) == 2]
-    assert len(got) == pets, f"{pets} pats, {len(got)} answers; the end: {serial[-400:]!r}"
-    for n, answer in enumerate(got, 1):
-        assert answer in (PURR+"\n", WORN+"\n"), f"pat {n} got {answer!r}"
-    assert AWAKE in serial.rsplit("curiosity> cats", 1)[-1], f"the prompt is gone: {serial[-400:]!r}"
-    return [answer == PURR+"\n" for answer in got]
+    """The answer to each pat. Nothing may be missing, doubled or cut short, and then the
+    prompt still has to answer `cats` and ask for the next line."""
+    turns = [turn.split("\n", 1) for turn in serial.replace("\r", "").split("curiosity> ")]
+    first = next((i for i, turn in enumerate(turns) if turn[0] == "pet mochi"), len(turns))
+    got, after = turns[first:first+pets], turns[first+pets:first+pets+2]
+    for n in range(1, pets+1):
+        turn = got[n-1] if n <= len(got) else ["nothing"]
+        assert turn in (["pet mochi", PURR+"\n"], ["pet mochi", WORN+"\n"]), f"pat {n} got {turn}"
+    assert len(after) == 2 and after[0][0] == "cats" and re.fullmatch(CATS, after[0][1]) \
+        and after[1][0] == "quit", f"after {pets} pats the prompt should answer cats, then take quit: {after}"
+    return [turn[1] == PURR+"\n" for turn in got]
 
 def model(pets, naps):
     """naps[n] seconds pass after pat n."""
