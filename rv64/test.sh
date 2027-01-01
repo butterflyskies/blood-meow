@@ -180,14 +180,45 @@ cmp "$work/child.expected" "$work/serial"
 # typed during the wait ends it early. The last needs real time, not icount.
 "$work/meow" -a tests/wake-on-key.masm > "$work/wake.meow"
 sh rv64/build.sh "$work/wake.meow" "$work/wake.elf"
-# Every idle (@9:0) is closed by a wake (@8:0) before the next one starts.
-first3() {
-    head -n 3 "$work/serial" | tr '\n' ' ' | grep -qx -- "$1"
-    grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' | grep -qx -- '\(@9:0:@8:0:\)\{2\}'
+# wake_serial ANSWERS PAIRS: the whole serial, line by line. The three answers,
+# the clock and enqueue headers, then idle (@9:0) and wake (@8:0) records with
+# ticks, alternating, as many pairs as one of PAIRS. Nothing else.
+wake_serial() {
+    awk -v answers="$1" -v pairs="$2" '
+        BEGIN { n = split(answers, want, " ") + 2
+                want[n-1] = "@clock:mtime:10000000"; want[n] = "@enqueue:recipe" }
+        NR <= n { if ($0 "" != want[NR] "") bad = 1; next }
+        { if ($0 !~ (k % 2 ? "^@8:0:[0-9]+$" : "^@9:0:[0-9]+$")) bad = 1; k++ }
+        END {
+            if (bad || NR < n || k % 2) exit 1
+            m = split(pairs, allowed, " ")
+            for (i = 1; i <= m; i++) if (k / 2 == allowed[i]) exit 0
+            exit 1
+        }' "$work/serial"
 }
+# QEMU may read stdin only after the guest's first poll under icount (measured
+# in #55), so a key typed before boot can also end the wait just after it.
+typed_early() { wake_serial '107 -1 1' 2 || wake_serial '-1 107 0' '1 2'; }
+# The matcher refuses the answers on one line, a record without a tick, an
+# extra line, a key that let the wait run to its deadline, an unknown @ line,
+# a blank line, empty ticks and a number spelled differently. A well-formed
+# late key passes.
+fake() { printf '%s\n' "$@" > "$work/serial"; }
+header='@clock:mtime:10000000 @enqueue:recipe'
+for bad in "'-1 107 0' $header @9:0:1 @8:0:2" "-1 107 0 $header @9:0:junk @8:0:2" \
+    "-1 107 0 $header @9:0:1 @8:0:2 107" "-1 107 1 $header @9:0:1 @8:0:2 @9:0:3 @8:0:4" \
+    "-1 107 0 $header @oops @9:0:1 @8:0:2" "-1 107 0 $header '' @9:0:1 @8:0:2" \
+    "107 -1 1 $header @9:0: @8:0: @9:0: @8:0:" \
+    "0107 -1 1 $header @9:0:1 @8:0:2 @9:0:3 @8:0:4" \
+    "-1 ' 107' 0 $header @9:0:1 @8:0:2" "-1 107.0 0 $header @9:0:1 @8:0:2"; do
+    eval "fake $bad"
+    if typed_early; then echo "wake-on-key matcher accepted: $bad" >&2; exit 1; fi
+done
+eval "fake -1 107 0 $header @9:0:1 @8:0:2"
+typed_early
 woken() {
-    timed_boot "$@" < /dev/null; first3 '-1 -1 1 '
-    printf k | timed_boot "$@"; first3 '107 -1 1 '
+    timed_boot "$@" < /dev/null; wake_serial '-1 -1 1' 2
+    printf k | timed_boot "$@"; typed_early
 }
 woken "$work/kitchen.bin" -initrd "$work/wake.meow"
 woken "$work/wake.elf"
@@ -196,7 +227,7 @@ MEOW_TEST_KEYWAIT=1 sh rv64/kitchen.sh "$work/cue.bin"
 MEOW_TEST_KEYWAIT=1 sh rv64/build.sh "$work/wake.meow" "$work/cue.elf"
 mid_wait() {
     timeout -k 2 10 python3 -u rv64/type_key.py "$@" > "$work/serial"
-    first3 '-1 107 0 '
+    wake_serial '-1 107 0' 2
 }
 mid_wait "$work/cue.bin" "$work/wake.meow"
 mid_wait "$work/cue.elf"
@@ -344,6 +375,10 @@ echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT
 # Six hundred random mailbox histories against a model, on the host build of the
 # kitchen. The shortest failure it found is a recipe, run on both RV64 paths.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitchen"
+# Here the key is ready before the first poll, so the order is strict.
+printf k > "$work/k.key"
+"$work/host_kitchen" "$work/wake.meow" "$work/k.key" > "$work/host.out"
+printf '%s\n' 107 -1 1 | cmp - "$work/host.out"
 timeout 120 python3 -B tests/grammar.py "$work/meow" "$work/host_kitchen"
 sh furth/test.sh "$work/meow" "$work/host_kitchen"
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
