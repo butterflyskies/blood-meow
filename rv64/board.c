@@ -156,7 +156,7 @@ word kitchen_wait(word deadline) {
     for (;;) {
         word k = key();
         if (k != ~0UL) return k;
-        if (deadline <= kitchen_now()) return ~0UL;
+        if (deadline <= kitchen_now()) return key(); // a byte seen late still wins
         PLIC_PRIORITY(UART_IRQ) = 1;
         PLIC_ENABLE = 1U << UART_IRQ;
         PLIC_THRESHOLD = 0;

@@ -8,7 +8,7 @@ _start:
     la gp, __global_pointer$
     .option pop
     la sp, __stack_top
-    # Only kitchen_idle opens a window for machine timer delivery.
+    # Only sleep_until (sys10, sys4) opens a window for interrupt delivery.
     .option push
     .option arch,+zicsr
     csrci mstatus, 8
