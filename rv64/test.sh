@@ -101,9 +101,10 @@ for boot in "$work/kitchen.bin MEOW/curiosity.meow" "$work/curiosity.elf"; do
     # A key that is already waiting refills nothing, so if the host types
     # faster than the shell reads, all of this has to fit in the kitchen's
     # shared million. 600 pats take about 920,000; 700 do not fit.
+    rc=0
     { echo 'start mochi'; yes 'pet mochi' | head -n 600; echo cats; echo quit; } |
-        timeout 60 sh rv64/boot.sh $boot > "$work/serial"
-    python3 -B rv64/pet_naps.py --replies "$work/serial" 600
+        timeout 60 sh rv64/boot.sh $boot > "$work/serial" || rc=$?
+    python3 -B rv64/pet_naps.py --replies "$work/serial" 600 "$rc"
 done
 
 # A panic is not a hung guest, a QEMU launch error or an ordinary exit.
