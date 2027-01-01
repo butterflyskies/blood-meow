@@ -7,8 +7,8 @@ From the repository root, with Blood, Python 3, clang, LLD and qemu-system-riscv
 The test creates **disposable** raw images in a temporary directory. Never
 attach a real disk: the write command overwrites the first and last sectors.
 [The MEOW cartridge](../../MEOW/disk.masm) interprets the command,
-selects the sectors, builds both payloads and emits the response. There
-is no filesystem or shell here. The host swaps in a second recipe with
+selects the sectors, builds both payloads and emits the response. This
+first test uses no filesystem or shell. The host swaps in a second recipe with
 no command input to demonstrate that sectors 161 and 163 work as well.
 
 One RV64 kitchen boots in a new QEMU process for each command. The first boot
@@ -68,6 +68,51 @@ zeroed 512-byte scratch buffer, not a handle or a physical address.
 Indices outside 0..511 and bytes outside 0..255 fault. An invalid sector
 returns 0. A failed read leaves scratch unchanged. A new boot starts empty.
 No driver initialization is needed for byte access alone.
+
+## The scenic route: read a fragmented file
+
+[scenic.masm](../../MEOW/scenic.masm) finds `HELLO.TXT` in a FAT16 root
+directory and prints exactly its file bytes. The first cluster ends with
+a newline. The next **physical** sector says `WRONG CLUSTER! LINEAR READ!`.
+Follow the FAT instead and the file ends with `Mochi took the scenic route.`
+All filesystem logic is in MEOW. The recipe uses only `sys224`, `sys225`
+and `sys227` for disk access.
+
+From the repository root, run `python3 rv64/disk/test_scenic.py` for the
+QEMU comparisons, including an unchanged-disk check on every boot. Or try
+the two routes by hand with one kernel and one cartridge:
+
+```sh
+work=$(mktemp -d)
+./build.sh "$work/meow"
+MEOW_DISK=1 sh rv64/kitchen.sh "$work/kitchen.bin"
+"$work/meow" -a MEOW/scenic.masm > "$work/scenic.meow"
+for option in '' --relocated; do
+    python3 rv64/disk/scenic_fixture.py "$work/test.img" $option
+    qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none \
+        -display none -monitor none -serial stdio -nic none \
+        -kernel "$work/kitchen.bin" -initrd "$work/scenic.meow" \
+        -global virtio-mmio.force-legacy=false \
+        -drive "file=$work/test.img,format=raw,if=none,id=hd0" \
+        -device virtio-blk-device,drive=hd0
+done
+```
+
+The two fixtures put the same 541 bytes at clusters 2 → 4 and 263 → 523.
+The latter puts the entry in the second root sector. The BIOS parameter
+block supplies the reserved area, FAT sizes and root bounds. The first FAT
+supplies each next cluster. The last 29 bytes come from the final sector;
+the other 483 bytes are not printed.
+
+This is a **bounded text reader**, not a filesystem checker. It assumes a
+stable, unpartitioned disk with 512-byte sectors, one sector per cluster,
+a 16-bit total sector count, one or two FATs (first authoritative), and
+16–512 root entries in whole sectors. It requires a clean `ffff` second FAT
+entry and data clusters below `fff0`. It reads the first matching regular
+short name, 1–2048 bytes of printable ASCII or LF. It checks the chain
+and text before printing, then rereads those sectors. A missing entry or
+rejected input prints a `disk:` diagnostic and returns normally; discard
+partial output on a device failure during the second pass.
 
 ## Ownership
 
