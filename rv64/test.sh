@@ -81,8 +81,8 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     grep -q '^@task\*:0:0:' "$work/serial"
 done
 
-# The unused range must fail during decode, before the first say.
-for call in sys3 sys4; do
+# The unused call must fail during decode, before the first say.
+for call in sys4; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -149,6 +149,23 @@ for opt in -O0 -O2; do
     sh rv64/build.sh "$work/retained.meow" "$work/retained.elf" "$opt"
     timeout 10 sh rv64/boot.sh "$work/retained.elf" > "$work/serial"
     cmp "$work/retained.expected" "$work/serial"
+done
+# Retirement: 40 crashes through 16 records in one boot, keeping fault 1.
+# Then the root reads a message it retired, which must stop it at that line.
+"$work/meow" -a tests/retire.masm > "$work/retire.meow"
+printf '%s\n' "line 59 (drop): pop from empty list" 0 \
+    "line 59 (drop): pop from empty list" 40 > "$work/retire.expected"
+printf '!\n@fond:runtime\n@line:54\n' >> "$work/retire.expected"
+retired() {
+    rc=0
+    timeout 10 sh rv64/boot.sh "$@" > "$work/serial" || rc=$?
+    test "$rc" = 1
+    head -n 7 "$work/serial" | cmp "$work/retire.expected" -
+}
+retired "$work/kitchen.bin" "$work/retire.meow"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/retire.meow" "$work/retire.elf" "$opt"
+    retired "$work/retire.elf"
 done
 # Isolated workers: both machines must report the same retained fault,
 # surviving sibling state, pool limits and exact isolation failures.

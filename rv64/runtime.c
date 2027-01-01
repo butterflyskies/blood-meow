@@ -21,6 +21,9 @@ enum { KEY=45 }; // sys14
 #define VECTOR (0x82UL << 56)
 #define TABLE  (0x83UL << 56)
 #define FIBER  (0x84UL << 56)
+// A retained diagnostic, by fault number. Never an address: a record's storage
+// is reused once the root retires it, and its number is not.
+#define MESSAGE (0x85UL << 56)
 #define KIND(x) ((x) & (0xffUL << 56))
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
@@ -55,27 +58,34 @@ static const char *const names[31]={
 static word leave(word reason);
 static Task *task(void);
 
-// Boot-local records are append-only. The stack is a raw word snapshot, not a
-// deep copy of collections. Each diagnostic owns the bytes behind its handle.
+// Boot-local records, kept until the root retires them; id 0 marks a free one.
+// The stack is a raw word snapshot, not a deep copy of collections.
 typedef struct {
     word id, slot, generation, pid, line, op, sp, fp, stack[STACK];
     char diagnostic[sizeof tasks[0].diagnostic];
 } Fond;
 static Fond fonds[FONDS];
-static word fond_count;
+// kept counts records in use; issued is the last fault number given out.
+static word kept, issued;
 
 static const Fond *fond_lookup(word slot, word generation) {
-    for (word i=0; i<fond_count; i++)
-        if (fonds[i].slot==slot && fonds[i].generation==generation) return &fonds[i];
+    for (word i=0; i<FONDS; i++)
+        if (fonds[i].id && fonds[i].slot==slot && fonds[i].generation==generation)
+            return &fonds[i];
+    return 0;
+}
+static Fond *fond_by_id(word id) {
+    for (word i=0; id && i<FONDS; i++) if (fonds[i].id==id) return &fonds[i];
     return 0;
 }
 
 static const Fond *retain(void) {
     Task *t=task();
     // admit() reserved this record, so the table can't be full here.
-    if (fond_count>=FONDS || fond_lookup(current,t->generation)) panic();
-    Fond *f=&fonds[fond_count];
-    f->id=fond_count+1;
+    if (kept>=FONDS || fond_lookup(current,t->generation)) panic();
+    Fond *f=fonds;
+    while (f->id) f++;
+    f->id=++issued;
     f->slot=current;
     f->generation=t->generation;
     f->pid=t->pid;
@@ -88,7 +98,7 @@ static const Fond *retain(void) {
         f->diagnostic[i]=t->diagnostic[i];
         if (!f->diagnostic[i]) break;
     }
-    ++fond_count;
+    ++kept;
     return f;
 }
 
@@ -174,6 +184,11 @@ void text(const char *s) {
     push(STRING | (word)s);
 }
 static const char *string(word x) {
+    if (KIND(x) == MESSAGE) {
+        const Fond *f=fond_by_id(x ^ MESSAGE);
+        if (!f) trip("retired diagnostic");
+        return f->diagnostic;
+    }
     if (KIND(x) != STRING) trip("expected text");
     return (const char *)(x ^ STRING);
 }
@@ -187,7 +202,7 @@ static char *decimal(char *p, word x) {
 static void show(word x) {
     char buf[22], *p=buf;
     const char *s;
-    if (KIND(x) == STRING) s=string(x);
+    if (KIND(x) == STRING || KIND(x) == MESSAGE) s=string(x);
     else {
         if (x>>63) { *p++='-'; x=0-x; }
         *decimal(p,x)=0;
@@ -247,7 +262,9 @@ static word inactive_child(word handle, int *finished) {
 // Gives a new child the lowest free slot with its next generation, and
 // reserves the crash record it would need, so a fault can always be kept.
 static word admit(void) {
-    if (fond_count+live >= FONDS) trip("out of tasks");
+    if (kept+live >= FONDS) trip("out of tasks");
+    // Fault numbers are positive i32s and never wrap back to an old one.
+    if (issued+live >= 0x7fffffffUL) trip("out of fault numbers");
     word slot=1;
     while (slot<=children && tasks[slot].in_use) slot++;
     if (slot>=TASKS) trip("out of tasks");
@@ -295,23 +312,28 @@ void op(word opcode, word arg, word line) {
     // Only the root may resolve a retained diagnostic or read one by ID.
     if (opcode==31) {
         if (current) trip("only the root may inspect a fond");
-        const char *message=string(pop());
+        word message=pop();
+        string(message); // faults unless it is text, and still kept
+        if (KIND(message)!=MESSAGE) trip("expected retained diagnostic");
         if (t->sp+3>STACK) trip("stack full");
-        for (word i=0; i<fond_count; i++) {
-            const Fond *f=&fonds[i];
-            if (message!=f->diagnostic) continue;
-            push(f->id);
-            push(f->slot);
-            push(f->generation);
-            return;
-        }
-        trip("expected retained diagnostic");
+        const Fond *f=fond_by_id(message ^ MESSAGE);
+        push(f->id);
+        push(f->slot);
+        push(f->generation);
+        return;
     }
     if (opcode==32) {
         if (current) trip("only the root may inspect a fond");
         word id=integer(pop());
-        if (id && id<=fond_count) text(fonds[id-1].diagnostic);
-        else push(0);
+        push(fond_by_id(id) ? MESSAGE | id : 0);
+        return;
+    }
+    if (opcode==34) {
+        if (current) trip("only the root may retire a fond");
+        Fond *f=fond_by_id(integer(pop()));
+        if (!f) trip("expected retained fault number");
+        f->id=0;
+        kept--;
         return;
     }
     if (opcode==27 || opcode==33) {
@@ -444,7 +466,7 @@ static word leave(word reason) {
                 describe_fault("stack full");
                 continue;
             }
-            text(f->diagnostic);
+            push(MESSAGE | f->id);
         }
         push(reason==FAULT ? END : reason==YIELD);
         return pc();

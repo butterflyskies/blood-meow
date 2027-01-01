@@ -8,6 +8,15 @@
 static jmp_buf caught, full;
 static int expecting_full;
 _Noreturn void panic(void) { assert(expecting_full); longjmp(full,1); }
+// A fault in the root panics, so "the root faults on X" is "X panics".
+#define PANICS(x) do { \
+    word sp_=task()->sp, op_=kitchen_op; \
+    expecting_full=1; \
+    if (!setjmp(full)) { x; assert(!"expected a fault"); } \
+    expecting_full=0; \
+    task()->sp=sp_; \
+    kitchen_op=op_; \
+} while (0)
 _Noreturn void kitchen_throw(word resume) { assert(resume==41); longjmp(caught,1); }
 word resolve(word label) { return label; }
 void event(word kind, word pid) { assert(pid==5 && (kind==RESUME || kind==FAULT)); }
@@ -99,9 +108,50 @@ int main(void) {
         fail_again(FONDS+2);
         assert(0);
     }
-    assert(fond_count==FONDS && !fond_lookup(1,FONDS+2));
+    assert(kept==FONDS && !fond_lookup(1,FONDS+2));
     expecting_full=0;
     assert(!strcmp(fond_lookup(1,1)->diagnostic,first));
     assert(!strcmp(fond_lookup(1,2)->diagnostic,second));
+
+    // The refused crash above jumped out of the child; put the root back.
+    unwinding=0;
+    live--;
+    tasks[1].closed=1;
+    current=0;
+    task()->sp=0;
+
+    // Retire fault 1 and let another crash take its storage. The message the
+    // parent kept, and a copy of it in a vector, must not tell the new story.
+    op(18,0,0); // vector
+    word vector=pop();
+    push(vector); push(original); op(23,0,0); // append
+    push(1); op(34,0,0); // sys3: retire fault 1
+    fail_again(FONDS+3);
+    word newest=pop();
+    check(FONDS+1,FONDS+3,newest,second);
+    push(1); op(32,0,0); assert(pop()==0);
+    PANICS(string(original));
+    PANICS((push(original), op(31,0,0)));
+    push(vector); push(0); op(20,0,0); // get
+    word copy=pop();
+    assert(copy==original);
+    PANICS(string(copy));
+    // Retiring twice, or a number never given out, is a fault too.
+    PANICS((push(1), op(34,0,0)));
+    PANICS((push(0), op(34,0,0)));
+    PANICS((push(FONDS+2), op(34,0,0)));
+    // The other reports keep their numbers and their words.
+    check(2,2,next,second);
+    for (word id=4;id<=FONDS;id++) {
+        push(id); op(32,0,0);
+        check(id,id+1,pop(),second);
+    }
+    // Retired storage serves many more crashes, each with a new number.
+    for (word id=FONDS+2;id<=5000;id++) {
+        push(id-1); op(34,0,0);
+        fail_again(id+2);
+        check(id,id+2,pop(),second);
+    }
+    PANICS(string(newest));
     puts("PASS retained Fond: slot reuse, checked fault, fail, identity and capacity");
 }

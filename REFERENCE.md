@@ -242,6 +242,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys0 | diagnostic → fault-number slot generation | Identify a retained diagnostic by handle, not by text (RV64 root only) |
 | sys1 | fault-number → diagnostic or 0 | Retrieve a retained diagnostic by boot-local number (RV64 root only) |
 | sys2 | label integer → fiber | Create an isolated worker (RV64 root only); resume it separately |
+| sys3 | fault-number → | Retire a retained diagnostic so its storage can be reused (RV64 root only) |
 | sys5 | pid → | Announce enqueue (hosted and RV64) |
 | sys6 | pid → | Announce cancellation (hosted and RV64) |
 | sys7 | pid fiber → fiber | Bind a PID for subsequent transitions (hosted and RV64) |
@@ -283,11 +284,19 @@ accepts a signed 32-bit number; an unknown number returns integer zero.
 instruction. Both PIDs are zero and the messages match byte for byte, but
 each lookup returns the original identity.
 
-Fault numbers start at 1. Records are immutable until reboot; no eviction.
-The table holds 16 faults. Each live child reserves one record until it
-finishes or faults. These calls
-do not emit a serial dump or alter the terminal format. The hosted VM and
-`meow rehearse` do not accept these calls; workload sys3 and sys4 remain unused.
+Fault numbers start at 1 and are never reused within a boot. The table holds
+16 faults, and each live child reserves one record until it finishes or
+faults. Records don't change, and the runtime never evicts one: the root
+decides with `sys3`, which takes a fault number. After that `sys1` returns
+zero for the number. The message handle holds the number, not an address, so
+showing it or passing it to `sys0` is a checked fault, even after another
+crash takes the storage. In the root that stops the machine; keep the number
+and ask `sys1` first. Retiring an unknown or already retired number is a
+checked fault too. [The ritual](tests/retire.masm) keeps fault 1 while 39
+later crashes come and go.
+
+These calls do not emit a serial dump or alter the terminal format. The
+hosted VM and `meow rehearse` do not accept them; workload sys4 remains unused.
 
 **Shedding (RV64).** Use `sys2` in place of `fiber` when the worker needs
 only a signed 32-bit starting value. Only the root can create, bind or
@@ -328,7 +337,7 @@ three lives in a row, each starting empty and filling all 16 collections.
 
 One `@task`/`@stack` pair per slot in use. Stack values are raw words printed
 unsigned: -1 is 18446744073709551615, and a string, vector, map or fiber is a
-large number whose top byte is its type tag (0x81 to 0x84). Trap registers appear only when
+large number whose top byte is its type tag (0x81 to 0x85; 0x85 is a retained diagnostic, by fault number). Trap registers appear only when
 `kitchen_trap` itself panicked on an unexpected cause; after an acknowledged
 alarm they still describe that alarm, so a later runtime fault says `runtime`.
 A fault while writing the fond stops without finishing it.
