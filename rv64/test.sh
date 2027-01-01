@@ -81,6 +81,19 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     grep -q '^@task\*:0:0:' "$work/serial"
 done
 
+# The unused range must fail during decode, before the first say.
+for call in sys2 sys3 sys4; do
+    printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
+    "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
+    rc=0
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/hole.meow" > "$work/serial" || rc=$?
+    test "$rc" = 1
+    test "$(head -n 1 "$work/serial")" = '!'
+    if sh rv64/build.sh "$work/hole.meow" "$work/hole.elf" 2>"$work/hole.err"; then
+        echo "AOT accepted $call" >&2; exit 1
+    fi
+done
+
 # Virtual time advances on guest instructions and jumps to the timer on WFI.
 # No dependence on runner scheduling for these short deadline tests.
 timed_boot() {
@@ -124,6 +137,19 @@ cmp "$work/child.expected" "$work/serial"
 sh rv64/build.sh "$work/child.meow" "$work/child.elf"
 timeout 10 sh rv64/boot.sh "$work/child.elf" > "$work/serial"
 cmp "$work/child.expected" "$work/serial"
+# Test storage lifetime independently of guest slot reuse, then the public ABI.
+clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_fond.c -o "$work/test_fond"
+timeout 5 "$work/test_fond"
+"$work/meow" -a tests/retained.masm > "$work/retained.meow"
+message='line 47 (drop): pop from empty list'
+printf '%s\n' -1 -1 1 1 2 1 2 1 "$message" 1 2 1 "$message" 1 1 2 0 > "$work/retained.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/retained.meow" > "$work/serial"
+cmp "$work/retained.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/retained.meow" "$work/retained.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/retained.elf" > "$work/serial"
+    cmp "$work/retained.expected" "$work/serial"
+done
 # Arithmetic on text is checked in the compiled image too.
 "$work/meow" -a tests/child-add.masm > "$work/add.meow"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/add.meow" > "$work/add.expected"
@@ -152,6 +178,7 @@ printf '%s\n' 1 7 'still here' > "$work/yield.expected"
 printf '%s\n' -1 'line 48 (resume): stack full' 'still here' > "$work/nested.expected"
 "$work/meow" -a tests/full-nested-fail.masm > "$work/nestedfail.meow"
 cp "$work/nested.expected" "$work/nestedfail.expected"
+printf '%s\n' 'line 53 (fail): oops' 'line 48 (resume): stack full' >> "$work/nestedfail.expected"
 "$work/meow" -a tests/full-ret.masm > "$work/ret.meow"
 printf '%s\n' 0 7 'still here' > "$work/ret.expected"
 for name in yield ret nested nestedfail; do

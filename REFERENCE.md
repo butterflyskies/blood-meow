@@ -233,6 +233,8 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 
 | MEOW | Stack | Meaning |
 | --- | --- | --- |
+| sys0 | diagnostic → fault-number slot generation | Identify a retained diagnostic by handle, not by text (RV64 root only) |
+| sys1 | fault-number → diagnostic or 0 | Retrieve a retained diagnostic by boot-local number (RV64 root only) |
 | sys5 | pid → | Announce enqueue (hosted and RV64) |
 | sys6 | pid → | Announce cancellation (hosted and RV64) |
 | sys7 | pid fiber → fiber | Bind a PID for subsequent transitions (hosted and RV64) |
@@ -260,7 +262,28 @@ hosted VM does (`line 14 (drop): pop from empty list`), and the parent carries
 on. The failing instruction is abandoned. A fault in the root, running out of
 fuel, or any machine trap still stops the machine with a fond.
 
-**Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
+**Retained Fond (RV64).** A contained fault copies its diagnostic into a
+boot-local record outside the task slot. The parent still receives a string
+handle followed by -1. The record also holds the slot and generation, tracing
+PID, source line, opcode, frame depth and raw stack words at fault time.
+The words are not a deep copy of any referenced collections. A full parent
+that faults during delivery has its own record if it is a child too.
+
+The root can use `sys0` on the exact returned handle (an ordinary string
+with the same bytes is not a diagnostic). Generation is on top. `sys1`
+accepts a signed 32-bit number; an unknown number returns integer zero.
+[The ritual](tests/retained.masm) faults slot 2 before slot 1 at the same
+instruction. Both PIDs are zero and the messages match byte for byte, but
+each lookup returns the original identity.
+
+Fault numbers start at 1. Records are immutable until reboot; no eviction.
+The table holds 16 faults, more than the seven children possible today.
+There is no guest restart yet: each child is generation 1. Future slot reuse
+must budget for retained records before admitting another life. These calls
+do not emit a serial dump or alter the terminal format. The hosted VM and
+`meow rehearse` do not accept these calls; workload sys2–sys4 remain unused.
+
+**Terminal Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
 
 ```
 !

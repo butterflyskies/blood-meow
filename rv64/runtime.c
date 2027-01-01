@@ -15,6 +15,7 @@ extern word resolve(word label);
 
 enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
+enum { FONDS=16 };
 enum { KEY=45 }; // sys14
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
@@ -24,7 +25,7 @@ enum { KEY=45 }; // sys14
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
-    word dest, sp, fp, parent, pid, active, closed, resumed_at;
+    word dest, sp, fp, parent, pid, active, closed, resumed_at, generation;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -48,28 +49,44 @@ static const char *const names[31]={
 static word leave(word reason);
 static Task *task(void);
 
-// A checked fault in a cat that isn't the root ends that cat only. Its parent's
-// `resume` gets the diagnostic and -1, as in the hosted VM, and dispatch carries
-// on at the parent's next instruction. The failing instruction is abandoned.
-// A fault in the root, or while unwinding, still stops the machine with a fond.
-// A parent with no room for both words faults instead, at its own resume.
-// Both routes to leave(FAULT), trip() and fail_at(), check that first.
-_Noreturn void trip(const char *why);
-static void make_room(void) {
-    Task *t=task(), *up=&tasks[t->parent];
-    if (up->sp+2 <= STACK) return;
-    t->active=0;
-    t->closed=1;
-    if (t->pid) event(FAULT,t->pid);
-    current=t->parent;
-    kitchen_line=up->resumed_at;
-    kitchen_op=28;
-    trip("stack full");
+// Boot-local records are append-only. The stack is a raw word snapshot, not a
+// deep copy of collections. Each diagnostic owns the bytes behind its handle.
+typedef struct {
+    word id, slot, generation, pid, line, op, sp, fp, stack[STACK];
+    char diagnostic[sizeof tasks[0].diagnostic];
+} Fond;
+static Fond fonds[FONDS];
+static word fond_count;
+
+static const Fond *fond_lookup(word slot, word generation) {
+    for (word i=0; i<fond_count; i++)
+        if (fonds[i].slot==slot && fonds[i].generation==generation) return &fonds[i];
+    return 0;
 }
-_Noreturn void trip(const char *why) {
-    if (!current || unwinding) panic();
-    make_room();
-    unwinding=1;
+
+static const Fond *retain(void) {
+    Task *t=task();
+    // At most TASKS-1 children today. Slot reuse must reserve a record first.
+    if (fond_count>=FONDS || fond_lookup(current,t->generation)) panic();
+    Fond *f=&fonds[fond_count];
+    f->id=fond_count+1;
+    f->slot=current;
+    f->generation=t->generation;
+    f->pid=t->pid;
+    f->line=kitchen_line;
+    f->op=kitchen_op;
+    f->sp=t->sp;
+    f->fp=t->fp;
+    for (word i=0; i<t->sp; i++) f->stack[i]=t->stack[i];
+    for (word i=0; i<sizeof f->diagnostic; i++) {
+        f->diagnostic[i]=t->diagnostic[i];
+        if (!f->diagnostic[i]) break;
+    }
+    ++fond_count;
+    return f;
+}
+
+static void describe_fault(const char *why) {
     char *p=task()->diagnostic, *last=p+sizeof task()->diagnostic-1;
     const char *parts[]={"line ",0," (",0,"): ",why};
     char num[22], sys[24];
@@ -85,8 +102,20 @@ _Noreturn void trip(const char *why) {
     for (word i=0;i<6;i++)
         for (const char *s=parts[i]; *s && p<last;) *p++=*s++;
     *p=0;
+}
+
+// A checked instruction fault abandons the instruction; explicit fail returns
+// normally to dispatch. Both use the same record and delivery path.
+static word fault(const char *why) {
+    if (!current || unwinding) panic();
+    unwinding=1;
+    describe_fault(why);
     word to=leave(FAULT);
     unwinding=0;
+    return to;
+}
+_Noreturn void trip(const char *why) {
+    word to=fault(why);
     kitchen_throw(to+1); // never 0, so the catch point can tell it from its first return
 }
 
@@ -202,6 +231,28 @@ static int timed;
 void op(word opcode, word arg, word line) {
     (void)line;
     Task *t=task();
+    // Only the root may resolve a retained diagnostic or read one by ID.
+    if (opcode==31) {
+        if (current) trip("only the root may inspect a fond");
+        const char *message=string(pop());
+        if (t->sp+3>STACK) trip("stack full");
+        for (word i=0; i<fond_count; i++) {
+            const Fond *f=&fonds[i];
+            if (message!=f->diagnostic) continue;
+            push(f->id);
+            push(f->slot);
+            push(f->generation);
+            return;
+        }
+        trip("expected retained diagnostic");
+    }
+    if (opcode==32) {
+        if (current) trip("only the root may inspect a fond");
+        word id=integer(pop());
+        if (id && id<=fond_count) text(fonds[id-1].diagnostic);
+        else push(0);
+        return;
+    }
     // Explicit scheduler events: globals and collection layout are private
     // to the workload. Binding a PID leaves the same fiber on the stack.
     if (opcode==36 || opcode==37) {
@@ -270,6 +321,7 @@ void op(word opcode, word arg, word line) {
         if (dest==END) trip("no such label");
         if (children+1 >= TASKS) trip("out of tasks");
         Task *child=&tasks[++children];
+        child->generation=1;
         child->dest=dest;
         child->stack[child->sp++]=value;
         push(FIBER | children);
@@ -308,19 +360,34 @@ void op(word opcode, word arg, word line) {
 
 void call_at(word back) {
     Task *t=task();
-    if (++t->fp >= FRAMES) trip("call stack full");
+    if (t->fp >= FRAMES-1) trip("call stack full");
+    ++t->fp;
     t->frames[t->fp].back=back;
     t->frames[t->fp].valid=0;
 }
 static word leave(word reason) {
-    Task *t=task();
-    t->active=0;
-    t->closed=reason!=YIELD;
-    if (t->pid) event(reason,t->pid);
-    current=t->parent;
-    if (reason==FAULT) text(t->diagnostic);
-    push(reason==FAULT ? END : reason==YIELD);
-    return pc();
+    for (;;) {
+        Task *t=task();
+        const Fond *f=reason==FAULT ? retain() : 0;
+        t->active=0;
+        t->closed=reason!=YIELD;
+        if (t->pid) event(reason,t->pid);
+        current=t->parent;
+        if (f) {
+            // The child is already recorded. A parent without room for both
+            // words faults at its own resume. Walk up without reentering trip.
+            if (task()->sp+2>STACK) {
+                kitchen_line=task()->resumed_at;
+                kitchen_op=28;
+                if (!current) panic();
+                describe_fault("stack full");
+                continue;
+            }
+            text(f->diagnostic);
+        }
+        push(reason==FAULT ? END : reason==YIELD);
+        return pc();
+    }
 }
 word return_to(void) {
     Task *t=task();
@@ -346,15 +413,7 @@ word yield_at(word next) {
 word fail_at(word line) {
     if (!current) panic();
     const char *message=string(pop());
-    make_room();
-    char *p=task()->diagnostic;
-    for (const char *s="line "; *s;) *p++=*s++;
-    p=decimal(p,line);
-    for (const char *s=" (fail): "; *s;) *p++=*s++;
-    while (*message) {
-        if (p==task()->diagnostic+sizeof task()->diagnostic-1) break; // keep the start
-        *p++=*message++;
-    }
-    *p=0;
-    return leave(FAULT);
+    kitchen_line=line;
+    kitchen_op=30;
+    return fault(message);
 }
