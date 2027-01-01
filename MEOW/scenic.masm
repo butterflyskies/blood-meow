@@ -1,6 +1,6 @@
 # The scenic route. Read HELLO.TXT from a FAT16 superfloppy.
 # Globals: 0 first FAT, 1 sectors/FAT, 2 data LBA, 3 cluster limit
-# (exclusive), 4 file sector list, 5 file length, 6 character table.
+# (exclusive), 4 file sector list, 5 file length.
 num 0
 sys227
 unless 90
@@ -64,7 +64,7 @@ jump 9
 label 8
 num 247
 load 6
-call 58
+lt
 unless 90
 label 9
 num 16
@@ -93,7 +93,7 @@ call 50
 dup
 store 1
 num 513
-call 58
+lt
 unless 90
 load 1
 unless 90
@@ -102,12 +102,10 @@ store 3
 label 4
 load 1
 unless 5
-text "0123456789abcdef"
+num 15
 load 1
-sys35
-unless 6
-jump 90
-label 6
+lt
+unless 90
 load 1
 num 16
 sub
@@ -124,7 +122,7 @@ save 2
 # Cluster numbers start at 2. Stay in FAT16 and below reserved FFF0.
 global 2
 load 0
-call 58
+lt
 unless 90
 load 0
 global 2
@@ -134,17 +132,17 @@ add
 save 3
 num 4086
 global 3
-call 58
+lt
 unless 90
 global 3
 num 65521
-call 58
+lt
 unless 90
 # Enough 16-bit FAT entries for the entire data area?
 global 1
 call 51
 global 3
-call 58
+lt
 unless 7
 jump 90
 label 7
@@ -234,7 +232,7 @@ save 5
 unless 90
 global 5
 num 2049
-call 58
+lt
 unless 90
 vector
 save 4
@@ -246,11 +244,11 @@ store 1
 label 20
 num 1
 load 0
-call 58
+lt
 unless 90
 load 0
 global 3
-call 58
+lt
 unless 90
 global 4
 global 2
@@ -263,11 +261,10 @@ append
 global 0
 store 2
 label 21
+num 255
 load 0
-call 59
-unless 22
-jump 23
-label 22
+lt
+unless 23
 load 0
 num 256
 sub
@@ -288,11 +285,11 @@ call 50
 store 0
 load 1
 num 513
-call 58
+lt
 unless 24
 num 65527
 load 0
-call 58
+lt
 unless 90
 jump 30
 label 24
@@ -327,7 +324,7 @@ store 3
 load 4
 unless 34
 load 3
-call 60
+emit
 jump 36
 label 34
 load 3
@@ -336,16 +333,13 @@ eq
 unless 35
 jump 36
 label 35
-# sys35 tests for a byte below 32, then one below 127.
-text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+num 31
 load 3
-sys35
-unless 37
-jump 90
-label 37
-text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+lt
+unless 90
 load 3
-sys35
+num 127
+lt
 unless 90
 label 36
 load 1
@@ -372,7 +366,6 @@ load 4
 unless 39
 ret
 label 39
-call 70
 num 1
 store 4
 jump 31
@@ -427,22 +420,20 @@ num 11
 add
 sys225
 store 1
-text "01234567"
 load 1
-sys35
+num 8
+lt
 unless 53
 jump 54
 label 53
 # Skip volume labels, directories, LFN slots and reserved attributes.
-text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+num 31
 load 1
-sys35
-unless 57
-jump 56
-label 57
-text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+lt
+unless 56
 load 1
-sys35
+num 40
+lt
 unless 56
 label 54
 num 0
@@ -469,210 +460,4 @@ num 1
 ret
 label 56
 num 0
-ret
-
-# Less than (x, y), for x >= 0 and 0 <= y <= 65536.
-# x + 65536 - y fits in two bytes iff x < y. Count off up to 256 pages.
-# sys11 needs clock mode, which appends a trace to the serial output.
-label 58
-store 0
-num 65536
-add
-load 0
-sub
-store 0
-num 256
-store 1
-label 580
-load 0
-call 59
-unless 581
-num 1
-ret
-label 581
-load 0
-num 256
-sub
-store 0
-load 1
-num 1
-sub
-dup
-store 1
-unless 582
-jump 580
-label 582
-num 0
-ret
-
-# sys35 returns zero beyond the end of a literal. Here the literal is
-# 16 groups of 16 bytes: any nonzero result means the index fits a byte.
-label 59
-store 0
-text "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-load 0
-sys35
-ret
-
-# show prints integers in decimal. Use single-character strings instead.
-# LF occupies the otherwise unused DEL position.
-label 60
-dup
-num 10
-eq
-unless 61
-drop
-num 127
-label 61
-num 32
-sub
-store 0
-num 0
-store 1
-label 62
-text "0123456789abcdef"
-load 0
-sys35
-unless 63
-global 6
-load 1
-get
-load 0
-get
-show
-ret
-label 63
-load 0
-num 16
-sub
-store 0
-load 1
-num 1
-add
-store 1
-jump 62
-
-# Build the table in rows of sixteen, pushed in reverse order.
-label 70
-vector
-save 6
-text "/"
-text "."
-text "-"
-text ","
-text "+"
-text "*"
-text ")"
-text "("
-text "'"
-text "&"
-text "%"
-text "$"
-text "#"
-text "\""
-text "!"
-text " "
-call 80
-text "?"
-text ">"
-text "="
-text "<"
-text ";"
-text ":"
-text "9"
-text "8"
-text "7"
-text "6"
-text "5"
-text "4"
-text "3"
-text "2"
-text "1"
-text "0"
-call 80
-text "O"
-text "N"
-text "M"
-text "L"
-text "K"
-text "J"
-text "I"
-text "H"
-text "G"
-text "F"
-text "E"
-text "D"
-text "C"
-text "B"
-text "A"
-text "@"
-call 80
-text "_"
-text "^"
-text "]"
-text "\\"
-text "["
-text "Z"
-text "Y"
-text "X"
-text "W"
-text "V"
-text "U"
-text "T"
-text "S"
-text "R"
-text "Q"
-text "P"
-call 80
-text "o"
-text "n"
-text "m"
-text "l"
-text "k"
-text "j"
-text "i"
-text "h"
-text "g"
-text "f"
-text "e"
-text "d"
-text "c"
-text "b"
-text "a"
-text "`"
-call 80
-text "\n"
-text "~"
-text "}"
-text "|"
-text "{"
-text "z"
-text "y"
-text "x"
-text "w"
-text "v"
-text "u"
-text "t"
-text "s"
-text "r"
-text "q"
-text "p"
-call 80
-ret
-label 80
-vector
-store 0
-label 81
-store 1
-load 0
-load 1
-append
-load 0
-size
-num 16
-eq
-unless 81
-global 6
-load 0
-append
 ret

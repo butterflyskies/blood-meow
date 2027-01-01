@@ -28,6 +28,23 @@ fibers. It is for trusted programs: the million-instruction limit is not a memor
 or wall-time sandbox. Printing, comparing and searching also spend a separate work
 limit, so one instruction can't walk a nested value forever. Deeply nested values and formatting can differ from Python.
 
+## Raw output and signed comparison
+
+The hosted VM, RV64 cartridge kitchen and RV64 AOT support two named
+workload instructions in the existing four-word encoding. Numeric aliases
+still assemble; disassembly uses the names. Neither is a probe helper.
+
+| Instruction | Stack | Example |
+| --- | --- | --- |
+| `emit` (`sys38`) | integer → nothing | `num 65` then `emit` writes A, not the digits 65 |
+| `lt` (`sys39`) | x y → bit | `num 2`, `num 3`, `lt` leaves 1 |
+
+`emit` writes exactly one raw byte, no newline or UTF-8 conversion.
+It faults outside 0..255. Output may now contain NUL and invalid UTF-8.
+`lt` returns 1 only when x is strictly less than y, using signed comparison
+without subtracting. Both require integers. The existing integer ranges
+still apply (64-bit hosted, 32-bit RV64). See [the byte sweep](tests/bytes-lt.masm).
+
 ## Following a Blood Trail
 
 The trace and stats modes write the boot to stderr. Trace writes one JSON object

@@ -76,6 +76,8 @@ with TemporaryDirectory() as tmp:
         ("bad cluster", 516, b"\xf7\xff", bad),
         ("cycle", 520, b"\x02\0", bad),
         ("binary last byte", 163*512 + 28, b"\0", bad),
+        ("below space", 163*512 + 28, b"\x1f", bad),
+        ("DEL", 163*512 + 28, b"\x7f", bad),
     ]:
         image = bytearray(original)
         image[offset:offset+len(patch)] = patch

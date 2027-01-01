@@ -123,8 +123,8 @@ fn vm_erase(mut rows:Vec<VmVal>, index:u64, mut work:i64) {
 fn vm_arity(op:i64) -> u64 {
     match op {
         21 => 3,
-        15 | 16 | 17 | 20 | 22 | 23 | 25 | 27 | 38 => 2,
-        3 | 5 | 8 | 11 | 12 | 13 | 14 | 24 | 26 | 28 | 30 | 36 | 37 => 1,
+        15 | 16 | 17 | 20 | 22 | 23 | 25 | 27 | 38 | 70 => 2,
+        3 | 5 | 8 | 11 | 12 | 13 | 14 | 24 | 26 | 28 | 30 | 36 | 37 | 69 => 1,
         _ => 0,
     }
 }
@@ -204,8 +204,9 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                         tasks[t].stack.push(x)
                     },
                     14 => {},
-                    15 | 16 => {
+                    15 | 16 | 70 => {
                         if x.tag != 0 || y.tag != 0 { fault = "expected integers" }
+                        else if op == 70 { tasks[t].stack.push(vm_num(if x.n < y.n { 1 } else { 0 })) }
                         else {
                             let sum:Option<i64> = if op == 15 { try std.i64.checked_add(x.n,y.n) } else { try std.i64.checked_sub(x.n,y.n) }
                             if sum is .Some(n) { tasks[t].stack.push(vm_num(n)) }
@@ -338,12 +339,16 @@ fn execute(program: Program, limit: i64, mut trace: Trace) -> str needs { std.sy
                             input_at = input_at + 1
                         } else { tasks[t].stack.push(vm_num(-1)) }
                     },
+                    69 => {
+                        if x.tag != 0 || x.n < 0 || x.n > 255 { fault = "expected byte" }
+                        else { vm_emit(mut trace, x.n.to_u8()) }
+                    },
                     _ => return "line ${ins.line}: unsupported system instruction",
                 }
             }
             if work < 0 { return "line ${ins.line}: out of lives (work limit)" }
             if !fault.is_empty() || op == 30 {
-                fault = "line ${ins.line} (${op_name(op)}): $fault"
+                fault = "line ${ins.line} (${workload_name(op)}): $fault"
             }
         }
         if done || suspended || !fault.is_empty() {

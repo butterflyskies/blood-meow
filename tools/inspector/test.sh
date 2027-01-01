@@ -127,3 +127,10 @@ cmp "$work/expected" "$work/log"
 printf '%s: 🎭 made it to the end (hosted VM)\n' "$PWD/nine-lives.meow" "$julia" > "$work/expected"
 cmp "$work/expected" "$work/log"
 echo 'PASS cat inspector and rehearsal'
+rehearse 0 '🎭 made it to the end (hosted VM)' 'num 255
+emit
+num 2
+num 3
+lt
+emit
+ret'

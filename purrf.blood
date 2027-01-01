@@ -35,16 +35,17 @@ fn verify_probe(p:Program) -> bool {
 
 struct Trace {
     probe:Program, enabled:bool, start:std.time.Timer, invalid:bool,
-    boot:str, lines:str, emitted:u64, lost:u64,
+    boot:std.bytes.Bytes, lines:str, emitted:u64, lost:u64,
     counts:Vec<u64>, buckets:Vec<u64>, marks:Map<i64,u64>
 }
 
 fn new_trace(probe:Program, enabled:bool) -> Trace needs { std.sys.Clock } {
     Trace { probe:probe.clone(), enabled, start:std.time.Timer.start(), invalid:false,
-        boot:"", lines:"", emitted:0, lost:0, counts:Vec.filled<u64>(6,0),
+        boot:std.bytes.Bytes.new(), lines:"", emitted:0, lost:0, counts:Vec.filled<u64>(6,0),
         buckets:Vec.filled<u64>(5,0), marks:Map.new<i64,u64>() }
 }
-fn vm_print(mut trace:Trace, value:str) { trace.boot.push(value) }
+fn vm_print(mut trace:Trace, value:str) { trace.boot.push_str(value) }
+fn vm_emit(mut trace:Trace, value:u8) { trace.boot.push_byte(value) }
 
 fn stats(t:Trace) -> str {
     let c = t.counts
