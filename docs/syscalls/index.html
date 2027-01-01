@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>System calls · Curiosity RV64 · Blood Meow</title>
+<meta name="description" content="MEOW workload syscall manual: stack order, callers, results and faults for the RV64 kitchen.">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--dim:#cfadaf;--red:#ff6879;--rim:#663e47}
+body{margin:auto;max-width:52rem;padding:1.25rem;background:#120809;color:#f6ecec;font:17px/1.55 system-ui,sans-serif}
+a{color:#ff9aa5;text-underline-offset:.2em}
+a:hover,a:focus-visible{color:#ffc57a}
+:focus-visible{outline:3px solid #ffc57a;outline-offset:3px}
+h1,h2,h3{line-height:1.2;margin:0}
+h1{font-size:clamp(2rem,7vw,3rem);margin-top:1rem}
+h2{color:var(--red);margin-top:2.25rem;font-size:1.45rem}
+code,pre,nav a,h3{font:1rem/1.5 ui-monospace,monospace}
+code{color:#ffc57a}
+p{margin:.65rem 0}
+nav{margin:1.25rem 0}
+nav a{display:inline-block;margin:.125rem 0;padding:.35rem .55rem;border:1px solid var(--rim);border-radius:.5rem;text-decoration:none}
+nav strong{display:block;margin:.65rem 0 .25rem}
+article,pre{padding:1rem;background:#1c0e11;border:1px solid var(--rim);border-radius:.8rem;margin:1rem 0}
+article:target{border-color:#ffc57a}
+article p:last-child{margin-bottom:0}
+article code:first-child{overflow-wrap:anywhere}
+h3{font-size:1.16rem;font-weight:bold;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem}
+small{color:var(--dim);font:normal .92rem/1.55 system-ui,sans-serif}
+pre{overflow:auto}
+dt{font-weight:bold;color:#ffc57a}
+dd{margin:0 0 .65rem}
+footer{margin:2rem 0}
+@media print{body,article,pre{background:white}*{color:black!important}article,pre{break-inside:avoid}}
+</style>
+<main id="top">
+<a href="../../">← Blood Meow</a> · Curiosity / RV64 kitchen
+<h1>System calls</h1>
+<p>Push arguments left to right, one instruction per line. The <strong>rightmost word is on top</strong>.
+Write the name or its decimal number, never both. These two recipes each write the letter A:</p>
+<pre>num 65
+emit
+ret</pre>
+<pre>num 65
+sys38
+ret</pre>
+<p><code>→</code> separates inputs from outputs. <code>—</code> means no words.
+A bit is 0 or 1. Integers are signed 32-bit. Handles are not integers.
+Read a returned status first; it tells you what else to pop.</p>
+<nav aria-label="System calls by task" id="index">
+<strong>Boot images</strong>
+<a href="#sys32">sys32 images</a>
+<a href="#sys33">sys33 image_name</a>
+<a href="#sys34">sys34 launch</a>
+<a href="#sys42">sys42 image_grant</a>
+<strong>Workers and turns</strong>
+<a href="#sys2">sys2 worker</a>
+<a href="#sys20">sys20 yield_value</a>
+<a href="#sys21">sys21 resume_with</a>
+<a href="#sys36">sys36 kill</a>
+<a href="#sys37">sys37 slice</a>
+<a href="#sys41">sys41 give</a>
+<strong>Fault records</strong>
+<a href="#sys0">sys0 fault_info</a>
+<a href="#sys1">sys1 fault_text</a>
+<a href="#sys3">sys3 retire</a>
+<strong>Mail</strong>
+<a href="#sys18">sys18 endpoint</a>
+<a href="#sys19">sys19 grant</a>
+<a href="#sys16">sys16 post</a>
+<a href="#sys17">sys17 take</a>
+<strong>Console and data</strong>
+<a href="#sys14">sys14 key</a>
+<a href="#sys35">sys35 text_byte</a>
+<a href="#sys38">sys38 emit</a>
+<a href="#sys39">sys39 lt</a>
+<a href="#sys40">sys40 bytes</a>
+<strong>Clock</strong>
+<a href="#sys8">sys8 clock</a>
+<a href="#sys9">sys9 ticks</a>
+<a href="#sys11">sys11 after</a>
+<a href="#sys10">sys10 idle</a>
+<a href="#sys4">sys4 wait_key</a>
+<strong>Scheduling trace</strong>
+<a href="#sys5">sys5 record_enqueue</a>
+<a href="#sys6">sys6 record_cancel</a>
+<a href="#sys7">sys7 bind</a>
+<a href="#sys12">sys12 record_sleep</a>
+<a href="#sys13">sys13 record_wake</a>
+<strong>Disk · opt-in</strong>
+<a href="#sys224">sys224 sectors</a>
+<a href="#sys225">sys225 scratch_get</a>
+<a href="#sys226">sys226 scratch_put</a>
+<a href="#sys227">sys227 scratch_read</a>
+<a href="#sys228">sys228 scratch_write</a>
+<a href="#sys229">sys229 flush</a>
+<a href="#sys230">sys230 read_sector</a>
+<a href="#sys231">sys231 write_sector</a>
+<strong>Third Paw · experimental</strong>
+<a href="#sys240">sys240 run_slice</a>
+</nav>
+<h2>Before you call</h2>
+<p><strong>Root</strong> is the boot task, not every task in machine mode.
+The stock kitchen runs archive apps in user mode. <code>sysN</code> is a MEOW
+instruction, not a RISC-V register convention. The interpreter handles
+<code>lt</code> directly and uses <code>ecall</code> to request machine services.
+You never issue a hardware call from MASM.</p>
+<p><strong>Faults:</strong> wrong caller, missing arguments, wrong types, stack
+overflow and using clock calls before <a href="#sys8">clock</a> fault.
+A child fault returns a diagnostic and −1 to a parent with space for both.
+A root fault ends the boot. A returned 0 is not a fault.</p>
+<p><strong>Builds:</strong> disk calls require <code>MEOW_DISK=1</code> with
+<code>rv64/kitchen.sh</code>. The slices experiment uses
+<code>rv64/protection/build-slices.sh</code> instead. The stock loader rejects
+unsupported numbers even in unreachable code. The hosted interpreter, native
+build and observer probes are different targets. In particular,
+<code>sys9</code> means <code>event_tag</code> in a probe, not <code>ticks</code>.
+See the <a href="https://github.com/butterflyskies/blood-meow/blob/main/REFERENCE.md#naming-system-calls">assembly reference</a>.</p>
+<h2 id="turns">Read a turn result</h2>
+<p>These are the complete stack outputs for <code>resume</code>,
+<a href="#sys21">resume_with</a> and <a href="#sys41">give</a>.
+Keep a copy of the handle before starting the turn.</p>
+<dl>
+<dt>0</dt><dd>Finished, including a handle to an earlier life.</dd>
+<dt>1</dt><dd>Plain yield. Continue with <code>resume</code>.</dd>
+<dt>integer 2</dt><dd>Pop 2, then the reply. Continue with <code>resume_with</code> or <code>give</code>.</dd>
+<dt>3</dt><dd>Slice ended. Continue with plain <code>resume</code>, even mid-conversation. It can still return a reply.</dd>
+<dt>diagnostic −1</dt><dd>Child fault. Pop −1, then keep the diagnostic for <a href="#sys0">fault_info</a>.</dd>
+<dt>−2</dt><dd>Only <code>give</code>: refused, no turn ran. A finished handle also returns −2 here.</dd>
+</dl>
+<p><strong>Example:</strong> a local worker receives 41, answers 42 and waits.
+The parent prints the status (2), reply (42), then final status (0).</p>
+<pre>num child
+num 0
+worker
+dup
+num 41
+resume_with
+say
+say
+num 0
+resume_with
+say
+ret
+
+label child
+num 1
+add
+yield_value
+drop
+ret</pre>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Boot images</h2>
+<p>Print the boot image’s name:</p>
+<pre>num 0
+image_name
+say
+ret</pre>
+<article id="sys32">
+<h3><a href="#sys32">sys32 · images</a> <small>Any</small></h3>
+<p><code>— → count</code></p>
+<p>Count the images in this boot, including root at index 0. A raw cartridge has one image named main.</p>
+</article>
+<article id="sys33">
+<h3><a href="#sys33">sys33 · image_name</a> <small>Any</small></h3>
+<p><code>index → name or 0</code></p>
+<p>Read the immutable name at a zero-based image index. An absent index returns integer 0.</p>
+</article>
+<article id="sys34">
+<h3><a href="#sys34">sys34 · launch</a> <small>Root</small></h3>
+<p><code>index integer → fiber or 0</code></p>
+<p>Create a suspended isolated app. Its first instruction sees the integer on its stack. Index 0 or a missing image returns 0; lack of task or fault-record space faults. Keep the handle to run later turns with <code>resume</code> or <a href="#sys21">resume_with</a>. Launch does not run the app.</p>
+</article>
+<article id="sys42">
+<h3><a href="#sys42">sys42 · image_grant</a> <small>Any</small></h3>
+<p><code>index → grant 1 or −1 or 0</code></p>
+<p>Pop the tag first. 1 leaves the padded 11-byte 8.3 filename as text. −1 means a file app without a grant. 0 means no file requested or no such image. The name gives no disk access.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Workers and turns</h2>
+<article id="sys2">
+<h3><a href="#sys2">sys2 · worker</a> <small>Root</small></h3>
+<p><code>label integer → fiber</code></p>
+<p>Start a suspended isolated worker in the root image. Push the label number, not a line number. A missing label or no room for a task and its fault record faults. For a separate image use <a href="#sys34">launch</a>.</p>
+</article>
+<article id="sys20">
+<h3><a href="#sys20">sys20 · yield_value</a> <small>Child</small></h3>
+<p><code>integer → integer or buffer</code></p>
+<p>Send one integer to the parent and suspend. Continue with the value from <a href="#sys21">resume_with</a> or a private byte buffer from <a href="#sys41">give</a>. Yielding a value in a plain turn, or receiving a plain <code>resume</code> while waiting here, faults the child.</p>
+</article>
+<article id="sys21">
+<h3><a href="#sys21">sys21 · resume_with</a> <small>Non-isolated task</small></h3>
+<p><code>fiber integer → turn result</code></p>
+<p>Start a fresh child with the integer above its initial argument, or answer <a href="#sys20">yield_value</a>. Only root can resume an isolated worker. A finished handle returns 0. An active child, a plain yield or a cut awaiting <code>resume</code> faults the caller. See <a href="#turns">turn results</a>.</p>
+</article>
+<article id="sys36">
+<h3><a href="#sys36">sys36 · kill</a> <small>Root</small></h3>
+<p><code>fiber → bit</code></p>
+<p>End a suspended life and release its slot without executing any more code. Returns 1 if ended, 0 if already finished. An active child faults the caller. No trace event: announce a cancellation with <a href="#sys6">record_cancel</a> separately.</p>
+</article>
+<article id="sys37">
+<h3><a href="#sys37">sys37 · slice</a> <small>Root</small></h3>
+<p><code>n → —</code></p>
+<p>Set the limit for each isolated worker’s turn in MEOW instructions. 0 disables the limit (default); negative faults. A cut returns 3 before the next instruction. Continue with <code>resume</code>. The 4,096-instruction lifetime limit still applies.</p>
+</article>
+<article id="sys41">
+<h3><a href="#sys41">sys41 · give</a> <small>Root</small></h3>
+<p><code>fiber buffer offset length → turn result or −2</code></p>
+<p>Copy a span into a new buffer in the waiting child’s pool and resume it. Returns −2 without allocation or resume if the life ended, is not isolated, is not waiting at <a href="#sys20">yield_value</a>, lacks a free buffer or the span is empty or out of range. Invalid handles and wrong types fault. See <a href="#turns">turn results</a>.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Fault records</h2>
+<article id="sys0">
+<h3><a href="#sys0">sys0 · fault_info</a> <small>Root</small></h3>
+<p><code>diagnostic → number slot generation</code></p>
+<p>Identify a retained fault by its diagnostic handle. Pop generation first. Ordinary text, even with identical wording, or a retired handle faults.</p>
+</article>
+<article id="sys1">
+<h3><a href="#sys1">sys1 · fault_text</a> <small>Root</small></h3>
+<p><code>number → diagnostic or 0</code></p>
+<p>Look up a boot-local fault number. Unknown and retired numbers return 0. The diagnostic survives reuse of the task slot.</p>
+</article>
+<article id="sys3">
+<h3><a href="#sys3">sys3 · retire</a> <small>Root</small></h3>
+<p><code>number → —</code></p>
+<p>Retire a kept record, freeing its storage. An unknown or already retired number faults. Reading the old diagnostic now faults too. Numbers are not reused.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Mail</h2>
+<article id="sys18">
+<h3><a href="#sys18">sys18 · endpoint</a> <small>Root</small></h3>
+<p><code>fiber → endpoint</code></p>
+<p>Identify a suspended life by its generation and slot. An active or finished child, or a generation above 8,388,607, faults. An endpoint alone is not permission to post.</p>
+</article>
+<article id="sys19">
+<h3><a href="#sys19">sys19 · grant</a> <small>Root</small></h3>
+<p><code>holder index endpoint → —</code></p>
+<p>Install or replace one send right. Holder is a live inactive fiber or 0 for root. Use index 1–4 and the endpoint from <a href="#sys18">endpoint</a>. Bad holder, index or endpoint encoding faults. A stale right cannot reach a replacement.</p>
+</article>
+<article id="sys16">
+<h3><a href="#sys16">sys16 · post</a> <small>Any</small></h3>
+<p><code>index integer → bit</code></p>
+<p>Post through one of your own rights. Returns 1 on delivery, 0 for a full mailbox or stale destination. An index outside 1–4 or with no right faults. Use <a href="#sys19">grant</a> to grant a right first.</p>
+</article>
+<article id="sys17">
+<h3><a href="#sys17">sys17 · take</a> <small>Any</small></h3>
+<p><code>— → integer 1 or 0</code></p>
+<p>Take your one message. Pop the flag first: 0 means empty, 1 leaves the integer, which can itself be zero. If both words cannot fit, the call faults before removing mail.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Console and data</h2>
+<article id="sys14">
+<h3><a href="#sys14">sys14 · key</a> <small>Any</small></h3>
+<p><code>— → byte or −1</code></p>
+<p>Poll the UART. Returns the next input byte (0–255), or −1 immediately if none is ready. For a blocking read with a deadline use <a href="#sys4">wait_key</a>.</p>
+</article>
+<article id="sys35">
+<h3><a href="#sys35">sys35 · text_byte</a> <small>Any</small></h3>
+<p><code>text index → byte</code></p>
+<p>Read a zero-based byte, not a Unicode character. Returns 0 at or past the end. A negative index or a retired diagnostic faults.</p>
+</article>
+<article id="sys38">
+<h3><a href="#sys38">sys38 · emit</a> <small>Any</small></h3>
+<p><code>byte → —</code></p>
+<p>Write exactly one byte to the UART, with no newline or encoding conversion. Values outside 0–255 fault.</p>
+</article>
+<article id="sys39">
+<h3><a href="#sys39">sys39 · lt</a> <small>Any</small></h3>
+<p><code>x y → bit</code></p>
+<p>Return 1 if x is strictly less than y, otherwise 0. Signed comparison does not subtract. For wrapping clock ticks use <a href="#sys11">after</a> instead.</p>
+</article>
+<article id="sys40">
+<h3><a href="#sys40">sys40 · bytes</a> <small>Any</small></h3>
+<p><code>length → buffer</code></p>
+<p>Allocate a zero-filled byte buffer. Length outside 1–1,024 or a fifth buffer in the pool faults. Use <code>get</code>, <code>put</code> and <code>size</code>; a write outside byte range or any attempt to change the length faults.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Clock</h2>
+<p>Wait up to 100 ms on QEMU virt and print the key byte or −1:</p>
+<pre>clock
+ticks
+num 1000000
+add
+wait_key
+say
+ret</pre>
+<article id="sys8">
+<h3><a href="#sys8">sys8 · clock</a> <small>Root</small></h3>
+<p><code>— → —</code></p>
+<p>Choose clock mode once, before any trace event. A second call faults; switching after events have started panics. Required by <a href="#sys4">wait_key</a> and sys9–13.</p>
+</article>
+<article id="sys9">
+<h3><a href="#sys9">sys9 · ticks</a> <small>Any · clock</small></h3>
+<p><code>— → ticks</code></p>
+<p>Read the low 30 bits of the hart timer. QEMU virt counts 10,000,000 ticks per second. Read again before scheduling another long interval.</p>
+</article>
+<article id="sys11">
+<h3><a href="#sys11">sys11 · after</a> <small>Any · clock</small></h3>
+<p><code>x y → bit</code></p>
+<p>Return 1 if y is 1 to 536,870,911 ticks after x modulo 2³⁰. Equal ticks and exactly half a wrap return 0. Negative arguments fault.</p>
+</article>
+<article id="sys10">
+<h3><a href="#sys10">sys10 · idle</a> <small>Root · clock</small></h3>
+<p><code>deadline → —</code></p>
+<p>Wait until the absolute tick, not for a duration. Only a future deadline under half a wrap away waits, by <a href="#sys11">after</a>. Otherwise return immediately. A negative deadline faults.</p>
+</article>
+<article id="sys4">
+<h3><a href="#sys4">sys4 · wait_key</a> <small>Root · clock</small></h3>
+<p><code>deadline → byte or −1</code></p>
+<p>Wait for a key or the absolute deadline. Return a byte if available, −1 otherwise. The deadline follows <a href="#sys10">idle</a>; if already due, poll once. A negative deadline faults.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Scheduling trace</h2>
+<p>PIDs are 1–2,147,483,647. The recipe assigns them. Reporting an event does not change the scheduler’s queues.</p>
+<article id="sys5">
+<h3><a href="#sys5">sys5 · record_enqueue</a> <small>Any</small></h3>
+<p><code>pid → —</code></p>
+<p>Record an enqueue after adding a task to your queue. Does not enqueue anything itself.</p>
+</article>
+<article id="sys6">
+<h3><a href="#sys6">sys6 · record_cancel</a> <small>Any</small></h3>
+<p><code>pid → —</code></p>
+<p>Record a cancellation. Does not remove or stop the task. See <a href="#sys36">kill</a>.</p>
+</article>
+<article id="sys7">
+<h3><a href="#sys7">sys7 · bind</a> <small>Any</small></h3>
+<p><code>pid fiber → fiber</code></p>
+<p>Bind a trace PID and return the same handle. Subsequent turns report resume, yield, fault and completion. A finished or active fiber faults; only root may control an isolated worker.</p>
+</article>
+<article id="sys12">
+<h3><a href="#sys12">sys12 · record_sleep</a> <small>Any · clock</small></h3>
+<p><code>pid → —</code></p>
+<p>Record a sleep. Does not wait or move the task into a queue. To idle the hart use <a href="#sys10">idle</a>.</p>
+</article>
+<article id="sys13">
+<h3><a href="#sys13">sys13 · record_wake</a> <small>Any · clock</small></h3>
+<p><code>pid → —</code></p>
+<p>Record a wake. Does not make a task runnable or resume it.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Disk · opt-in</h2>
+<article id="sys224">
+<h3><a href="#sys224">sys224 · sectors</a> <small>Root · disk</small></h3>
+<p><code>— → count</code></p>
+<p>Read capacity in 512-byte sectors. Returns 0 when unavailable or above 2,147,483,647 sectors. Valid sector numbers start at 0 and are less than count.</p>
+</article>
+<article id="sys225">
+<h3><a href="#sys225">sys225 · scratch_get</a> <small>Root · disk</small></h3>
+<p><code>index → byte</code></p>
+<p>Read one byte from root’s 512-byte scratch sector. It starts zeroed. An index outside 0–511 faults.</p>
+</article>
+<article id="sys226">
+<h3><a href="#sys226">sys226 · scratch_put</a> <small>Root · disk</small></h3>
+<p><code>index byte → —</code></p>
+<p>Change one scratch byte, not the disk. An index outside 0–511 or a value outside 0–255 faults.</p>
+</article>
+<article id="sys227">
+<h3><a href="#sys227">sys227 · scratch_read</a> <small>Root · disk</small></h3>
+<p><code>sector → bit</code></p>
+<p>Read a sector into scratch. Returns 1 on success, 0 for an invalid sector or failed transfer. Failure leaves scratch unchanged.</p>
+</article>
+<article id="sys228">
+<h3><a href="#sys228">sys228 · scratch_write</a> <small>Root · disk</small></h3>
+<p><code>sector → bit</code></p>
+<p>Overwrite a sector from scratch. Returns 1 on success, 0 for an invalid sector or failed transfer. Use <a href="#sys229">flush</a> to request a flush.</p>
+</article>
+<article id="sys229">
+<h3><a href="#sys229">sys229 · flush</a> <small>Root · disk</small></h3>
+<p><code>— → bit</code></p>
+<p>Request a device flush. Returns 1 on success, 0 if offline or the request fails. A failure is not a rollback.</p>
+</article>
+<article id="sys230">
+<h3><a href="#sys230">sys230 · read_sector</a> <small>Root · disk</small></h3>
+<p><code>buffer sector → bit</code></p>
+<p>Read one sector into a buffer made with <a href="#sys40">bytes</a>. Returns 1 on success, 0 on invalid sector, failed transfer or length other than 512. A non-buffer faults.</p>
+</article>
+<article id="sys231">
+<h3><a href="#sys231">sys231 · write_sector</a> <small>Root · disk</small></h3>
+<p><code>buffer sector → bit</code></p>
+<p>Write one sector from a buffer made with <a href="#sys40">bytes</a>. Returns 1 on success, 0 on invalid sector, failed transfer or length other than 512. A non-buffer faults. Use <a href="#sys229">flush</a> to request a flush.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<h2>Third Paw · experimental</h2>
+<article id="sys240">
+<h3><a href="#sys240">sys240 · run_slice</a> <small>Root · slices</small></h3>
+<p><code>index → payload status</code></p>
+<p>Run one timer slice of arithmetic image 1 or 2. Pop status first: 3 means interrupted (payload 0; call again), 0 means done (result), −1 means fault (source line or 0 for hardware). A missing, oversized or finished image or a different index faults the caller. One life per image, no fiber handle. Use <a href="#sys34">launch</a> in the stock kitchen.</p>
+</article>
+<p><a href="#index">↑ Call index</a></p>
+<footer><a href="#top">Stack conventions</a> · <a href="../../">Blood Meow</a></footer>
+</main>
+</html>

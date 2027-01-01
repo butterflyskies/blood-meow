@@ -25,7 +25,8 @@ retry budget in [Nine Lives](../tests/nine-lives.masm) from 9 to 0.
   them. Ordinary fibers share collections; only isolated workers get
   private pools.
 - Instruction counts are not wall time. A long instruction can delay
-  everyone. There is no hardware preemption or memory protection here.
+  everyone. The local `sys2` workers here have no hardware protection,
+  unlike [archive apps](../rv64/protection/README.md#curiosity-apps).
 - The guest sees the low 30 bits of the clock. Compare nearby readings
   with `sys11`, keep each interval below 2²⁹ ticks and read the full
   timestamps in the trace when measuring a long run.
