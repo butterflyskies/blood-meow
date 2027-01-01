@@ -1,0 +1,82 @@
+# DRAFT: Curiosity after the split in #100. It doesn't fit today's runtime, and
+# tools/manifest.py says why. MEOW/curiosity.toml explains the fields.
+
+keep_reports = 8
+
+[role.root]
+count = 1
+
+[role.shell]
+count = 1
+lifetime = "unlimited"
+quantum = 4096
+
+[role.keeper]           # looks after the cats
+count = 1
+lifetime = "unlimited"
+quantum = 4096
+
+[role.files]            # alive only for one read
+count = 1
+lifetime = 4096
+quantum = 4096
+
+[role.cat]
+count = 3
+lifetime = 4096
+quantum = 4096
+
+[role.job]
+count = 3
+lifetime = 4096
+quantum = 4096
+
+[role.foreground]
+count = 1
+lifetime = 4096
+quantum = 4096
+
+[[asks]]
+from = "shell"
+to = "root"
+for = "the next key, to launch an image, or to stop a job"
+waits = true
+
+[[asks]]
+from = "keeper"
+to = "root"
+for = "a cat's new life or turn, or to retire a report"
+waits = true
+
+[[asks]]
+from = "foreground"
+to = "files"
+for = "the bytes of her granted file"
+waits = true
+
+[[asks]]
+from = "files"
+to = "root"
+for = "a sector"
+waits = true
+
+[[asks]]
+from = "root"
+to = "shell"
+for = "come and fetch a key"
+waits = false
+if_full = "kept"
+
+[[asks]]
+from = "root"
+to = "keeper"
+for = "a second has passed, or the shell wants a cat"
+waits = false
+if_full = "kept"
+
+[[asks]]
+from = "root"
+to = "cat"
+for = "a pat, or to be curious"
+waits = false
+if_full = "lost"

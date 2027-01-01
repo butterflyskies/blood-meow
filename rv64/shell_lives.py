@@ -19,8 +19,11 @@ from hypothesis import HealthCheck, example, given, settings, strategies as st
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 
-LIFE, STACK, FRAMES, KEPT, JOBS = 4096, 32, 8, 8, 3
-CATS = ["mochi", "tofu", "miso"]
+from manifest import load
+SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity.toml"))
+LIFE, KEPT, JOBS = SYSTEM["role"]["job"]["lifetime"], SYSTEM["keep_reports"], SYSTEM["role"]["job"]["count"]
+STACK, FRAMES = 32, 8
+CATS = ["mochi", "tofu", "miso"][:SYSTEM["role"]["cat"]["count"]]
 LAST = "curiosity> "
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
 SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
@@ -260,6 +263,11 @@ def main(kitchen, masm, meow, failure=None):
         @example([(0, "start mochi", 1, None, None), (0, "pet mochi", 582, None, None), (3, "pet mochi", 1, None, None)])
         # More typing than the keyboard holds.
         @example([(0, "spawn counter", 590, None, None)]*8)
+        # A full house: every report kept, every cat and job alive, and one more in front. Typed
+        # in no time at all, so nobody has had a turn and left.
+        @example([*[(0, "start mochi", 1, None, None), (0, "crash mochi", 1, None, None)]*KEPT,
+                  *((0, f"start {cat}", 1, None, None) for cat in CATS), (0, "spawn counter", JOBS, None, None),
+                  (0, "run hello", 1, None, None), (0, "ps", 1, None, None)])
         # Nobody types for 100 minutes: fifteen lives wear out, and no old record may be left over.
         @example([*((0, f"start {cat}", 1, None, None) for cat in CATS), (6000, "pet mochi", 1, None, None)])
         def the_screen_says_what_the_model_says(steps):

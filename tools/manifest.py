@@ -1,0 +1,91 @@
+"""Check a system manifest against the runtime it has to boot on.
+
+usage: manifest.py MANIFEST.toml [RUNTIME.c]
+
+Prints every reason the system can't keep its promises, or what it uses at its fullest.
+The limits are read from runtime.c, so raising one there is all it takes.
+"""
+import os, re, sys, tomllib
+RUNTIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "runtime.c")
+
+def limits(path=RUNTIME):
+    source = open(path).read()
+    return {name: int(re.search(rf"\b{name}=(\d+)", source)[1])
+            for name in ("TASKS", "FONDS", "GRANTS", "WORKER_FUEL")}
+
+def whole(n): return type(n) is int and n >= 0
+
+def shape(m):
+    """Mistakes in the file itself, before any arithmetic."""
+    bad = [f"{key}: not a field I know" for key in m if key not in ("keep_reports", "role", "asks")]
+    if not whole(m.get("keep_reports")): bad.append("keep_reports: needs a whole number")
+    roles = m.get("role", {})
+    if roles.get("root") != {"count": 1}: bad.append("root: there is exactly one, and nothing limits her")
+    for name, role in roles.items():
+        if name == "root": continue
+        if set(role) != {"count", "lifetime", "quantum"}:
+            bad.append(f"{name}: needs count, lifetime and quantum, and nothing else"); continue
+        if not whole(role["count"]) or not role["count"]: bad.append(f"{name}: count is how many, from 1")
+        if not whole(role["quantum"]): bad.append(f"{name}: quantum is a whole number, or 0 for no limit")
+        if role["lifetime"] != "unlimited" and not (whole(role["lifetime"]) and role["lifetime"]):
+            bad.append(f'{name}: lifetime is a whole number from 1, or "unlimited"')
+    for ask in m.get("asks", []):
+        what = f"{ask.get('from')} -> {ask.get('to')} ({ask.get('for')})"
+        fields = {"from", "to", "for", "waits"} | ({"if_full"} if ask.get("waits") is False else set())
+        if set(ask) != fields or type(ask["waits"]) is not bool:
+            bad.append(f"{what}: needs from, to, for and waits, and a note also needs if_full"); continue
+        bad += [f"{what}: nobody here is called {who}" for who in (ask["from"], ask["to"]) if who not in roles]
+        if ask.get("if_full", "lost") not in ("lost", "kept"): bad.append(f'{what}: if_full is "lost" or "kept"')
+        if not ask["waits"] and ask["to"] == "root": bad.append(f"{what}: root has no mailbox")
+    return bad
+
+def circle(asks):
+    """A ring of roles that each wait for the next one, or None."""
+    waits = {}
+    for ask in asks:
+        if ask["waits"]: waits.setdefault(ask["from"], []).append(ask["to"])
+    clear = set()
+    def walk(who, path):
+        if who in path: return path[path.index(who):]+[who]
+        if who in clear: return None
+        for other in waits.get(who, []):
+            if ring := walk(other, path+[who]): return ring
+        clear.add(who)
+    for who in waits:
+        if ring := walk(who, []): return ring
+
+def check(m, limit):
+    """-> (reasons it doesn't fit, what it uses at its fullest)"""
+    if bad := shape(m): return bad, []
+    roles, asks, bad = m["role"], m.get("asks", []), []
+    children = {name: role for name, role in roles.items() if name != "root"}
+    live = sum(role["count"] for role in children.values())
+    who = " + ".join(f"{role['count']} {name}" for name, role in children.items())
+    def fits(what, used, room, sum_):
+        if used > room: bad.append(f"{what}: needs {used}, has {room} ({sum_})")
+        return f"{what}: {used} of {room} ({sum_})"
+    used = [fits("task slots", live+1, limit["TASKS"], f"1 root + {who}"),
+            # Every living child has a crash record set aside, as well as the reports already kept.
+            fits("crash records", live+m["keep_reports"], limit["FONDS"], f"{m['keep_reports']} kept + {who}")]
+    for name in roles:
+        to = {ask["to"] for ask in asks if ask["from"] == name and not ask["waits"]}
+        if to: used.append(fits(f"send rights for {name}", sum(roles[t]["count"] for t in to), limit["GRANTS"],
+                                " + ".join(f"{roles[t]['count']} {t}" for t in sorted(to))))
+    for name, role in children.items():
+        if role["lifetime"] == "unlimited" and not role["quantum"]:
+            bad.append(f"{name}: an unlimited life needs a quantum, or one turn can last forever")
+        if role["lifetime"] != limit["WORKER_FUEL"]:
+            bad.append(f"{name}: wants a lifetime of {role['lifetime']}; the runtime gives every life {limit['WORKER_FUEL']}")
+    if len({role["quantum"] for role in children.values()}) > 1:
+        bad.append("quantum: the runtime has one for everybody, and these differ")
+    if ring := circle(asks): bad.append("waiting in a circle: "+" -> ".join(ring))
+    return bad, used
+
+def load(path):
+    with open(path, "rb") as f: return tomllib.load(f)
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (2, 3): sys.exit(__doc__)
+    bad, used = check(load(sys.argv[1]), limits(*sys.argv[2:]))
+    print("\n".join(["DOESN'T FIT", *bad] if bad else ["FITS", *used]))
+    sys.exit(bool(bad))

@@ -268,6 +268,12 @@ waits between them. When a generated example fails, they shrink both.
 Give the script a `FAILURE` path to save the keystrokes, pauses and boot
 archive. Replay them with `host_kitchen FAILURE.boot FAILURE`.
 
+[`MEOW/curiosity.toml`](MEOW/curiosity.toml) lists who can be alive in
+Curiosity at once and who may ask whom for what. `python3 tools/manifest.py
+MEOW/curiosity.toml` adds it up against the runtime's limits, and refuses roles
+that could wait for each other in a circle. The shell tests take their counts
+from the same file.
+
 ## Meet the cat
 
 **Our kitchen cat is [Cath Palug](https://en.wikipedia.org/wiki/Cath_Palug#Triads)**,

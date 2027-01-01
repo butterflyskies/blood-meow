@@ -1,0 +1,41 @@
+# Who lives in Curiosity, and who may ask whom for what.
+# tools/manifest.py checks this file against rv64/runtime.c, and
+# rv64/shell_lives.py takes the counts below as what the prompt must do.
+
+keep_reports = 8        # crash reports kept; the oldest goes when a ninth arrives
+
+# count is the most of a role that can be alive at once. lifetime is instructions per
+# life. quantum is instructions per turn, or 0 to let a turn run until she yields.
+[role.root]
+count = 1
+
+[role.cat]
+count = 3
+lifetime = 4096
+quantum = 0
+
+[role.job]              # spawn PROGRAM
+count = 3
+lifetime = 4096
+quantum = 0
+
+[role.foreground]       # run PROGRAM
+count = 1
+lifetime = 4096
+quantum = 0
+
+# waits = true: the asker can't go on until she has an answer.
+# waits = false: a note. if_full says what happens when the mailbox already holds one:
+# "lost", or "kept" when the sender holds on to it until there is room.
+[[asks]]
+from = "foreground"
+to = "root"
+for = "the bytes of her granted file"
+waits = true
+
+[[asks]]
+from = "root"
+to = "cat"
+for = "a pat, or to be curious"
+waits = false
+if_full = "lost"

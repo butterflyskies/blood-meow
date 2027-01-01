@@ -1,0 +1,54 @@
+"""What tools/manifest.py must accept, and what it must refuse and why."""
+import copy, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "..", "tools"))
+from manifest import check, limits, load
+
+ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096)
+today = load(os.path.join(here, "../MEOW/curiosity.toml"))
+split = load(os.path.join(here, "../MEOW/curiosity-split.toml"))
+def no(m, *why, **room):
+    bad, _ = check(m, ROOM | room)
+    assert len(bad) == len(why) and all(w in b for w, b in zip(why, bad)), (why, bad)
+def but(**changes):
+    m = copy.deepcopy(today)
+    for path, value in changes.items():
+        *where, last = path.split("__")
+        at = m
+        for key in where: at = at[key]
+        at[last] = value
+    return m
+def asking(*asks): return but(asks=[dict(zip(("from", "to", "for", "waits", "if_full"), a)) for a in asks])
+
+# Today's Curiosity fits the runtime in this tree, and exactly fills eight slots.
+assert check(today, limits())[0] == []
+no(today)
+no(today, "task slots: needs 8, has 7", TASKS=7)
+no(today, "crash records: needs 15, has 14", FONDS=14)
+no(today, "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
+
+# The split needs more than slots. Twelve are enough; sixteen crash records and four send rights are not.
+lives = ["shell: wants a lifetime of unlimited", "keeper: wants a lifetime of unlimited"]
+no(split, "task slots: needs 11, has 8", "crash records: needs 18, has 16", "send rights for root: needs 5, has 4", *lives)
+no(split, "crash records: needs 18", "send rights for root: needs 5", *lives, TASKS=12)
+no(split, *lives, TASKS=12, FONDS=18, GRANTS=5)
+
+# Waiting in a circle, directly or the long way round. Notes may go round.
+no(asking(("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")
+no(asking(("cat", "cat", "x", True)), "circle: cat -> cat")
+no(asking(("foreground", "cat", "w", True), ("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")
+no(asking(("cat", "job", "x", True), ("job", "cat", "y", False, "lost")))
+no(asking(("foreground", "cat", "w", True), ("foreground", "job", "x", True), ("cat", "job", "y", True)))
+
+# Mistakes in the file.
+no(but(role__cat__quantom=1), "cat: needs count, lifetime and quantum")
+no(but(role__cat__count=True), "cat: count is how many")
+no(but(role__cat__lifetime="unlimited"), "cat: an unlimited life needs a quantum", "cat: wants a lifetime of unlimited")
+no(but(role__cat__quantum=10), "quantum: the runtime has one for everybody")
+no(but(role__root__count=2), "root: there is exactly one")
+no(but(keep_report=8), "keep_report: not a field I know")
+no(asking(("cat", "dog", "x", True)), "nobody here is called dog")
+no(asking(("cat", "job", "x", False)), "a note also needs if_full")
+no(asking(("cat", "job", "x", True, "lost")), "needs from, to, for and waits")
+no(asking(("cat", "root", "x", False, "lost")), "root has no mailbox")
+print("PASS manifest")

@@ -8,6 +8,7 @@ sh vm/test-vm.sh
 TMPDIR="$work" ./build.sh "$work/meow"
 python3 -B tests/cli.py "$work"
 python3 -B tests/grammar.py "$work/meow"
+python3 -B tests/manifest.py
 sh furth/test.sh "$work/meow"
 python3 -B tests/adopt/test.py "$work/meow" "$work"
 sh hairball/test.sh "$work/meow" "$PWD/MEOW/julia.meow"
