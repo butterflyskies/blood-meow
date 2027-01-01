@@ -2,9 +2,12 @@
 
 <img align="right" src="docs/cath-palug.png" width="132" alt="Cath Palug, a red cat with a spiral tail and four legs spelling 0101">
 
-**Can you write a scheduler with one word?** Yes. Mind the capitalization.
+**An esoteric programming language and an experimental operating system built around one word.**
 
-We asked an AI for a programming language made entirely of meows. Then we booted it on RISC-V.
+We asked an AI for a language made entirely of meows. Then we wrote a
+scheduler in it. Then we booted it on RISC-V.
+
+Things got slightly out of hand.
 
 ```text
 meow MeoW
@@ -23,7 +26,15 @@ come in. Nothing to install.
 **MEOW** is Lacuna’s case-sensitive stack language. **Blood Meow** is its
 implementation in [Blood](https://github.com/anomalyco/blood).
 **Curiosity** is the experimental OS that runs MEOW on bare-metal RISC-V
-in QEMU. The [scheduler itself](MEOW/julia.masm) is written in MEOW.
+in QEMU. Its [scheduler](MEOW/julia.masm), [shell](MEOW/curiosity.masm)
+and [FAT16 reader](MEOW/lib/fat16.masm) are all written in MEOW.
+
+There is also [a Forth](furth/README.md).
+
+[Play in the browser](#see-it-without-building-anything) ·
+[Read the language](#read-the-cat) ·
+[Boot Curiosity](#boot-the-same-recipe-on-risc-v) ·
+[Give a cat a file](#give-a-cat-a-file)
 
 ## See it without building anything
 
@@ -67,6 +78,29 @@ in Blood Trail.
 ```sh
 ./meow trace MEOW/julia.meow probes/wait.meow > julia.jsonl
 ```
+
+## Read the cat
+
+Each word carries four bits. Uppercase **M** adds 8, **E** adds 4,
+**O** adds 2 and **W** adds 1. Try disassembling the opening example
+after building the Linux CLI.
+
+```sh
+printf 'meow MeoW\nMeOW\nMeOw\n' > lives.meow
+./meow -d lives.meow
+```
+
+```text
+num 9
+say
+ret
+```
+
+That’s **MASM**, the assembly language. You can give labels names, call
+routines and [adopt libraries](REFERENCE.md#words-for-labels-and-adopt).
+The [FAT16 reader](MEOW/lib/fat16.masm) starts with `adopt "bytes"` so it
+can read little-endian numbers with `call bytes.u16le`. The assembler packs
+the routines into the same cartridge. Open it and it’s still all meows.
 
 ## Boot the same recipe on RISC-V
 
@@ -118,6 +152,8 @@ happens then depends on what she was doing:
 Pack other programs beside the prompt and run them by name. Each is a separate
 recipe with its own labels and text.
 
+For this example, build the Linux CLI above and have Python 3 on your PATH.
+
 ```sh
 ./meow -a tests/archive/hello.masm > out/hello.meow
 python3 tools/pack_archive.py out/boot.cat shell=MEOW/curiosity.meow hello=out/hello.meow
@@ -157,6 +193,38 @@ through LLVM. The [test suite](rv64/test.sh) checks both paths.
 
 [Curiosity architecture](docs/architecture.md): what MEOW decides, what the runtime enforces, and what still needs hardware protection.
 
+### Give a cat a file
+
+The [disk demo](rv64/disk/README.md#a-note-for-the-next-boot) writes a
+note to `2026.TXT` in MEOW, shuts down QEMU and reads it back on a cold
+boot. The writer knows where the test disk keeps the note. The reader
+finds it by name.
+
+In the [two-app demo](rv64/disk/README.md#a-second-file-app-count-newlines),
+`run memories` prints a file and [`run lines`](MEOW/lines.py) counts newline bytes. Neither
+app knows the name of its file. The person packing the boot archive decides
+which cat gets what.
+
+```text
+--grant memories=2026.TXT --grant lines=NOTES.TXT
+```
+
+Swap the grants and repack. Now `memories` prints your notes and `lines`
+counts the newlines in the keepsake. Same kernel, same shell, same apps.
+
+Root reads the file and uses `give` to copy just its contents into the
+worker’s private memory. The worker never gets disk access. For now,
+[file apps](rv64/disk/README.md#file-apps-the-contract) run in the foreground
+and can read one FAT16 root file of up to 512 bytes.
+
+To test the grant swap in QEMU with a disposable disk and a
+[small test counter](tests/grants/lines.masm), run this from the repo root
+with both toolchains and Python 3.
+
+```sh
+python3 rv64/disk/test_grants.py
+```
+
 ### What survives a crash?
 
 [Who decides whether a cat gets another life?](docs/supervision.md) See what
@@ -177,28 +245,29 @@ the supervisor lets her rest after the first crash.
 The runtime clears the worker’s private collections before reusing her slot.
 Each isolated worker gets 4,096 instructions. Even if she never yields,
 running out ends only her life. The supervisor can retire reports it no
-longer needs with `sys3`, freeing space in the 16-record table.
+longer needs with `retire` (`sys3`), freeing space in the 16-record table.
 
 Ordinary tasks still share collections. One that never yields can monopolize
 a native image or exhaust the kitchen’s shared instruction budget. A root
 fault or an unexpected hardware trap can still stop the machine.
 
-## Read the cat
+The [U-mode experiments](rv64/protection/README.md) use RISC-V hardware
+to protect memory. Ordinary shell workers still rely on the runtime for
+isolation.
 
-Each word carries four bits. Uppercase **M** adds 8, **E** adds 4,
-**O** adds 2 and **W** adds 1. Try disassembling the opening example
-after building the Linux CLI.
+### What if you pause between pets?
 
-```sh
-printf 'meow MeoW\nMeOW\nMeOw\n' > lives.meow
-./meow -d lives.meow
-```
+A nap costs four instructions. A pet costs seven. After 584 pets in a
+row, Mochi has four instructions left. Pet her again and she wears out.
+Let her nap once and she spends the last four. Let her nap twice and the
+shell quietly starts her next life. Now pet 585 gets a `prrr`.
 
-```text
-num 9
-say
-ret
-```
+The [shell tests](rv64/shell_lives.py) generate both the commands and the
+waits between them. When a generated example fails, they shrink both.
+Give the script a `FAILURE` path to save the keystrokes, pauses and boot
+archive. Replay them with `host_kitchen FAILURE.boot FAILURE`.
+
+## Meet the cat
 
 **Our kitchen cat is [Cath Palug](https://en.wikipedia.org/wiki/Cath_Palug#Triads)**,
 from the Welsh Triads. Thrown into the sea as a kitten, she swam to Anglesey,
