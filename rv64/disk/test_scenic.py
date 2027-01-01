@@ -3,11 +3,14 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from random import Random
 from struct import pack_into
 from tempfile import TemporaryDirectory
 
+from hypothesis import example, given, settings, strategies as st
 
-def boot(name, image, expected):
+
+def boot(name, image, expected, *, quiet=False):
     disk = work / "test.img"
     disk.write_bytes(image)
     output = subprocess.check_output([
@@ -19,10 +22,44 @@ def boot(name, image, expected):
         "-device", "virtio-blk-device,drive=hd0",
     ], cwd=work, stdin=subprocess.DEVNULL, timeout=10)
     if output != expected:
-        raise SystemExit(f"{name}: unexpected output {output!r}")
+        raise AssertionError(f"{name}: unexpected output {output!r}")
     if disk.read_bytes() != image:
-        raise SystemExit(f"{name}: disk changed")
-    print(f"PASS scenic: {name}")
+        raise AssertionError(f"{name}: disk changed")
+    if not quiet:
+        print(f"PASS scenic: {name}")
+
+
+def layout(template, slot, chain, payload):
+    # Reuse scenic_fixture's geometry, volume label and short-name entry.
+    # Start with empty tables so none of its original links survive.
+    image = bytearray(len(template))
+    image[:512] = template[:512]
+    root = 129 * 512
+    image[root:root+32] = template[root:root+32]
+    offset = root + slot * 32
+    for deleted in range(root+32, offset, 32):
+        image[deleted] = 0xe5
+    image[offset:offset+32] = template[root+32:root+64]
+    pack_into("<HI", image, offset+26, chain[0], len(payload))
+    for fat in (512, 65 * 512):
+        image[fat:fat+4] = template[512:516]
+        for cluster, link in zip(chain, chain[1:] + [0xffff]):
+            pack_into("<H", image, fat + 2*cluster, link)
+    for i, cluster in enumerate(chain):
+        offset = (161 + cluster - 2) * 512
+        # Non-text slack must not affect validation or show up in output.
+        image[offset:offset+512] = payload[i*512:(i+1)*512].ljust(512, b"\xff")
+    return image
+
+
+@st.composite
+def layouts(draw):
+    length = draw(st.integers(1, 2048))
+    n = (length + 511) // 512
+    slots = draw(st.lists(st.integers(1, 511), min_size=2, max_size=2, unique=True))
+    # Disjoint chains in the data area (sectors 161 through 16383).
+    clusters = draw(st.lists(st.integers(2, 16224), min_size=2*n, max_size=2*n, unique=True))
+    return length, draw(st.integers(0, 65535)), slots, clusters[:n], clusters[n:]
 
 
 with TemporaryDirectory() as tmp:
@@ -82,3 +119,20 @@ with TemporaryDirectory() as tmp:
         image = bytearray(original)
         image[offset:offset+len(patch)] = patch
         boot(name, image, outcome)
+
+    # Each example boots the same payload twice. Neither the directory slot
+    # nor any physical cluster is shared between layouts. Pin a backwards
+    # FAT-sector crossing and the final root slot even on short runs.
+    @settings(max_examples=24, deadline=None, database=None, derandomize=True)
+    @given(layouts())
+    @example((513, 0, [15, 511], [2, 4], [256, 255]))
+    @example((2048, 1, [16, 1], [16224, 2, 512, 5], [255, 256, 4, 511]))
+    def same_file(case):
+        length, seed, slots, first, second = case
+        data = bytes(Random(seed).choices([10, *range(32, 127)], k=length))
+        for slot, chain in zip(slots, (first, second)):
+            name = f"{length} bytes, seed {seed}, slot {slot}, chain {chain}"
+            boot(name, layout(original, slot, chain, data), data, quiet=True)
+
+    same_file()
+    print("PASS scenic: same bytes across generated FAT16 layouts")
