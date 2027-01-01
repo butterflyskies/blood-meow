@@ -557,7 +557,10 @@ it waits for the root to resume it. The same task, fuel, mailbox and
 retained fault limits apply across the whole boot. Its diagnostic starts
 with the image name and a colon, even after slot reuse. The loader tracks
 which code to run; MEOW chooses when to start, resume or replace a worker.
-These are trusted programs sharing one address space. At the
+In the stock RV64 kitchen, `sys34` workers enter the
+[U-mode interpreter](rv64/protection/README.md#curiosity-apps) when resumed.
+They share physical memory, but PMP restricts which pages they can access.
+Local `sys2` workers stay in machine mode. At the
 [prompt](MEOW/curiosity.masm), `ls` names them, `run NAME` runs one until
 it finishes or faults, and `spawn NAME` runs one in the background. There is no dynamic unloading. A native image has no
 archive: it answers as a boot with one image named `main`.
@@ -609,7 +612,8 @@ empty stack, a bad handle, a full collection or an unset slot, ends that cat
 only. Its parent's `resume` pushes the diagnostic, then -1, exactly as the
 hosted VM does (`line 14 (drop): pop from empty list`), and the parent carries
 on. The failing instruction is abandoned. A root fault, exhaustion of the
-kitchen’s shared budget or a machine trap still stops the machine with a fond.
+kitchen’s shared budget or an unexpected trap in machine mode still stops
+the machine with a fond.
 
 **Retained Fond (RV64).** A contained fault copies its diagnostic into a
 boot-local record outside the task slot. The parent still receives a string

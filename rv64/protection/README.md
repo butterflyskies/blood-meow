@@ -32,7 +32,7 @@ qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none -display none \
 
 This is a fixed pair of stackless assembly programs, not MEOW task
 isolation. There is no general context switch, register scrubbing, timer,
-Fond or restart policy in this image. The kitchen hasn't changed.
+Fond or restart policy in this image.
 
 ## Second Paw: interrupt a calculation and resume it
 
@@ -101,8 +101,8 @@ of image 1 or 2. The root gets two integers:
 
 Each index has one life per boot. A missing, oversized or finished image
 is a caller error. These are **not** ordinary fiber handles. The trusted
-M-mode supervisor still has its normal kitchen authority. Only workers
-dispatched with this call run in U-mode. There is no AOT version, restart,
+M-mode supervisor still has its normal kitchen authority. In this build only
+`sys240` enters U. There is no AOT version, restart,
 mail or Fond integration for these two lives.
 
 The decoder copies up to 256 instructions per worker and rebases local
@@ -118,3 +118,27 @@ The timer can interrupt **inside** a MEOW instruction. M saves the whole
 integer context, disarms the timer and restores the kitchen trap vector
 before handing control to the supervisor. The fuel counter stays on the U
 side: it bounds interpreted programs, not arbitrary native machine code.
+
+## Curiosity apps
+
+In the stock [kitchen](../kitchen.sh), with or without disk, root launches
+an archive image with `sys34`. Each time the app runs, [Third Paw's
+switch](switch.S) enters U with three 4 KiB PMP windows:
+
+- **RX:** the [app interpreter](app.c), not native code from the archive.
+- **R:** the current page of up to 256 decoded instructions. Crossing a
+  page boundary brings control back to M to select the next page.
+- **RW:** a scrubbed work page for the native stack, MEOW operands and
+  current locals. Non-integers cross as opaque references, not M pointers.
+
+U handles integer literals, local loads and stores, labels, jumps, `unless`,
+`dup`, `drop`, arithmetic and integer comparisons. Other instructions
+request service by `ecall`. M owns the task, call frames, fuel and objects.
+It handles text, calls and returns, I/O, yields and grants. After a timer
+interrupt, M resumes U at the saved PC; it does not pick the next cat.
+The supervisor's `sys37` slice still counts MEOW instructions.
+
+Run `python3 -B rv64/protection/test_apps.py` with the kitchen tools and
+Blood. It checks Curiosity's console output and QEMU's trap log for
+calls from U (cause 8), including a granted file read. Quitting without
+launching an app must produce no U calls.

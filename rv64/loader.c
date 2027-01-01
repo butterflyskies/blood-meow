@@ -17,7 +17,14 @@ enum { MAX_SOURCE=65536, MAX_CODE=2048, MAX_TEXT=4096, FUEL=1000000 };
 // each full image so even a saved continuation just past the end cannot
 // become an entry into the next image.
 enum { STRIDE=MAX_CODE+1 };
+#ifdef USER_APPS
+#include "protection/app.h"
+_Static_assert(MAX_CODE%APP_WORDS==0, "PMP page must contain only code");
+#endif
 static struct image {
+#ifdef USER_APPS
+    _Alignas(APP_PAGE)
+#endif
     struct instruction code[MAX_CODE];
     char strings[MAX_TEXT];
     word count, used;
@@ -150,9 +157,31 @@ void julia(const void *dtb) {
             kitchen_op=im->code[im->count-1].opcode;
             trip("fell off image");
         }
+#ifdef USER_APPS
+        word why=APP_SERVICE;
+        if (selected) {
+            // Every sys34 entry and resume, including a cross-page branch.
+            word start=selected*STRIDE, lo=offset-offset%APP_WORDS;
+            word hi=lo+APP_WORDS;
+            if (hi>im->count) hi=im->count;
+            kitchen_line=im->code[offset].line;
+            kitchen_op=im->code[offset].opcode;
+            why=app_dispatch(&ip,im->code+lo,start+lo,start+hi);
+            if (ip<start || ip>start+im->count) trip("invalid app pc");
+            if (why==APP_BOUNDARY) continue;
+            offset=ip-start;
+        }
+#endif
         const struct instruction *ins=&im->code[offset];
         ++ip;
         begin_instruction(ins->line,ins->opcode,&fuel,ip-1);
+#ifdef USER_APPS
+        if (why==APP_UNDERFLOW) trip("pop from empty list");
+        if (why==APP_OVERFLOW) trip("stack full");
+        if (why==APP_INTEGER) trip("integer out of range");
+        if (why==APP_UNSET) trip("slot is empty");
+        if (why!=APP_SERVICE) trip("invalid app boundary");
+#endif
         word a=ins->arg, x, y;
         switch (ins->opcode) {
         case 0: push(a); break;

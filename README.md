@@ -251,9 +251,10 @@ Ordinary tasks still share collections. One that never yields can monopolize
 a native image or exhaust the kitchen’s shared instruction budget. A root
 fault or an unexpected hardware trap can still stop the machine.
 
-The [U-mode experiments](rv64/protection/README.md) use RISC-V hardware
-to protect memory. Ordinary shell workers still rely on the runtime for
-isolation.
+In the RV64 kitchen, `hello` runs in a
+[hardware-protected interpreter](rv64/protection/README.md#curiosity-apps)
+in user mode, whether started by `run` or `spawn`. Root and its local
+workers stay in machine mode. Root still decides which file bytes to send.
 
 ### What if you pause between pets?
 
@@ -282,6 +283,7 @@ encoded in MEOW.
 
 ## Keep exploring
 
+- [Curiosity system calls](https://butterflyskies.github.io/blood-meow/docs/syscalls/): RV64 stack order, callers, results and faults.
 - [Full reference](REFERENCE.md): [assembler and VM](REFERENCE.md#first-boot),
   [probes](REFERENCE.md#following-a-blood-trail), [key input](REFERENCE.md#reading-keys),
   [standalone executables](REFERENCE.md#pack-a-cat-to-go) and

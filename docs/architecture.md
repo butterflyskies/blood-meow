@@ -7,14 +7,16 @@ checks the swap; [Nine Lives](../tests/nine-lives.masm) shows who decides to res
 
 ## 1. What do we trust?
 
-Both RV64 paths boot trusted programs on one hart in machine mode. There
-is **no hardware boundary between the kitchen and a worker**. The MEOW
-supervisor is trusted with policy. The native runtime enforces the language
-rules. Neither path is a sandbox for arbitrary native code.
+Both RV64 paths boot on one hart in machine mode (M). The MEOW supervisor
+is trusted with policy. The native runtime enforces the language rules.
+Neither path is a sandbox for arbitrary native code.
 
 - **Kitchen:** [entry](../rv64/entry.S) starts the board; the
   [loader](../rv64/loader.c) validates and decodes every image before the
-  first MEOW instruction, then interprets the selected image.
+  first MEOW instruction. The stock kitchen, with or without disk, dispatches
+  [archive apps](../rv64/protection/README.md#curiosity-apps) (`sys34`) in
+  user mode (U) on entry and resume. Root, its fibers and same-image workers
+  (`sys2`) stay in M. The host simulator checks behavior, not privilege.
 - **Ahead of time (AOT):** [Blood on the host](../rv64/build.sh) lowers one
   program to LLVM IR. The generated code replaces the decoder and dispatch
   loop, not the shared [runtime](../rv64/runtime.c). No archive here.
@@ -23,8 +25,9 @@ rules. Neither path is a sandbox for arbitrary native code.
   a user-mode store fault. The companion timer experiment preempts two
   U-mode calculations. Neither experiment runs MEOW workers.
 - **Third Paw** is an opt-in kitchen build in the same directory. A MEOW
-  supervisor dispatches two arithmetic MEOW workers in U-mode. The normal
-  shell and ordinary worker paths do not use this mechanism.
+  supervisor dispatches two arithmetic MEOW workers with `sys240`. The stock
+  kitchen reuses the [privilege switch](../rv64/protection/switch.S), not
+  the experiment's two-worker interface.
 
 ## 2. What runs?
 
