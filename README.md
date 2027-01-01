@@ -93,9 +93,20 @@ same mistake ends the child. The parent gets a diagnostic, keeps its `7`,
 and the sibling still wakes less than 1 ms after its deadline. A copy of the fault record
 (*Fond*) lives outside the failed task’s slot.
 
-Tasks still share memory and yield cooperatively. A task can monopolize the
-CPU. A root fault, exhausted instruction budget or unexpected hardware trap
-can still stop the machine. Task restart is work ahead.
+[Crash a cat](https://butterflyskies.github.io/blood-meow/tools/lives/)
+to replay two real runs. In [Nine Lives](tests/nine-lives.masm), a supervisor
+written in MEOW restarts an isolated worker after each of nine crashes.
+The tenth life finishes cleanly. Change the retry budget from 9 to 0 and
+the supervisor lets her rest after the first crash.
+
+The runtime clears the worker’s private collections before reusing her slot.
+Each isolated worker gets 4,096 instructions. Even if she never yields,
+running out ends only her life. The supervisor can retire reports it no
+longer needs with `sys3`, freeing space in the 16-record table.
+
+Ordinary tasks still share collections. One that never yields can monopolize
+a native image or exhaust the kitchen’s shared instruction budget. A root
+fault or an unexpected hardware trap can still stop the machine.
 
 ## Read the cat
 
