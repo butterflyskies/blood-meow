@@ -20,7 +20,8 @@ Install Blood 0.0.29 (with its std-store) and Clang on PATH. On Linux:
 Uppercase letters set bits (M=8, E=4, O=2, W=1). Each word is a nibble.
 System calls start `MEOW MEOW`: one more nibble names `sys0` to `sys15`,
 and two more name `sys16` to `sys255`, high nibble first and never zero.
-No call uses a four-word number yet; every tool refuses one it doesn't know.
+The first four-word calls are the RV64 mailbox calls below. Every tool refuses
+a call it doesn't know.
 Use the .masm listings to follow the instructions. The VM implements the 31
 base instructions with signed 64-bit numbers, shared collections and cooperative
 fibers. It is for trusted programs: the million-instruction limit is not a memory
@@ -264,6 +265,19 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys11 | x y → bit | 1 when y is after x, across the wrap |
 | sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
 | sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys) |
+| sys16 | endpoint value → 1 or 0 | Post an integer to that life's one-word mailbox; 0 if it is full or the endpoint is stale (RV64) |
+| sys17 | → value 1, or 0 | Take the caller's mail, or 0 if there is none (RV64) |
+| sys18 | fiber → endpoint | The live fiber's endpoint, an integer the root can give a worker (RV64 root only) |
+
+**Mail (RV64).** Each life has a one-word mailbox. An endpoint is
+`generation<<8 | slot`, a positive integer, so the root can pass it to an
+isolated worker as her `sys2` argument. A post to an earlier generation's
+endpoint returns 0, and a slot's mailbox is emptied when a life ends and
+when the next one starts, so mail meant for a cat never reaches her
+replacement. A take checks there is room for both words before it removes
+the mail. Zero or a negative endpoint is a checked fault, and `sys18`
+refuses once a slot's generation no longer fits (about 8 million lives).
+Workers still share one address space; they share no MEOW collections.
 
 The guest keeps the small integer profile, so ticks wrap. `sys9` reads
 mtime mod 2^30 (about 107 s at 10 MHz), which means that a reading plus

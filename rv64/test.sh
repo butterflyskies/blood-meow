@@ -96,7 +96,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused call must fail during decode, before the first say.
-for call in sys15 sys16; do
+for call in sys15 sys19; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -171,6 +171,19 @@ first3 '-1 107 0 '
 (sleep 2; printf k) | timeout 10 sh rv64/boot.sh "$work/wake.elf" > "$work/serial"
 first3 '-1 107 0 '
 echo "PASS wake-on-key: waiting key, deadline, and a key mid-wait on both paths"
+# Mail between isolated workers: delivered, full, stale after a restart.
+"$work/meow" -a tests/mail.masm > "$work/mail.meow"
+printf '%s\n' 1 1 -1 0 1 0 -1 0 0 1 1 8 0 0 > "$work/mail.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/mail.meow" > "$work/serial"
+cmp "$work/mail.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/mail.meow" "$work/mail.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/mail.elf" > "$work/serial"
+    cmp "$work/mail.expected" "$work/serial"
+done
+clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_mail.c -o "$work/test_mail"
+timeout 5 "$work/test_mail"
+echo "PASS mail: delivered, full and stale on the kitchen and AOT"
 # Test storage lifetime independently of guest slot reuse, then the public ABI.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_fond.c -o "$work/test_fond"
 timeout 5 "$work/test_fond"
