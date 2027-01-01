@@ -66,7 +66,7 @@ load 0
 num 2
 call 70
 save 2
-# Three jobs: [number or 0, fiber, name].
+# The last job number, then three jobs: [number or 0, fiber, name].
 num 0
 num 0
 num 0
@@ -204,6 +204,16 @@ call 100
 store 4
 load 4
 unless 10
+# kill reads nine digits, so stop there: every job can be stopped by number.
+global 3
+num 3
+get
+num 999999999
+eq
+unless 160
+text "that was the last job number"
+jump 9
+label 160
 num 0
 call 145
 unless 143

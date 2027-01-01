@@ -67,6 +67,17 @@ python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow hello="$wor
     hello2="$work/counter.meow" nap="$work/nap.meow"
 timeout 60 python3 -B rv64/type_jobs.py "$work/kitchen.bin" "$work/boot"
 
+# The last number a job can have is the last one kill can read.
+sed '/^# The last job number/{n;s/^num 0$/num 999999998/;}' MEOW/curiosity.masm > "$work/late.masm"
+"$work/meow" -a "$work/late.masm" > "$work/late.meow"
+python3 tools/pack_archive.py "$work/boot" shell="$work/late.meow" hello="$work/hello.meow"
+printf '%s\n' 'spawn hello' 'kill 999999999' 'spawn hello' ps 'run hello' quit |
+    timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" | tr '\r' '\n' |
+    sed '/^@clock/,$d; /^ *$/d; /^curiosity> $/d; /^curiosity> /d; 1d' > "$work/out"
+printf '%s\n' 'job 999999999, hello' 'job 999999999, hello stopped' 'that was the last job number' \
+    'Hello, butterfly!' 'hello done' 'goodnight!' | diff -u - "$work/out"
+echo 'PASS last job number'
+
 # A child that asks for sys34 gets the same answer on both paths.
 printf 'num 1\nnum 0\nsys2\nresume\nsay\nsay\nret\nlabel 1\nsys34\nret\n' > "$work/ask.masm"
 "$work/meow" -a "$work/ask.masm" > "$work/ask.meow"
