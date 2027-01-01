@@ -279,6 +279,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys33 | index → name or 0 | Immutable image name, or 0 if absent (RV64) |
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
+| sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 
 **Words through a turn (RV64).** `yield` and `resume` are unchanged.
 Both directions carry one integer, for every fiber, not only isolated
@@ -298,6 +299,17 @@ the next call. After **2** she is waiting for a value: use `sys21`. After
 **1** she yielded plainly: use `resume`. A root that sends `sys21` to a cat
 who napped with a plain `yield` faults itself, and a root fault ends the
 boot.
+
+**Slices (RV64).** After `n sys37`, an isolated worker's turn ends once she
+has run n instructions, even if she never yields. The cut comes before her
+next instruction starts, and the parent's `resume` or `sys21` returns **3**.
+Resume her with plain `resume`: the turn goes on where it stopped, the
+instruction she hadn't started runs first, and a turn begun with `sys21`
+can still answer with `sys20`. `sys21` to a cut-off cat is the caller's
+fault, like `sys21` after a plain `yield`. Each turn starts a fresh slice,
+and fuel still limits her whole life. The root and ordinary fibers are
+never cut off. This is preemption by instruction count in the runtime, not
+by a hardware timer.
 
 `rv64/talk_lives.py` holds random conversations between the root and up to
 eight cats on the host build of the kitchen, and checks every line against a

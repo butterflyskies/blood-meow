@@ -17,12 +17,13 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
-enum { BYTE=66 }; // sys35
+enum { BYTE=66, SLICE=68 }; // sys35, sys37
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
 // How a child last gave up her turn, so the next resume can match it.
-enum { FRESH, PLAIN, VALUED };
+// CUT: her slice ran out before the instruction at dest, which runs next.
+enum { FRESH, PLAIN, VALUED, CUT };
 #define STRING (0x81UL << 56)
 #define VECTOR (0x82UL << 56)
 #define TABLE  (0x83UL << 56)
@@ -39,7 +40,8 @@ typedef struct {
     word fuel;
     word mail, has_mail; // one integer, posted by a holder of a send right to this life
     word grants[GRANTS]; // endpoints this life may post to; 0 is an empty right
-    word waits, by_value, yielded_at; // FRESH/PLAIN/VALUED; this turn came from sys21; sys20's line
+    word waits, by_value, yielded_at; // FRESH/PLAIN/VALUED/CUT; this turn came from sys21; sys20's line
+    word left; // instructions left in this turn when the root has set a slice
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -150,11 +152,28 @@ _Noreturn void trip(const char *why) {
     kitchen_throw(to+1); // never 0, so the catch point can tell it from its first return
 }
 
+// Instructions per isolated worker turn, or 0 for no slice (sys37).
+static word quantum;
+// Set just before a cut-off leave, so the parent sees status 3.
+static word preempted;
+
 // Both dispatchers enter here exactly once per MEOW instruction, including
 // labels and direct branches. Only the cartridge caps root and ordinary work;
 // preserve its terminal report of the last instruction that ran.
-void begin_instruction(word line, word opcode, word *shared_fuel) {
+// here is this instruction's own PC. A worker whose slice is spent gives up
+// her turn before it runs, so her next turn starts with it. The check comes
+// first, before fuel or any effect, so nothing of it has happened yet.
+void begin_instruction(word line, word opcode, word *shared_fuel, word here) {
     Task *t=task();
+    if (quantum && current && t->isolated && !unwinding) {
+        if (!t->left) {
+            t->dest=here;
+            t->waits=CUT;
+            preempted=1;
+            kitchen_throw(leave(YIELD)+1);
+        }
+        --t->left;
+    }
     if (!t->isolated && shared_fuel) {
         if (!*shared_fuel) panic();
         --*shared_fuel;
@@ -518,6 +537,13 @@ void op(word opcode, word arg, word line) {
         else push(0);
         return;
     }
+    if (opcode==SLICE) {
+        if (current) trip("only the root may set a slice");
+        word n=integer(pop());
+        if (n>>63) trip("expected slice");
+        quantum=n;
+        return;
+    }
     if (opcode==BYTE) {
         word n=integer(pop());
         if (n>>63) trip("invalid object or index");
@@ -614,7 +640,10 @@ static word leave(word reason) {
             }
             push(MESSAGE | f->id);
         }
-        if (reason==YIELD && has_yielded) {
+        if (reason==YIELD && preempted) {
+            preempted=0;
+            push(3);
+        } else if (reason==YIELD && has_yielded) {
             has_yielded=0;
             push(yielded);
             push(2);
@@ -636,12 +665,15 @@ static word enter(word next, int valued, word value) {
     word child=inactive_child(pop(),&finished);
     Task *parent=task(), *t=&tasks[child];
     if (finished) { push(0); return next; }
-    if (valued && t->waits==PLAIN) trip("child is not waiting for a value");
+    if (valued && (t->waits==PLAIN || t->waits==CUT))
+        trip("child is not waiting for a value");
     parent->resumed_at=kitchen_line;
     parent->dest=next;
     t->parent=current;
     t->active=1;
-    t->by_value=valued;
+    // A cut-off turn goes on as the same turn: it keeps how it began.
+    if (t->waits!=CUT) t->by_value=valued;
+    t->left=quantum;
     if (t->pid) event(RESUME,t->pid);
     current=child;
     if (valued) {
