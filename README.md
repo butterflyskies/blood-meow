@@ -97,7 +97,7 @@ napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 862 (drop): pop from empty list
+mochi crashed! line 882 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -131,6 +131,10 @@ curiosity> run hello
 Hello, butterfly!
 hello done
 ```
+
+The prompt reads 16 characters of small letters and spaces, so it can run names
+of up to 12 small letters. Anything else you type shows as `?` and matches
+nothing.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can

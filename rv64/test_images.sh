@@ -45,6 +45,28 @@ for greeting in butterfly moon; do
     echo "PASS typed run: Hello, $greeting!"
 done
 
+# A name the prompt can't type must not launch a program whose name it can.
+python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow hello="$work/hello.meow" \
+    hello2="$work/crash.meow" hello_="$work/crash.meow" Hello="$work/crash.meow" \
+    abcdefghijkl="$work/counter.meow" abcdefghijklm="$work/crash.meow"
+for name in hello2 hello_ Hello abcdefghijklm 'hello 2' hell; do
+    printf 'run %s\nrun abcdefghijkl\nquit\n' "$name" |
+        timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/raw"
+    sed '/^@clock/,$d; 1,2d' "$work/raw" > "$work/out"
+    printf '%s\n' 'no such program. try ls' 'curiosity> run abcdefghijkl' counter 1 \
+        'curiosity> quit' 'goodnight!' | diff -u - "$work/out"
+done
+echo 'PASS near names launch nothing'
+
+# A child that asks for sys34 gets the same answer on both paths.
+printf 'num 1\nnum 0\nsys2\nresume\nsay\nsay\nret\nlabel 1\nsys34\nret\n' > "$work/ask.masm"
+"$work/meow" -a "$work/ask.masm" > "$work/ask.meow"
+sh rv64/build.sh "$work/ask.meow" "$work/ask.elf"
+for boot in "$work/kitchen.bin $work/ask.meow" "$work/ask.elf"; do
+    timeout 10 sh rv64/boot.sh $boot > "$work/out"
+    printf '%s\n' -1 'line 9 (sys34): pop from empty list' | diff -u - "$work/out"
+done
+
 # A full image ending in yield must not spill into its neighbour when
 # resumed. The child's fault must refer to yield, not the parent's resume.
 printf 'num 1\nnum 0\nsys34\nsave 1\nglobal 1\nresume\nsay\nglobal 1\nresume\nsay\nsay\nret\n' > "$work/root.masm"

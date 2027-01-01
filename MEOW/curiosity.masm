@@ -48,6 +48,7 @@ text " "
 num 16
 call 70
 store 0
+text "?"
 text "z"
 text "y"
 text "x"
@@ -59,7 +60,7 @@ text "s"
 text "r"
 text "q"
 text "p"
-num 11
+num 12
 call 70
 load 0
 num 2
@@ -497,23 +498,35 @@ unless 23
 num 97
 store 0
 jump 26
-# Small letters are 98 to 123 here. Ignore every other key.
+# Ignore control keys. Small letters are 98 to 123 here. Any other key goes in
+# as letter 27, shown as ?, so that the line can't match anything by leaving
+# out what was typed.
 label 23
+load 0
+num 33
+sys11
+unless 120
+jump 11
+label 120
 num 97
 load 0
 sys11
-unless 11
+unless 121
 load 0
 num 124
 sys11
-unless 11
-# Ignore anything after the sixteenth.
+unless 121
+jump 26
+label 121
+num 124
+store 0
+# The line holds sixteen. Past that, its last place becomes a ? too.
 label 26
 global 1
 size
 num 16
 sys11
-unless 11
+unless 122
 global 1
 load 0
 num 97
@@ -539,6 +552,15 @@ num 16
 sub
 label 25
 get
+show
+jump 11
+
+label 122
+global 1
+num 15
+num 27
+put
+text "\u0008?"
 show
 jump 11
 

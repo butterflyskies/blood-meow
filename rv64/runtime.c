@@ -530,10 +530,9 @@ void op(word opcode, word arg, word line) {
         return;
     }
     if (opcode==IMAGE_START) {
-        if (current) trip("only the root may launch an image");
+        word value=integer(pop());
         (void)integer(pop());
-        (void)integer(pop());
-        push(0);
+        start_image(END,value,0);
         return;
     }
     if (opcode > 30) trip("unsupported system instruction");
