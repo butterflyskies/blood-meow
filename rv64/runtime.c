@@ -25,7 +25,7 @@ enum { KEY=45 }; // sys14
 #define END (~0UL)
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
-    word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated;
+    word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated, in_use;
     word stack[STACK];
     Frame frames[FRAMES];
     char diagnostic[160];
@@ -38,7 +38,9 @@ typedef struct { word used; Object pool[OBJECTS]; } Arena;
 static Task tasks[TASKS];
 static Arena arenas[TASKS];
 static Frame globals;
-static word current, children;
+// children is the highest slot ever admitted; live counts admitted slots not
+// yet released. Each live child holds one reserved crash record (see admit).
+static word current, children, live;
 
 static char *decimal(char *p, word x);
 
@@ -70,7 +72,7 @@ static const Fond *fond_lookup(word slot, word generation) {
 
 static const Fond *retain(void) {
     Task *t=task();
-    // At most TASKS-1 children today. Slot reuse must reserve a record first.
+    // admit() reserved this record, so the table can't be full here.
     if (fond_count>=FONDS || fond_lookup(current,t->generation)) panic();
     Fond *f=&fonds[fond_count];
     f->id=fond_count+1;
@@ -227,13 +229,46 @@ static word positive_pid(void) {
     return pid;
 }
 
-static word inactive_child(word handle) {
-    word child=handle ^ FIBER;
+// A fiber handle is FIBER | generation<<8 | slot. A handle from an earlier
+// generation is a finished life, whatever holds the slot now: it is never
+// dispatched, so the answer doesn't depend on whether the slot was reused.
+static word handle_for(word slot) { return FIBER | tasks[slot].generation<<8 | slot; }
+static word inactive_child(word handle, int *finished) {
+    word child=handle & 0xff, generation=(handle ^ FIBER)>>8;
     if (KIND(handle)!=FIBER || !child || child>children) trip("expected fiber");
-    if (current && tasks[child].isolated && !tasks[child].closed)
+    *finished=generation!=tasks[child].generation || tasks[child].closed;
+    if (*finished) return child;
+    if (current && tasks[child].isolated)
         trip("only the root may control an isolated worker");
     if (tasks[child].active) trip("generator already executing");
     return child;
+}
+
+// Gives a new child the lowest free slot with its next generation, and
+// reserves the crash record it would need, so a fault can always be kept.
+static word admit(void) {
+    if (fond_count+live >= FONDS) trip("out of tasks");
+    word slot=1;
+    while (slot<=children && tasks[slot].in_use) slot++;
+    if (slot>=TASKS) trip("out of tasks");
+    if (slot>children) children=slot;
+    Task *t=&tasks[slot];
+    t->dest=t->sp=t->fp=t->parent=t->pid=t->active=t->closed=t->resumed_at=0;
+    t->isolated=0;
+    t->frames[0].valid=0;
+    t->diagnostic[0]=0;
+    t->generation++;
+    t->in_use=1;
+    live++;
+    return slot;
+}
+
+// A finished child (done, or faulted and already kept) gives back its slot,
+// its reservation and, if isolated, its private collections.
+static void release(word slot) {
+    if (tasks[slot].isolated) arenas[slot].used=0;
+    tasks[slot].in_use=0;
+    live--;
 }
 
 static void spawn(word isolated) {
@@ -244,13 +279,12 @@ static void spawn(word isolated) {
     word label=pop();
     word dest=resolve(isolated ? integer(label) : label);
     if (dest==END) trip("no such label");
-    if (children+1 >= TASKS) trip("out of tasks");
-    Task *child=&tasks[++children];
-    child->generation=1;
+    word slot=admit();
+    Task *child=&tasks[slot];
     child->isolated=isolated;
     child->dest=dest;
     child->stack[child->sp++]=value;
-    push(FIBER | children);
+    push(handle_for(slot));
 }
 
 static int timed;
@@ -292,8 +326,9 @@ void op(word opcode, word arg, word line) {
     }
     if (opcode==38) {
         word handle=pop();
-        Task *child=&tasks[inactive_child(handle)];
-        if (child->closed) trip("expected inactive live fiber");
+        int finished;
+        Task *child=&tasks[inactive_child(handle,&finished)];
+        if (finished) trip("expected inactive live fiber");
         child->pid=positive_pid();
         push(handle);
         return;
@@ -397,7 +432,7 @@ static word leave(word reason) {
         t->closed=reason!=YIELD;
         if (t->pid) event(reason,t->pid);
         word parent=t->parent;
-        if (t->isolated && reason!=YIELD) arenas[current].used=0;
+        if (reason!=YIELD) release(current);
         current=parent;
         if (f) {
             // The child is already recorded. A parent without room for both
@@ -422,9 +457,10 @@ word return_to(void) {
 }
 word resume_at(word next) {
     if (task()->isolated) trip("isolated worker cannot resume");
-    word child=inactive_child(pop());
+    int finished;
+    word child=inactive_child(pop(),&finished);
     Task *parent=task(), *t=&tasks[child];
-    if (t->closed) { push(0); return next; }
+    if (finished) { push(0); return next; }
     parent->resumed_at=kitchen_line;
     parent->dest=next;
     t->parent=current;

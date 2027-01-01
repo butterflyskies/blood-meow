@@ -161,6 +161,11 @@ back. A parent with no room for those two words faults instead, at its own
 Limits: 8 task slots including main, 8 frames and 32 operands per task,
 8 slots per frame, 16 collections of 16 entries per pool. Ordinary fibers share
 one pool with the root; those objects last until reboot.
+A child's slot is reused once it finishes or faults, with a new generation
+in its handle. A handle from an earlier generation is a finished fiber
+whatever holds the slot now: `resume` gives 0 and binding a PID is a fault.
+Each live child reserves one of the 16 crash records, so `fiber` and `sys2`
+are refused (`out of tasks`) when kept plus reserved records would pass 16.
 The guest records up to 256 events and prints @kind:pid:cycle after boot;
 the counter is guest rdcycle, **not nanoseconds**. No wall-time claim.
 
@@ -279,9 +284,8 @@ instruction. Both PIDs are zero and the messages match byte for byte, but
 each lookup returns the original identity.
 
 Fault numbers start at 1. Records are immutable until reboot; no eviction.
-The table holds 16 faults, more than the seven children possible today.
-There is no guest restart yet: each child is generation 1. Future slot reuse
-must budget for retained records before admitting another life. These calls
+The table holds 16 faults. Each live child reserves one record until it
+finishes or faults. These calls
 do not emit a serial dump or alter the terminal format. The hosted VM and
 `meow rehearse` do not accept these calls; workload sys3 and sys4 remain unused.
 

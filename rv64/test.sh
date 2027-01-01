@@ -216,7 +216,12 @@ cp "$work/nested.expected" "$work/nestedfail.expected"
 printf '%s\n' 'line 53 (fail): oops' 'line 48 (resume): stack full' >> "$work/nestedfail.expected"
 "$work/meow" -a tests/full-ret.masm > "$work/ret.meow"
 printf '%s\n' 0 7 'still here' > "$work/ret.expected"
-for name in yield ret nested nestedfail; do
+# Slot reuse and crash-record reservations (#20 step 3).
+"$work/meow" -a tests/slot-reuse.masm > "$work/reuse.meow"
+printf '%s\n' 0 0 -1 2 1 1 0 0 fresh 0 'still here' > "$work/reuse.expected"
+"$work/meow" -a tests/reserved.masm > "$work/reserved.meow"
+printf '%s\n' -1 'line 46 (fail): parent gives up' 'line 50 (fiber): out of tasks' 'line 46 (fail): parent gives up' 0 > "$work/reserved.expected"
+for name in yield ret nested nestedfail reuse reserved; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
     cmp "$work/$name.expected" "$work/serial"
     sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"

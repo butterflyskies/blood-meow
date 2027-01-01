@@ -38,8 +38,9 @@ static void check(word id, word gen, word message, const char *expected) {
 
 static void fail_again(word generation) {
     assert(tasks[1].closed);
-    tasks[1]=(Task){.generation=generation,.pid=5,.dest=20};
-    push(FIBER|1);
+    tasks[1]=(Task){.generation=generation,.pid=5,.dest=20,.in_use=1};
+    live++; // as admit() would: the child holds a reservation
+    push(handle_for(1));
     assert(resume_at(40)==20);
     push(100+generation);
     text("cold soup");
@@ -76,8 +77,9 @@ int main(void) {
     push(99); op(32,0,0); assert(pop()==0);
     assert(pop()==7 && !task()->sp);
 
-    tasks[1]=(Task){.generation=3,.pid=5,.dest=20};
-    push(FIBER|1);
+    tasks[1]=(Task){.generation=3,.pid=5,.dest=20,.in_use=1};
+    live++;
+    push(handle_for(1));
     assert(resume_at(40)==20);
     for (word i=1;i<FRAMES;i++) call_at(18);
     if (!setjmp(caught)) {
