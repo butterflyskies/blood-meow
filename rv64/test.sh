@@ -185,9 +185,22 @@ first3() {
     head -n 3 "$work/serial" | tr '\n' ' ' | grep -qx -- "$1"
     grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' | grep -qx -- '\(@9:0:@8:0:\)\{2\}'
 }
+# QEMU may read stdin only after the guest's first poll under icount (measured
+# in #55), so a key typed before boot can also end the wait just after it.
+typed_early() {
+    case "$(head -n 3 "$work/serial" | tr '\n' ' ')" in
+    '107 -1 1 ') first3 '107 -1 1 ' ;;
+    '-1 107 0 ') grep -o '^@[89]:0:' "$work/serial" | tr -d '\n' |
+        grep -qx -- '\(@9:0:@8:0:\)\{1,2\}' ;;
+    *) return 1 ;;
+    esac
+}
+# The matcher refuses a key that arrived yet let the wait run to its deadline.
+printf '%s\n' -1 107 1 @9:0:1 @8:0:2 @9:0:3 @8:0:4 > "$work/serial"
+! typed_early
 woken() {
     timed_boot "$@" < /dev/null; first3 '-1 -1 1 '
-    printf k | timed_boot "$@"; first3 '107 -1 1 '
+    printf k | timed_boot "$@"; typed_early
 }
 woken "$work/kitchen.bin" -initrd "$work/wake.meow"
 woken "$work/wake.elf"
@@ -344,6 +357,9 @@ echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT
 # Six hundred random mailbox histories against a model, on the host build of the
 # kitchen. The shortest failure it found is a recipe, run on both RV64 paths.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitchen"
+# Here the key is ready before the first poll, so the order is strict.
+printf k > "$work/k.key"
+"$work/host_kitchen" "$work/wake.meow" "$work/k.key" | head -n 3 | tr '\n' ' ' | grep -qx -- '107 -1 1 '
 timeout 120 python3 -B tests/grammar.py "$work/meow" "$work/host_kitchen"
 sh furth/test.sh "$work/meow" "$work/host_kitchen"
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
