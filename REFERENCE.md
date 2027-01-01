@@ -273,13 +273,15 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys17 | → value 1, or 0 | Take the caller's mail, or 0 if there is none (RV64) |
 | sys18 | fiber → endpoint | The live fiber's endpoint (RV64 root only) |
 | sys19 | holder index endpoint → | Put that endpoint in the holder's send right at index 1 to 4, replacing what was there. The holder is a live fiber, or 0 for the root itself (RV64 root only) |
-| sys20 | value → reply | Yield `value` to the parent and wait; continue with the word the parent sends (RV64 child only) |
-| sys21 | fiber value → word 2, or 1, 0, diagnostic -1 | Resume the fiber, sending `value`. Status 2 means she yielded a word with `sys20`; the rest are as for `resume` (RV64) |
+| sys20 | integer → integer | Yield the integer to the parent and wait; continue with the integer the parent sends (RV64 child only) |
+| sys21 | fiber integer → integer 2, or 1, 0, diagnostic -1 | Resume the fiber, sending the integer. Status 2 means she yielded one with `sys20`; the rest are as for `resume` (RV64) |
 | sys32 | → count | Number of images including the root (kitchen only) |
 | sys33 | index → name or 0 | Immutable image name, or 0 if absent (kitchen only) |
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (kitchen root only) |
 
 **Words through a turn (RV64).** `yield` and `resume` are unchanged.
+Both directions carry one integer, for every fiber, not only isolated
+workers: a handle or string is refused as with any other integer operand.
 `sys21` sends a value into the turn it starts: a child waiting in `sys20`
 continues with it, and on a child's first turn it sits above her start
 integer. A child answers with `sys20`, which reaches the parent as the word
