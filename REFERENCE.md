@@ -302,6 +302,20 @@ This isolates collection lifetimes, not I/O, the instruction budget or
 hardware. Ordinary `fiber` still shares objects and globals. A root that
 passes a handle as the initial value to `sys2` faults at admission.
 
+**Nine Lives (RV64).** [The supervisor](tests/nine-lives.masm) puts PID 2
+to sleep, keeps a 7 on its stack and starts PID 1 with input 9. A nonzero
+input makes the worker underflow its stack. The supervisor names the fault
+it is answering, decrements the input and starts a fresh worker. After nine
+restarts the input is zero and the worker returns cleanly. The root reads
+the first Fond again and wakes PID 2 on the original schedule.
+
+Run `sh rv64/test.sh` to compare this with a zero retry budget. Only the
+budget changes: the first fault is identical but MEOW prints `decline 1`.
+[The checker](rv64/check_supervisor.py) requires a complete trace, including
+the sleeper waking less than 1 ms late in QEMU virtual time. A separate
+[pool test](tests/shed-reuse.masm) parks six siblings so slot 7 must serve
+three lives in a row, each starting empty and filling all 16 collections.
+
 **Terminal Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
 
 ```
