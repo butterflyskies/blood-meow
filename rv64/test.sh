@@ -211,6 +211,18 @@ for opt in -O0 -O2; do
     cmp "$work/value.expected" "$work/serial"
 done
 echo "PASS value yield: a 0 reply, both mismatches, on the kitchen and AOT"
+# Preemption at instruction boundaries: cut off 60 times, the sum still comes
+# out, and a sys21 turn that was cut off still answers under status 2.
+"$work/meow" -a tests/preempt.masm > "$work/preempt.meow"
+printf '%s\n' 3 7 0 5050 0 59 3 2 9 11 0 3 2 5 22 3 -1 > "$work/preempt.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/preempt.meow" > "$work/serial"
+cmp "$work/preempt.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/preempt.meow" "$work/preempt.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/preempt.elf" > "$work/serial"
+    cmp "$work/preempt.expected" "$work/serial"
+done
+echo "PASS preemption: 5050 through 60 cut-offs, a cut just before sys20, fuel still ends a spinner, on the kitchen and AOT"
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_mail.c -o "$work/test_mail"
 timeout 5 "$work/test_mail"
 echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT"

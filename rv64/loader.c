@@ -98,8 +98,8 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14, 16..21 and 32..35.
-            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>66));
+            // Workload sys0..14, 16..21, 32..35 and 37.
+            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k==67 || k>68));
 #ifdef USER_SLICES
             if (n==240) unsupported=0;
 #endif
@@ -132,7 +132,7 @@ static void decode(const byte *p, const byte *end) {
 
 extern _Noreturn void trip(const char *why);
 extern word kitchen_catch(void) __attribute__((returns_twice));
-extern void begin_instruction(word line, word opcode, word *shared_fuel);
+extern void begin_instruction(word line, word opcode, word *shared_fuel, word here);
 // Shared by the root and ordinary fibers. It limits work between waits, not a
 // whole boot. Isolated workers have their own and get nothing back here.
 static word fuel=FUEL;
@@ -173,7 +173,7 @@ void julia(const void *dtb) {
         }
         const struct instruction *ins=&im->code[offset];
         ++ip;
-        begin_instruction(ins->line,ins->opcode,&fuel);
+        begin_instruction(ins->line,ins->opcode,&fuel,ip-1);
         word a=ins->arg, x, y;
         switch (ins->opcode) {
         case 0: push(a); break;
