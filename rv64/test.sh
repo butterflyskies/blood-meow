@@ -68,6 +68,20 @@ cmp "$work/keys.expected" "$work/serial"
 printf hi | timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/keys.meow" > "$work/serial"
 cmp "$work/keys.expected" "$work/serial"
 
+# A prompt written in MEOW. Nap counts and uptime depend on the host's typing
+# speed, so only those become N. 20 crashes need more than 16 report slots.
+"$work/meow" -a MEOW/curiosity.masm > "$work/curiosity.meow"
+cmp "$work/curiosity.meow" MEOW/curiosity.meow
+sh rv64/build.sh MEOW/curiosity.meow "$work/curiosity.elf"
+for boot in "$work/kitchen.bin MEOW/curiosity.meow" "$work/curiosity.elf"; do
+    timeout 60 sh rv64/boot.sh $boot < tests/curiosity.keys > "$work/raw"
+    sed -E '/^@clock/,$d; s/(naps|up) [0-9]+/\1 N/' "$work/raw" > "$work/serial"
+    cmp tests/curiosity.expected "$work/serial"
+    crashes=$(yes "$(printf 'start mochi\ncrash mochi')" | head -n 40)
+    printf '%s\nquit\n' "$crashes" | timeout 60 sh rv64/boot.sh $boot > "$work/serial"
+    grep -Fxq 'everyone else is fine. crash report 20' "$work/serial"
+done
+
 # A panic is not a hung guest, a QEMU launch error or an ordinary exit.
 for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     printf '%s\n' "$bad" > "$work/bad.meow"

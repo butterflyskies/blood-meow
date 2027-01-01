@@ -82,6 +82,26 @@ Open `clock.txt` in Blood Trail. Three sleepers request 300, 100 and 200 ms.
 The cook gets two turns. The CPU idles until a timer interrupt wakes it.
 The [MEOW scheduler](MEOW/clock.masm) wakes the sleepers in order **2, 3, 1**.
 
+### Type at it
+
+```sh
+sh rv64/boot.sh out/kitchen.bin MEOW/curiosity.meow
+```
+
+The [prompt is a recipe too](MEOW/curiosity.masm): reading keys, editing the
+line and finding the command are all MEOW. `help` lists what it knows. Wake
+mochi, tofu and miso, then crash one and watch the others keep napping.
+
+```text
+curiosity> crash mochi
+mochi crashed! line 519 (drop): pop from empty list
+everyone else is fine. crash report 1
+```
+
+`quit` prints the event trace. The kitchen's instruction budget lasts about
+17 minutes at the prompt, then the machine stops. A
+[native build](REFERENCE.md#julia-on-bare-metal-rv64) has no such limit.
+
 You can also [compile a recipe to native RV64](REFERENCE.md#julia-on-bare-metal-rv64)
 through LLVM. The [test suite](rv64/test.sh) checks both paths.
 

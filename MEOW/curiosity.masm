@@ -1,0 +1,576 @@
+# curiosity> : a prompt you can type at, written in MEOW.
+# Commands: help, uptime, cats, start NAME, crash NAME, quit.
+#
+# Globals: 0 cats, 1 the typed line, 2 and 3 letters for echoing,
+# 4 last tick, 5 ticks not yet a second, 6 seconds up, 7 lives started.
+# Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index
+# or whether the command was start, 5 index when finding a name.
+# A cat: [awake, fiber, naps, name, packed name].
+#
+# The line holds letter numbers: a is 1, z is 26, a space is 0. A word is
+# compared as one number: 32 times what came before, plus the next letter.
+# Six letters fit, so every word here has at most six.
+sys8
+sys9
+save 4
+num 0
+save 5
+num 0
+save 6
+num 0
+save 7
+vector
+save 1
+
+# No instruction turns a number into a letter, so keep one text for each.
+text "o"
+text "n"
+text "m"
+text "l"
+text "k"
+text "j"
+text "i"
+text "h"
+text "g"
+text "f"
+text "e"
+text "d"
+text "c"
+text "b"
+text "a"
+text " "
+num 16
+call 70
+save 2
+text "z"
+text "y"
+text "x"
+text "w"
+text "v"
+text "u"
+text "t"
+text "s"
+text "r"
+text "q"
+text "p"
+num 11
+call 70
+save 3
+num 435823
+text "miso"
+call 69
+num 670933
+text "tofu"
+call 69
+num 14126345
+text "mochi"
+call 69
+num 3
+call 70
+save 0
+text "the kitchen is warm. type help"
+
+# Print the text on the stack, then ask again.
+label 9
+say
+label 10
+text "curiosity> "
+show
+
+# One loop: let time pass and nap 50 ms, then take every waiting key.
+label 13
+call 80
+sys9
+num 500000
+add
+sys10
+
+# sys14 says -1 for no key. Add one, so that is 0 and every key is one higher.
+label 11
+sys14
+num 1
+add
+store 0
+load 0
+unless 13
+
+# Enter is 10 or 13, so 11 or 14 here. Read two words, forget the rest,
+# then find the command.
+load 0
+num 11
+eq
+load 0
+num 14
+eq
+add
+unless 21
+text ""
+say
+call 60
+store 1
+call 60
+store 2
+label 31
+global 1
+size
+unless 32
+call 60
+drop
+jump 31
+label 32
+load 1
+unless 10
+
+# help
+load 1
+num 267664
+eq
+unless 41
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\ncrash mochi  be curious\nquit         lights out"
+jump 9
+
+# uptime
+label 41
+load 1
+num 722085285
+eq
+unless 42
+text "up "
+show
+global 6
+show
+text " seconds"
+jump 9
+
+# cats
+label 42
+load 1
+num 99987
+eq
+unless 43
+global 0
+size
+store 4
+label 50
+load 4
+unless 10
+load 4
+num 1
+sub
+store 4
+global 0
+load 4
+get
+store 3
+load 3
+call 68
+load 3
+num 0
+get
+unless 51
+text " is awake, naps "
+show
+load 3
+num 2
+get
+say
+jump 50
+label 51
+text " is asleep"
+say
+jump 50
+
+# quit
+label 43
+load 1
+num 578868
+eq
+unless 44
+text "goodnight!"
+say
+ret
+
+# start and crash need a cat.
+label 44
+load 1
+num 20579924
+eq
+store 4
+load 4
+load 1
+num 3737192
+eq
+add
+unless 47
+# find it by name
+global 0
+size
+store 5
+label 65
+load 5
+unless 53
+load 5
+num 1
+sub
+store 5
+global 0
+load 5
+get
+store 3
+load 3
+num 4
+get
+load 2
+eq
+unless 65
+load 4
+unless 46
+
+# start.
+load 3
+num 0
+get
+unless 52
+text "already awake"
+jump 9
+label 52
+global 7
+num 1
+add
+save 7
+load 3
+num 0
+num 1
+put
+load 3
+num 1
+num 90
+load 3
+fiber
+put
+load 3
+call 68
+text " wakes up. lives so far: "
+show
+global 7
+jump 9
+# crash: the cat isn't napping now, so its next turn is the curious one.
+label 46
+load 3
+num 0
+get
+unless 55
+load 3
+num 0
+num 0
+put
+load 3
+call 85
+jump 10
+label 53
+text "which cat? try cats"
+jump 9
+label 55
+text "fast asleep. start it first"
+jump 9
+label 47
+text "i don't know that one. try help"
+jump 9
+
+# Backspace is 8 or 127, so 9 or 128 here.
+label 21
+load 0
+num 9
+eq
+load 0
+num 128
+eq
+add
+unless 22
+global 1
+size
+unless 11
+global 1
+dup
+size
+num 1
+sub
+delete
+text "\u0008 \u0008"
+show
+jump 11
+# A space goes in the line as 0.
+label 22
+load 0
+num 33
+eq
+unless 23
+num 97
+store 0
+jump 26
+# Small letters are 98 to 123 here. Ignore every other key.
+label 23
+num 97
+load 0
+sys11
+unless 11
+load 0
+num 124
+sys11
+unless 11
+# Ignore anything after the sixteenth.
+label 26
+global 1
+size
+num 16
+sys11
+unless 11
+global 1
+load 0
+num 97
+sub
+dup
+store 0
+append
+load 0
+num 16
+sys11
+unless 24
+global 2
+load 0
+jump 25
+label 24
+global 3
+load 0
+num 16
+sub
+label 25
+get
+show
+jump 11
+
+# word() -> the next word as one number, or 0. Local 2 counts its letters.
+# sys11 compares around the clock's circle, so it is only asked about small
+# numbers here, never about a whole word.
+label 60
+num 0
+store 0
+num 0
+store 2
+label 61
+global 1
+size
+unless 64
+global 1
+shift
+store 1
+load 1
+unless 63
+load 2
+num 6
+sys11
+unless 62
+load 0
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+load 1
+add
+store 0
+load 2
+num 1
+add
+store 2
+jump 61
+# Too long. No word starts with letter 27, so this matches nothing.
+label 62
+num 27
+store 0
+jump 61
+# Skip spaces in front of a word.
+label 63
+load 0
+unless 61
+label 64
+load 0
+ret
+
+# Print a cat's name.
+label 68
+num 3
+get
+show
+ret
+
+# cat(packed name, name) -> a new cat, asleep
+label 69
+num 0
+num 0
+num 0
+num 5
+jump 70
+
+# collect(..., n) -> a vector of the n values below it, top first.
+label 70
+store 0
+vector
+store 1
+label 71
+load 0
+unless 72
+store 2
+load 1
+load 2
+append
+load 0
+num 1
+sub
+store 0
+jump 71
+label 72
+load 1
+ret
+
+# Count the time since last time. The clock starts again at 2^30. That has
+# happened if it was in its upper half before and isn't now. Each full second, every awake cat naps once.
+label 80
+sys9
+store 0
+global 5
+load 0
+add
+global 4
+sub
+save 5
+num 536870912
+global 4
+sys11
+unless 79
+num 536870912
+load 0
+sys11
+num 0
+eq
+unless 79
+global 5
+num 1073741824
+add
+save 5
+label 79
+load 0
+save 4
+label 81
+global 5
+num 10000000
+sys11
+unless 82
+ret
+label 82
+global 5
+num 10000000
+sub
+save 5
+global 6
+num 1
+add
+save 6
+global 0
+size
+store 1
+label 83
+load 1
+unless 81
+load 1
+num 1
+sub
+store 1
+global 0
+load 1
+get
+store 2
+load 2
+num 0
+get
+unless 83
+load 2
+call 85
+jump 83
+
+# turn(cat). A crash ends that life only. It comes back as a text
+# and -1. There is room for 16 crash reports, so let each go once it is read.
+label 85
+store 0
+load 0
+num 1
+get
+resume
+num 1
+eq
+unless 86
+ret
+label 86
+store 1
+load 0
+call 68
+text " crashed! "
+show
+load 1
+say
+text "everyone else is fine. crash report "
+show
+load 1
+sys0
+drop
+drop
+dup
+say
+sys3
+ret
+
+# A cat's whole life: nap and yield while awake. crash clears that, and the
+# next turn is its last.
+label 90
+store 0
+label 91
+load 0
+num 0
+get
+unless 92
+load 0
+num 2
+load 0
+num 2
+get
+num 1
+add
+put
+yield
+jump 91
+# mochi knocks over an empty bowl. tofu chases its tail. miso stacks plates.
+label 92
+load 0
+num 4
+get
+num 14126345
+eq
+unless 93
+drop
+label 93
+load 0
+num 4
+get
+num 670933
+eq
+unless 96
+label 94
+call 94
+label 96
+num 1
+jump 96
