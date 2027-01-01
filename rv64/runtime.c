@@ -2,7 +2,7 @@
 // chooses every task and queue operation. No allocator, scheduler or libc.
 // Start with zeroed .bss. Integers and map keys in Julia fit in 32 bits;
 // the high byte distinguishes handles and low-address string literals.
-typedef unsigned long word;
+#include "images.h"
 _Static_assert(sizeof(word) == 8, "RV64 required");
 extern void event(word kind, word pid);
 extern void clock_mode(void), kitchen_idle(word deadline);
@@ -17,6 +17,7 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=8, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
+enum { BYTE=66 }; // sys35
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 #define STRING (0x81UL << 56)
@@ -510,6 +511,29 @@ void op(word opcode, word arg, word line) {
         if (t->sp+(t->has_mail ? 2 : 1) > STACK) trip("stack full");
         if (t->has_mail) { t->has_mail=0; push(t->mail); push(1); }
         else push(0);
+        return;
+    }
+    if (opcode==BYTE) {
+        word n=integer(pop());
+        if (n>>63) trip("invalid object or index");
+        const char *s=string(pop());
+        while (n && *s) { ++s; --n; }
+        push((unsigned char)*s);
+        return;
+    }
+    // The kitchen's loader answers these itself. A native image is a boot with
+    // one program in it, and nothing else to start.
+    if (opcode==IMAGE_COUNT) { push(1); return; }
+    if (opcode==IMAGE_NAME) {
+        if (integer(pop())) push(0);
+        else text("main");
+        return;
+    }
+    if (opcode==IMAGE_START) {
+        if (current) trip("only the root may launch an image");
+        (void)integer(pop());
+        (void)integer(pop());
+        push(0);
         return;
     }
     if (opcode > 30) trip("unsupported system instruction");

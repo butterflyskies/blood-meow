@@ -4,6 +4,7 @@
 typedef unsigned long word;
 typedef unsigned char byte;
 enum { MAX_IMAGES=8 };
+enum { IMAGE_COUNT=63, IMAGE_NAME=64, IMAGE_START=65 }; // sys32, sys33, sys34
 
 // The raw cartridge is one slice. A bundle lists its root first.
 word unpack_images(const byte *begin, const byte *end,

@@ -273,9 +273,10 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys17 | → value 1, or 0 | Take the caller's mail, or 0 if there is none (RV64) |
 | sys18 | fiber → endpoint | The live fiber's endpoint (RV64 root only) |
 | sys19 | holder index endpoint → | Put that endpoint in the holder's send right at index 1 to 4, replacing what was there. The holder is a live fiber, or 0 for the root itself (RV64 root only) |
-| sys32 | → count | Number of images including the root (kitchen only) |
-| sys33 | index → name or 0 | Immutable image name, or 0 if absent (kitchen only) |
-| sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (kitchen root only) |
+| sys32 | → count | Number of images including the root (RV64) |
+| sys33 | index → name or 0 | Immutable image name, or 0 if absent (RV64) |
+| sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
+| sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 
 **Read-only boot archive.** From the repository root, run
 `sh rv64/test_images.sh` for two boots of the same kitchen and
@@ -301,8 +302,10 @@ it waits for the root to resume it. The same task, fuel, mailbox and
 retained fault limits apply across the whole boot. Its diagnostic starts
 with the image name and a colon, even after slot reuse. The loader tracks
 which code to run; MEOW chooses when to start, resume or replace a worker.
-These are trusted programs sharing one address space. There is no shell
-command to launch them yet, no dynamic unloading and no archive in AOT.
+These are trusted programs sharing one address space. At the
+[prompt](MEOW/curiosity.masm), `ls` names them and `run NAME` runs one until
+it finishes or faults. There is no dynamic unloading. A native image has no
+archive: it answers as a boot with one image named `main`.
 
 **Mail (RV64).** Each life has a one-word mailbox and four send rights. An
 endpoint is `generation<<8 | slot`, a positive integer: the root's record of

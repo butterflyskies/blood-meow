@@ -97,7 +97,7 @@ napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 695 (drop): pop from empty list
+mochi crashed! line 854 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -105,6 +105,24 @@ Each cat is an isolated worker with her own memory. The prompt can only reach
 her with a note, and she reads it on her next turn. `report` shows the last
 eight crashes. A cat who uses up her 4,096 instructions, after about 17
 minutes of naps, is quietly given a new life.
+
+Pack other programs beside the prompt and run them by name. Each is a separate
+recipe with its own labels and text.
+
+```sh
+./meow -a tests/archive/hello.masm > out/hello.meow
+python3 tools/pack_archive.py out/boot.cat shell=MEOW/curiosity.meow hello=out/hello.meow
+sh rv64/boot.sh out/kitchen.bin out/boot.cat
+```
+
+```text
+curiosity> ls
+shell
+hello
+curiosity> run hello
+Hello, butterfly!
+hello done
+```
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can

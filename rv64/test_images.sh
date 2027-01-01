@@ -30,6 +30,21 @@ for variant in pair swapped; do
     echo "PASS archive $variant: $(head -1 "$expected")"
 done
 
+# The same swap, typed at the prompt. Same kitchen, shell and keys both times.
+# A cat is awake throughout, and the shell is still there after a crash.
+printf '%s\n' ls 'run hello' ls 'start mochi' 'run crash' 'run  counter ' 'run hell' 'run hellos' \
+    'run shell' run report 'pet mochi' quit > "$work/keys"
+for greeting in butterfly moon; do
+    hello=hello
+    if [ "$greeting" = moon ]; then hello=hello-alt; fi
+    python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow \
+        hello="$work/$hello.meow" counter="$work/counter.meow" crash="$work/crash.meow"
+    timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" < "$work/keys" > "$work/raw"
+    sed '/^@clock/,$d' "$work/raw" > "$work/out"
+    sed "s/^Hello, butterfly!$/Hello, $greeting!/" tests/archive/prompt.expected | diff -u - "$work/out"
+    echo "PASS typed run: Hello, $greeting!"
+done
+
 # A full image ending in yield must not spill into its neighbour when
 # resumed. The child's fault must refer to yield, not the parent's resume.
 printf 'num 1\nnum 0\nsys34\nsave 1\nglobal 1\nresume\nsay\nglobal 1\nresume\nsay\nsay\nret\n' > "$work/root.masm"
