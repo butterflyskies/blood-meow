@@ -53,8 +53,9 @@ const OPS = ["num","text","load","store","global","save","label","jump","unless"
 const MAX = 2n**63n-1n;
 const name = op => OPS[op] ?? "sys"+(op-31);
 const encode = n => [..."meow"].map((c,i)=>n>>(3-i)&1 ? c.toUpperCase() : c).join("");
-const EOL = /\r\n|[\n-\r\x1c-\x1e\x85\u2028\u2029]/;
-const SPACE = /[\t\x1f \xa0\u1680\u2000-\u200a\u202f\u205f\u3000]+/;
+// Written by hand to match parser/meow.grammar. test.mjs compares the answers.
+const EOL = /\r\n|\r|\n/;
+const SPACE = /[ \t]+/;
 
 // One line of nibbles. Returns {op,arg,text}, null for a blank line, or {bad,need}.
 // `need` means it's only unfinished: one more word would help.

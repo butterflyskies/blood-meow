@@ -28,7 +28,7 @@ for (const [source,head,note] of [
 const sources = Object.values(CATS);
 for (const dir of ["MEOW","probes","hairball","tools/inspector"])
   for (const f of readdirSync(join(root,dir))) if (f.endsWith(".meow")) sources.push(readFileSync(join(root,dir,f),"utf8"));
-sources.push("","\n\n","woof","meo","meoww","MeOw\r\n\r\nmeow","MeOw\u2028mEOW","MeOw\u3000","\ufeffMeOw","MeOw 🐈",
+sources.push("","\n\n","woof","meo","meoww","MeOw\r\n\r\nmeow","MeOw\u2028mEOW","MeOw\fmEOW","MeOw\vmEOW","MeOw\rMeOw","MeOw\u3000","\ufeffMeOw","MeOw 🐈",
   "meow "+"MEOW ".repeat(15),"meow mEOW "+"MEOW ".repeat(15),"meow MeOw "+"meow ".repeat(15),"meoW "+"MMMM",
   "meoW MEOW MEOW","meoW MEoW meOw","mEOw meow\nmEOw meow meow","MEOW MEOW","MEOW MEOW meow","MEOW MEOW meow meow",
   "MEOW MEOW meoW meow","MEOW MEOW MEOW MEOW","MEOW MEOW meow meoW","MEOW MEOW meoW meow meow");
