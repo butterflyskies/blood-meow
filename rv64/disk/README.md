@@ -144,3 +144,36 @@ from the request. A dead owner's request still occupies the slot until
 completion or verified quiescence. Discard its result, clear the buffer
 before reuse and never deliver to a replacement life. Test delayed completion
 after slot reuse before claiming that behavior; this demo has no worker death.
+
+## A keepsake at the Curiosity prompt
+
+`run memories` is an opt-in, fixed-location demo, **not** a FAT lookup.
+Use a disposable image with a 42-byte note (including LF) at the start of
+sector 161. On the keepsake disk this is the preallocated `2026.TXT`.
+Only attach a trusted fixture: the child emits those bytes verbatim.
+
+From the repo root, run `python3 rv64/disk/test_memories.py` for the
+automated boots. To try a note of your own:
+
+    work=$(mktemp -d)
+    sh rv64/disk/build_memories.sh "$work"
+    cd "$work"
+    printf '%s\n' 'First memory: a cat sleeps near the fire.' | dd of=note.img bs=512 seek=161 conv=sync
+    qemu-system-riscv64 -machine virt -smp 1 -m 128M -bios none \
+      -display none -monitor none -serial stdio -nic none \
+      -kernel kitchen.bin -initrd boot -global virtio-mmio.force-legacy=false \
+      -drive file=note.img,format=raw,if=none,id=hd0,snapshot=on \
+      -device virtio-blk-device,drive=hd0
+
+Try `ls`, `run memories`, `run hello`, then `quit`. To use a keepsake
+instead, substitute its path for `note.img` in the QEMU command only.
+
+The build expands the `#disk` markers in Curiosity before assembly; the
+ordinary shell cartridge is unchanged. For the exact foreground name
+`memories`, the [root fragment](../../MEOW/memories-root.masm) reads
+sector 161 once with `sys227`. It launches the [isolated child](../../MEOW/memories.masm)
+with length 42 and passes one byte per `sys21`. The child emits it and
+answers with the remaining count via `sys20`, returning after the final
+byte. No disk or buffer handle crosses. A failed read launches no child.
+An unexpected yield or wrong count stops the transfer; bytes already
+printed stay printed. Background `spawn memories` is refused.
