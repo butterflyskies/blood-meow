@@ -82,7 +82,7 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            if (k==46 || k>49) panic(); // workload sys0 ... sys14, sys16 ... sys18
+            if (k==46 || k>50) panic(); // workload sys0 ... sys14, sys16 ... sys19
         }
         word a=0;
         if (k==1) a=literal(line,stop);

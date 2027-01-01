@@ -2,9 +2,11 @@
 
 Hypothesis writes the steps. Each one starts a cat, posts a letter or gives a
 cat one turn, and a small model predicts every line the recipe should print.
-Endpoints stay in the pool after their cat is gone, so old addresses keep
-getting new letters. A failure shrinks to the shortest recipe that shows it,
-which is saved as MASM for the other backends.
+The root grants a new cat a send right at index 1 to her friend, and grants
+itself index 1 before each of its own posts. Endpoints stay in the pool after
+their cat is gone, so old addresses keep getting new letters. A failure
+shrinks to the shortest recipe that shows it, which is saved as MASM for the
+other backends.
 
 The steps are a plain list, not a RuleBasedStateMachine: a list shrinks to two
 or three steps, and the state machine kept five cats nobody needed.
@@ -68,20 +70,22 @@ class Kitchen:
         return str(int(ok))
 
     def start(self, friend):
-        """A cat is born knowing at most one address, perhaps an old one."""
+        """A cat is born with at most one send right, perhaps to an old address."""
         if len(self.lives) == LIVES or len(self.home) == CATS: return
         friend = None if friend is None or not self.lives else friend % len(self.lives)
         slot = min(set(range(1, CATS+1)) - set(self.home))
-        self.root += [f"num {len(self.lives)}"]
-        self.root += ["num 0"] if friend is None else ["global 0", f"num {friend}", "get"]
+        self.root += [f"num {len(self.lives)}", "num 0"]
         self.root += ["sys2", f"save {slot}", "global 0", f"global {slot}", "sys18", "append"]
+        if friend is not None:
+            self.root += [f"global {slot}", "num 1", "global 0", f"num {friend}", "get", "sys19"]
         self.home[slot] = Life(slot, friend)
         self.lives.append(self.home[slot])
 
     def post(self, to, value):
         if not self.lives: return
         to %= len(self.lives)
-        self.root += ["global 0", f"num {to}", "get", *number(value), "sys16", "say"]
+        self.root += ["num 0", "num 1", "global 0", f"num {to}", "get", "sys19"]
+        self.root += ["num 1", *number(value), "sys16", "say"]
         self.want.append(self.deliver(to, value))
 
     def turn(self, cat, act, value):
@@ -99,7 +103,7 @@ class Kitchen:
                 self.seen["letter read"] += 1
             life.mail = None
         elif act == "post":
-            life.code += ["load 0", *number(value), "sys16", "say"]
+            life.code += ["num 1", *number(value), "sys16", "say"]
             self.want.append(self.deliver(life.friend, value))
         if act in ("take", "post"):
             life.code.append("yield")
