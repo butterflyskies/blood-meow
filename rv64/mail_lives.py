@@ -92,7 +92,6 @@ class Kitchen:
         """Resume one cat. She does one thing, then yields, finishes or faults."""
         if not self.home: return
         life = self.home[sorted(self.home)[cat % len(self.home)]]
-        if act == "post" and life.friend is None: act = "take"
         self.root += [f"global {life.slot}", "resume", "say"]
         if act == "take":
             life.code += ["sys17", "say"]
@@ -102,6 +101,11 @@ class Kitchen:
                 self.want += ["1", str(life.mail)]
                 self.seen["letter read"] += 1
             life.mail = None
+        elif act == "post" and life.friend is None:
+            # No right, so the post faults. An earlier cat's right must not answer.
+            life.code += ["num 1", *number(value), "sys16", "say"]
+            self.seen["posted without a right"] += 1
+            act = "fault"
         elif act == "post":
             life.code += ["num 1", *number(value), "sys16", "say"]
             self.want.append(self.deliver(life.friend, value))
@@ -111,9 +115,9 @@ class Kitchen:
             return
         if life.mail is not None: self.seen["died with mail unread"] += 1
         del self.home[life.slot]
-        life.code += ["ret"] if act == "ret" else ['text "ow"', "fail"]
+        if act != "fault": life.code += ["ret"] if act == "ret" else ['text "ow"', "fail"]
         self.want.append("0" if act == "ret" else "-1")
-        if act == "crash": self.root.append("drop") # her diagnostic
+        if act != "ret": self.root.append("drop") # her diagnostic
 
     def recipe(self):
         masm = self.root + ["ret"]
@@ -154,7 +158,7 @@ def main(kitchen, failure=None):
     nobody_reads_another_lifes_mail()
     # A test that never reuses a slot would pass whatever the runtime did.
     rare = {k: seen[k] for k in ("delivered", "mailbox full", "old address, slot reused",
-            "old address, slot empty", "letter read", "died with mail unread") if seen[k] < 50}
+            "old address, slot empty", "letter read", "died with mail unread", "posted without a right") if seen[k] < 50}
     assert not rare, f"hardly tried: {rare}"
     print("PASS mail:", ", ".join(f"{k} {n}" for k, n in sorted(seen.items())))
 
