@@ -17,7 +17,7 @@ fn op_name(op: i64) -> str {
 // Keep the numeric sys names for probe and inspector diagnostics.
 fn workload_name(op: i64) -> str {
     match op {
-        69 => "emit", 70 => "lt", 71 => "bytes", 72 => "give", _ => op_name(op),
+        69 => "emit", 70 => "lt", 71 => "bytes", _ => op_name(op),
     }
 }
 

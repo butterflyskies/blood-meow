@@ -161,7 +161,7 @@ probe_names = dict(enumerate("event_tag event_time count_event histogram record_
 numbers = [f"sys{i}" for i in range(256)]
 numeric = assemble("numbers", "\n".join(numbers) + "\n")
 listing = numbers.copy()
-listing[38:42] = ["emit", "lt", "bytes", "give"]  # established plain -d spellings
+listing[38:41] = ["emit", "lt", "bytes"]  # established plain -d spellings
 assert run("-d", numeric).stdout == ("\n".join(listing) + "\n").encode()
 
 for names, mode, other in ((workload_names, "--workload", "--probe"),
