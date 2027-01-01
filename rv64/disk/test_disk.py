@@ -284,3 +284,64 @@ ret
     if fat.read_bytes() != before:
         raise SystemExit("buffer write did not change exactly sector 700")
     print("PASS two buffers: FAT sector kept 263 -> 523 while data sectors 422 and 682 were read; sector 700 written")
+
+    # run memories: the root reads sector 161 and gives a worker exactly 42
+    # bytes of it. She has no disk access of her own; she only emits them.
+    memory = b"Mochi remembers the scenic route.\x00\xff\xa5!!!!!!" + bytes(i % 256 for i in range(64, 64 + 470))
+    image = bytearray(size)
+    image[161 * 512:162 * 512] = memory[:512]
+    fat.write_bytes(image)
+    assemble("memories", """
+num 512
+bytes
+store 0
+load 0
+num 161
+sys230
+drop
+num 1
+num 0
+sys2
+store 1
+load 1
+num 0
+sys21
+drop
+drop
+load 1
+load 0
+num 0
+num 42
+give
+drop
+ret
+label 1
+drop
+drop
+num 0
+sys20
+store 0
+num 0
+store 1
+label 2
+load 1
+load 0
+size
+eq
+unless 3
+ret
+label 3
+load 0
+load 1
+get
+emit
+load 1
+num 1
+add
+store 1
+jump 2
+""")
+    result = run(fat, b"", recipe="memories.meow")
+    if result.returncode or result.stdout != memory[:42] or fat.read_bytes() != image:
+        raise SystemExit(f"memories: {result.stdout!r}")
+    print("PASS run memories: a worker emits the 42 bytes the root gave her from sector 161")

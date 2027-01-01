@@ -8,7 +8,7 @@ extern _Noreturn void panic(void);
 extern void start_image(word dest, word value, const char *name);
 extern void push(word), text(const char *), op(word,word,word), call_at(word);
 extern word pop(void), return_to(void), resume_at(word), yield_at(word), fail_at(word);
-extern word resume_value_at(word), yield_value_at(word);
+extern word resume_value_at(word), yield_value_at(word), give_at(word);
 
 #define END (~0UL)
 enum { MAX_SOURCE=65536, MAX_CODE=2048, MAX_TEXT=4096, FUEL=1000000 };
@@ -98,8 +98,8 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14, 16..21 and 32..40.
-            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>71));
+            // Workload sys0..14, 16..21 and 32..41.
+            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>72));
 #ifdef USER_SLICES
             if (n==240) unsupported=0;
 #endif
@@ -195,6 +195,7 @@ void julia(const void *dtb) {
         case 29: ip=yield_at(ip); break;
         case 51: ip=yield_value_at(ip); break; // sys20
         case 52: ip=resume_value_at(ip); break; // sys21
+        case 72: ip=give_at(ip); break; // sys41
         case 30: ip=fail_at(ins->line); break;
         case IMAGE_COUNT: push(image_count()); break;
         case IMAGE_NAME:

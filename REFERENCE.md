@@ -31,7 +31,8 @@ limit, so one instruction can't walk a nested value forever. Deeply nested value
 ## Raw output, signed comparison and byte buffers
 
 The hosted VM, RV64 cartridge kitchen and RV64 AOT support three named
-workload instructions in the existing four-word encoding. Numeric aliases
+workload instructions in the existing four-word encoding (RV64 adds a
+fourth, `give`, below). Numeric aliases
 still assemble; disassembly uses the names. None is a probe helper.
 
 | Instruction | Stack | Example |
@@ -62,6 +63,25 @@ buffer gives 1 and two different buffers give 0. On both, `unless` faults
 on a buffer (it requires an integer), `show` prints the handle as a signed
 integer, and a buffer used as a map key is a raw table key outside the
 portable integer-key subset. See [the test](tests/buffers.masm).
+
+**Giving bytes to a worker (RV64 only).** `fiber buffer offset len give`
+(`sys41`) lets the root copy `len` bytes of her own buffer, from
+`offset`, into a new buffer in an isolated worker's own pool, and resume
+her with its handle as the value of her pending `sys20`. It is `sys21`
+with a fresh buffer in place of an integer: the statuses are the same
+(2, 3, 1, 0, or diagnostic -1). It is a copy: later changes by either
+side are not seen by the other. The buffer belongs to her pool (4 per
+pool) and is freed when she ends.
+
+It refuses with **-2** (not 0, which already means she finished), resumes
+no one and allocates nothing when: the handle is of an earlier life, she
+is not an isolated worker, she is not waiting in `sys20` (never run,
+plain `yield`, or cut by a slice), `len` is outside 1..1024, `offset` is
+negative, the span passes the end of the root's buffer, or her pool is
+full. A worker calling `give` faults. A non-fiber or the root's invalid
+buffer faults the root, as for `sys21`. The hosted VM has no `sys20`, so it
+refuses `give` as an unsupported system instruction. See
+[the test](tests/give.masm).
 
 ## Following a Blood Trail
 
@@ -319,6 +339,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
 | sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 | sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool) |
+| sys41 | fiber bytes offset len → status, or -2 | `give`: copy a span into a new buffer in a waiting isolated worker's pool and resume her with it, as `sys21`; -2 on refusal (RV64 root only) |
 | sys230 / sys231 | bytes sector → 1 or 0 | Read a sector into / write it from a 512-byte buffer; any other size returns 0 (opt-in `MEOW_DISK` kitchen, root only; see rv64/disk) |
 
 **Words through a turn (RV64).** `yield` and `resume` keep their meaning.
