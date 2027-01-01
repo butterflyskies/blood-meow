@@ -1,22 +1,38 @@
 // Single boot, trusted Julia profile: case-sensitive ASCII MEOW source,
 // bounded signed 32-bit integers, UTF-8 C strings, explicit returns. The
 // image supplies the scheduler; runtime.c owns storage and continuations.
-typedef unsigned long word;
-typedef unsigned char byte;
+#include "images.h"
 extern void initrd(const void *, const byte **, const byte **);
 extern _Noreturn void panic(void);
+extern void start_image(word dest, word value, const char *name);
 extern void push(word), text(const char *), op(word,word,word), call_at(word);
 extern word pop(void), return_to(void), resume_at(word), yield_at(word), fail_at(word);
 
 #define END (~0UL)
 enum { MAX_SOURCE=65536, MAX_CODE=512, MAX_TEXT=4096, FUEL=1000000 };
-static struct instruction { unsigned opcode, line; word arg; } code[MAX_CODE];
-static char strings[MAX_TEXT];
-static word count, used;
+// A PC names its image as well as the instruction. Leave one index after
+// each full image so even a saved continuation just past the end cannot
+// become an entry into the next image.
+enum { STRIDE=MAX_CODE+1 };
+enum { IMAGE_COUNT=63, IMAGE_NAME=64, IMAGE_START=65 }; // sys32, sys33, sys34
+struct instruction { unsigned opcode, line; word arg; };
+static struct image {
+    struct instruction code[MAX_CODE];
+    char strings[MAX_TEXT];
+    word count, used;
+} images[MAX_IMAGES];
+static word loaded, selected;
 
+word image_count(void) { return loaded; }
+word image_entry(word index) { return index<loaded ? index*STRIDE : END; }
+
+// During decode, resolve branch targets in the image being read. At run
+// time fiber and sys2 look up labels in the image at the caller's PC.
 word resolve(word label) {
-    for (word i=0; i<count; ++i)
-        if (code[i].opcode==6 && code[i].arg==label) return i;
+    const struct image *im=&images[selected];
+    for (word i=0; i<im->count; ++i)
+        if (im->code[i].opcode==6 && im->code[i].arg==label)
+            return selected*STRIDE+i;
     return END;
 }
 
@@ -37,13 +53,13 @@ static unsigned digit(const byte **p, const byte *end) {
     return d;
 }
 
-static word literal(const byte *p, const byte *end) {
-    word start=used;
+static word literal(struct image *im, const byte *p, const byte *end) {
+    word start=im->used;
     unsigned continuation=0, lo=0x80, hi=0xbf;
     while (p!=end) {
         unsigned c=digit(&p,end);
         c=c*16+digit(&p,end);
-        if (!c || used>=MAX_TEXT-1) panic();
+        if (!c || im->used>=MAX_TEXT-1) panic();
         if (continuation) {
             if (c<lo || c>hi) panic();
             --continuation;
@@ -56,15 +72,15 @@ static word literal(const byte *p, const byte *end) {
             if (c==0xf0) lo=0x90;
             if (c==0xf4) hi=0x8f;
         }
-        strings[used++]=(char)c;
+        im->strings[im->used++]=(char)c;
     }
-    if (continuation || used>=MAX_TEXT) panic();
-    strings[used++]=0;
+    if (continuation || im->used>=MAX_TEXT) panic();
+    im->strings[im->used++]=0;
     return start;
 }
 
 static void decode(const byte *p, const byte *end) {
-    if (!p || (word)end<=(word)p || (word)end-(word)p>MAX_SOURCE) panic();
+    struct image *im=&images[selected];
     for (unsigned n=1; p!=end; ++n) {
         const byte *line=p;
         while (p!=end && *p!='\r' && *p!='\n') ++p;
@@ -72,7 +88,7 @@ static void decode(const byte *p, const byte *end) {
         if (p!=end && *p++=='\r' && p!=end && *p=='\n') ++p;
         skip(&line,stop);
         if (line==stop) continue;
-        if (count>=MAX_CODE) panic();
+        if (im->count>=MAX_CODE) panic();
         unsigned k=digit(&line,stop);
         if (k==15) k+=digit(&line,stop);
         if (k==30 && line!=stop) {
@@ -82,10 +98,11 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            if (k==46 || k>50) panic(); // workload sys0 ... sys14, sys16 ... sys19
+            // Workload sys0..14 and 16..19, plus kitchen-only sys32..34.
+            if (k==46 || (k>50 && (k<IMAGE_COUNT || k>IMAGE_START))) panic();
         }
         word a=0;
-        if (k==1) a=literal(line,stop);
+        if (k==1) a=literal(im,line,stop);
         else if (k<10) {
             if (line==stop) panic();
             while (line!=stop) {
@@ -95,13 +112,14 @@ static void decode(const byte *p, const byte *end) {
             if (k==6 && resolve(a)!=END) panic();
             if (k>=2 && k<=5 && a>=8) panic();
         } else if (line!=stop) panic();
-        code[count++]=(struct instruction){k,n,a};
+        im->code[im->count++]=(struct instruction){k,n,a};
     }
-    for (word i=0;i<count;++i) {
-        if (code[i].opcode<7 || code[i].opcode>9) continue;
-        word target=resolve(code[i].arg);
+    if (!im->count) panic();
+    for (word i=0;i<im->count;++i) {
+        if (im->code[i].opcode<7 || im->code[i].opcode>9) continue;
+        word target=resolve(im->code[i].arg);
         if (target==END) panic();
-        code[i].arg=target;
+        im->code[i].arg=target;
     }
 }
 
@@ -111,25 +129,41 @@ extern void begin_instruction(word line, word opcode, word *shared_fuel);
 // Shared by the root and ordinary fibers. It limits work between waits, not a
 // whole boot. Isolated workers have their own and get nothing back here.
 static word fuel=FUEL;
-extern word kitchen_waited;
+extern word kitchen_waited, kitchen_line, kitchen_op;
 
 extern word integer(word x);
 
 void julia(const void *dtb) {
     const byte *begin=0, *end=0;
     initrd(dtb,&begin,&end);
-    decode(begin,end);
+    if (!begin || (word)end<=(word)begin || (word)end-(word)begin>MAX_SOURCE) panic();
+    const byte *starts[MAX_IMAGES], *ends[MAX_IMAGES];
+    loaded=unpack_images(begin,end,starts,ends,MAX_IMAGES);
+    if (!loaded || loaded>MAX_IMAGES) panic();
+    for (selected=0; selected<loaded; ++selected)
+        decode(starts[selected],ends[selected]);
     // A contained fault in a child resumes its parent here (see trip()).
     word thrown=kitchen_catch();
     word ip=thrown ? thrown-1 : 0;
     while (ip!=END) {
-        if (ip>=count) panic();
-        const struct instruction *ins=&code[ip++];
+        selected=ip/STRIDE;
+        word offset=ip%STRIDE;
+        if (selected>=loaded) panic();
+        const struct image *im=&images[selected];
+        if (offset>=im->count) {
+            // A final yield or call may have let another task or callee
+            // run last. Attribute the bad continuation to its own image.
+            kitchen_line=im->code[im->count-1].line;
+            kitchen_op=im->code[im->count-1].opcode;
+            trip("fell off image");
+        }
+        const struct instruction *ins=&im->code[offset];
+        ++ip;
         begin_instruction(ins->line,ins->opcode,&fuel);
         word a=ins->arg, x, y;
         switch (ins->opcode) {
         case 0: push(a); break;
-        case 1: text(strings+a); break;
+        case 1: text(im->strings+a); break;
         case 6: break;
         case 7: ip=a; break;
         case 8: if (!integer(pop())) ip=a; break;
@@ -146,6 +180,18 @@ void julia(const void *dtb) {
         case 28: ip=resume_at(ip); break;
         case 29: ip=yield_at(ip); break;
         case 30: ip=fail_at(ins->line); break;
+        case IMAGE_COUNT: push(image_count()); break;
+        case IMAGE_NAME:
+            x=integer(pop());
+            if (x>=image_count()) push(0);
+            else text((const char *)image_name(x));
+            break;
+        case IMAGE_START:
+            y=integer(pop());
+            x=integer(pop());
+            if (x && x<image_count()) start_image(image_entry(x),y,(const char *)image_name(x));
+            else start_image(END,y,0);
+            break;
         default:
             op(ins->opcode,a,ins->line);
             if (kitchen_waited) { kitchen_waited=0; fuel=FUEL; }
