@@ -28,11 +28,11 @@ fibers. It is for trusted programs: the million-instruction limit is not a memor
 or wall-time sandbox. Printing, comparing and searching also spend a separate work
 limit, so one instruction can't walk a nested value forever. Deeply nested values and formatting can differ from Python.
 
-## Raw output and signed comparison
+## Raw output, signed comparison and byte buffers
 
-The hosted VM, RV64 cartridge kitchen and RV64 AOT support two named
+The hosted VM, RV64 cartridge kitchen and RV64 AOT support three named
 workload instructions in the existing four-word encoding. Numeric aliases
-still assemble; disassembly uses the names. Neither is a probe helper.
+still assemble; disassembly uses the names. None is a probe helper.
 
 | Instruction | Stack | Example |
 | --- | --- | --- |
@@ -51,9 +51,13 @@ faults. The usual collection instructions work on it: `get` gives 0..255,
 `put` (the "set") takes an integer 0..255 and faults on anything else, and
 `size` gives n. Indices follow vectors, negative ones included, with the
 same `list index out of range` fault. The size is fixed, so `append`,
-`shift`, `remove` and `delete` fault. Buffers are equal when they have the
-same length and bytes, true when non-empty (always), shown as
-`bytes[0, 255, ...]`, and cannot be map keys. See [the test](tests/buffers.masm).
+`shift`, `remove` and `delete` fault. A buffer is always true (n ≥ 1).
+On the hosted VM only, two buffers are equal when they have the same
+length and bytes, `show` prints `bytes[0, 255, ...]`, and a buffer cannot
+be a map key. RV64 (kitchen and AOT) keeps its handle subset: `eq`
+compares handles, so only the same buffer is equal; `show` prints the
+signed handle; and a map compares keys as raw words, so a buffer used as a
+key matches only that same handle. See [the test](tests/buffers.masm).
 
 ## Following a Blood Trail
 
