@@ -22,13 +22,13 @@ sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 from manifest import check, limits, load
 SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity.toml"))
 if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity.toml: "+"; ".join(bad))
-LIFE, KEPT, JOBS = SYSTEM["role"]["job"]["lifetime"], SYSTEM["keep_reports"], SYSTEM["role"]["job"]["count"]
-STACK, FRAMES = 32, 8
 CATS = ["mochi", "tofu", "miso"]
 # These evenings know three cats by name and one program in front. They can't vouch for more.
-played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
 declared = {name: role["count"] for name, role in SYSTEM["role"].items()}
+JOBS = declared.get("job", 0)
+played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
 if declared != played: sys.exit(f"MEOW/curiosity.toml declares {declared}, but these evenings play {played}")
+LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], SYSTEM["keep_reports"], 32, 8
 LAST = "curiosity> "
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
 SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
