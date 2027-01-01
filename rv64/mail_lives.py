@@ -22,7 +22,7 @@ drop add sub eq vector map get put delete append shift remove size fiber resume
 yield fail""".split()
 CATS = 7        # worker slots
 LIVES = 12      # a crash keeps one of 16 records, and the address book holds 16
-STEPS = 30      # at most 14 instructions each, and a recipe holds 512
+STEPS = 30      # at most 14 instructions each, and a recipe holds 1024
 
 def nibble(n):
     return "".join("meow"[i].upper() if n >> 3-i & 1 else "meow"[i] for i in range(4))

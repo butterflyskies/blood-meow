@@ -90,13 +90,29 @@ sh rv64/boot.sh out/kitchen.bin MEOW/curiosity.meow
 
 The [prompt is a recipe too](MEOW/curiosity.masm): reading keys, editing the
 line and finding the command are all MEOW. `help` lists what it knows. Wake
-mochi, tofu and miso, then crash one and watch the others keep napping.
+mochi, tofu and miso, pet one, then crash her and watch the others keep
+napping.
 
 ```text
+curiosity> pet mochi
+mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 518 (drop): pop from empty list
+mochi crashed! line 703 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
+
+Each cat is an isolated worker with her own memory. The prompt can only reach
+her with a note, and she reads it on her next turn. `report` shows the last
+eight crashes.
+
+A cat who only naps uses up her 4,096 instructions in about 17 minutes. What
+happens then depends on what she was doing:
+
+- **Napping:** the prompt quietly gives her a new life.
+- **Being petted:** it gives her a new life, says so, and asks you to pet her
+  again.
+- **Being crashed:** that is her crash. It goes in the report and she stays
+  asleep.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can

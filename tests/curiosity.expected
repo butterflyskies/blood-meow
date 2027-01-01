@@ -3,8 +3,12 @@ curiosity> help
 uptime       how long i've been awake
 cats         who is here
 start mochi  wake a cat, also after a crash
-crash mochi  be curious
+pet mochi    leave her a nice note
+crash mochi  leave her a curious one
+report       the last eight crashes
 quit         lights out
+curiosity> report
+no crashes yet
 curiosity> cats
 miso is asleep
 tofu is asleep
@@ -17,19 +21,29 @@ curiosity> start miso
 miso wakes up. lives so far: 3
 curiosity> start miso
 already awake
+curiosity> pet mochi
+mochi: prrr
+curiosity> pet tofu
+tofu: prrr
 curiosity> cats
 miso is awake, naps N
 tofu is awake, naps N
 mochi is awake, naps N
 curiosity> crash tofu    mochi
-mochi crashed! line 518 (drop): pop from empty list
+mochi crashed! line 703 (drop): pop from empty list
 everyone else is fine. crash report 1
 curiosity> crash tofu
-tofu crashed! line 527 (call): call stack full
+tofu crashed! line 701 (call): call stack full
 everyone else is fine. crash report 2
 curiosity>  crash  miso
-miso crashed! line 529 (num): stack full
+miso crashed! line 693 (num): stack full
 everyone else is fine. crash report 3
+curiosity> pet miso
+fast asleep. start it first
+curiosity> report
+1 mochi: line 703 (drop): pop from empty list
+2 tofu: line 701 (call): call stack full
+3 miso: line 693 (num): stack full
 curiosity> cats
 miso is asleep
 tofu is asleep
@@ -54,6 +68,10 @@ curiosity> cats
 miso is asleep
 tofu is asleep
 mochi is awake, naps N
+curiosity> pet mochi
+mochi: prrr
+curiosity> pet
+which cat? try cats
 curiosity> 
 curiosity> quit
 goodnight!

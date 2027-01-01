@@ -1,11 +1,16 @@
 # curiosity> : a prompt you can type at, written in MEOW.
-# Commands: help, uptime, cats, start NAME, crash NAME, quit.
+# Commands: help, uptime, cats, start, pet or crash NAME, report, quit.
 #
-# Globals: 0 cats, 1 the typed line, 2 and 3 letters for echoing,
-# 4 last tick, 5 ticks not yet a second, 6 seconds up, 7 lives started.
-# Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index
-# or whether the command was start, 5 index when finding a name.
-# A cat: [awake, fiber, naps, name, packed name].
+# Each cat is an isolated worker. She has her own memory, and the prompt can
+# only reach her with a note: 1 asks her to be curious, 2 is a pat.
+#
+# Globals: 0 cats, 1 the typed line, 2 [letters to o, letters from p],
+# 3 [kept report numbers, whose they are], 4 last tick, 5 ticks not yet a
+# second, 6 seconds up, 7 lives started.
+# Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index, 5 index when finding
+# a name.
+# A cat: [awake, fiber, naps, asked to crash, name, packed name, number]. Her
+# number picks her trick, and is where the prompt keeps its right to post to her.
 #
 # The line holds letter numbers: a is 1, z is 26, a space is 0. A word is
 # compared as one number: 32 times what came before, plus the next letter.
@@ -41,7 +46,7 @@ text "a"
 text " "
 num 16
 call 70
-save 2
+store 0
 text "z"
 text "y"
 text "x"
@@ -55,13 +60,24 @@ text "q"
 text "p"
 num 11
 call 70
+load 0
+num 2
+call 70
+save 2
+vector
+vector
+num 2
+call 70
 save 3
+num 3
 num 435823
 text "miso"
 call 69
+num 2
 num 670933
 text "tofu"
 call 69
+num 1
 num 14126345
 text "mochi"
 call 69
@@ -125,7 +141,7 @@ load 1
 num 267664
 eq
 unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\ncrash mochi  be curious\nquit         lights out"
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nquit         lights out"
 jump 9
 
 # uptime
@@ -150,7 +166,7 @@ unless 43
 global 0
 size
 store 4
-label 50
+label 48
 load 4
 unless 10
 load 4
@@ -173,11 +189,11 @@ load 3
 num 2
 get
 say
-jump 50
+jump 48
 label 51
 text " is asleep"
 say
-jump 50
+jump 48
 
 # quit
 label 43
@@ -189,13 +205,66 @@ text "goodnight!"
 say
 ret
 
-# start and crash need a cat.
+# report: the last eight crashes, oldest first.
 label 44
+load 1
+num 609762900
+eq
+unless 56
+global 3
+num 0
+get
+size
+unless 54
+num 0
+store 4
+label 50
+load 4
+global 3
+num 0
+get
+size
+sys11
+unless 10
+global 3
+num 0
+get
+load 4
+get
+store 5
+load 5
+show
+text " "
+show
+global 3
+num 1
+get
+load 4
+get
+call 68
+text ": "
+show
+load 5
+sys1
+say
+load 4
+num 1
+add
+store 4
+jump 50
+label 54
+text "no crashes yet"
+jump 9
+
+# start, pet and crash need a cat.
+label 56
 load 1
 num 20579924
 eq
-store 4
-load 4
+load 1
+num 16564
+eq
+add
 load 1
 num 3737192
 eq
@@ -217,15 +286,17 @@ load 5
 get
 store 3
 load 3
-num 4
+num 5
 get
 load 2
 eq
 unless 65
-load 4
-unless 46
 
-# start.
+# start
+load 1
+num 20579924
+eq
+unless 46
 load 3
 num 0
 get
@@ -233,38 +304,48 @@ unless 52
 text "already awake"
 jump 9
 label 52
-global 7
-num 1
-add
-save 7
 load 3
-num 0
-num 1
-put
-load 3
-num 1
-num 90
-load 3
-fiber
-put
+call 89
 load 3
 call 68
 text " wakes up. lives so far: "
 show
 global 7
 jump 9
-# crash: the cat isn't napping now, so its next turn is the curious one.
+
 label 46
 load 3
 num 0
 get
 unless 55
+# pet: leave the note, then give her a turn to read it.
+load 1
+num 16564
+eq
+unless 57
 load 3
-num 0
-num 0
+num 2
+call 88
+store 4
+load 3
+call 68
+load 4
+unless 98
+text ": prrr"
+jump 9
+label 98
+text " was worn out, and has just woken up again. pet her now"
+jump 9
+# crash
+label 57
+load 3
+num 3
+num 1
 put
 load 3
-call 85
+num 1
+call 88
+drop
 jump 10
 label 53
 text "which cat? try cats"
@@ -336,10 +417,14 @@ num 16
 sys11
 unless 24
 global 2
+num 0
+get
 load 0
 jump 25
 label 24
-global 3
+global 2
+num 1
+get
 load 0
 num 16
 sub
@@ -403,17 +488,18 @@ ret
 
 # Print a cat's name.
 label 68
-num 3
+num 4
 get
 show
 ret
 
-# cat(packed name, name) -> a new cat, asleep
+# cat(number, packed name, name) -> a new cat, asleep
 label 69
 num 0
 num 0
 num 0
-num 5
+num 0
+num 7
 jump 70
 
 # collect(..., n) -> a vector of the n values below it, top first.
@@ -438,7 +524,8 @@ load 1
 ret
 
 # Count the time since last time. The clock starts again at 2^30. That has
-# happened if it was in its upper half before and isn't now. Each full second, every awake cat naps once.
+# happened if it was in its upper half before and isn't now. Each full second,
+# every awake cat gets a turn and naps through it.
 label 80
 sys9
 store 0
@@ -499,11 +586,21 @@ num 0
 get
 unless 83
 load 2
+num 2
+load 2
+num 2
+get
+num 1
+add
+put
+load 2
 call 85
+drop
 jump 83
 
-# turn(cat). A crash ends that life only. It comes back as a text
-# and -1. There is room for 16 crash reports, so let each go once it is read.
+# turn(cat) -> 1 if she got to her next nap, or 0. A fault ends that life only. It comes back as a text and -1. If
+# she was asked, she crashed: keep the report, and let the ninth oldest go. If
+# not, she used up her 4096 instructions: let that report go and wake her.
 label 85
 store 0
 load 0
@@ -513,9 +610,23 @@ resume
 num 1
 eq
 unless 86
+num 1
 ret
 label 86
 store 1
+load 1
+sys0
+drop
+drop
+store 2
+load 0
+num 3
+get
+unless 87
+load 0
+num 0
+num 0
+put
 load 0
 call 68
 text " crashed! "
@@ -524,52 +635,127 @@ load 1
 say
 text "everyone else is fine. crash report "
 show
-load 1
-sys0
-drop
-drop
-dup
+load 2
 say
+global 3
+num 0
+get
+load 2
+append
+global 3
+num 1
+get
+load 0
+append
+num 8
+global 3
+num 0
+get
+size
+sys11
+unless 84
+global 3
+num 0
+get
+shift
 sys3
+global 3
+num 1
+get
+shift
+drop
+label 84
+num 0
+ret
+label 87
+load 2
+sys3
+load 0
+call 89
+num 0
 ret
 
-# A cat's whole life: nap and yield while awake. crash clears that, and the
-# next turn is its last.
+# note(cat, number) -> 1 if it was posted and she read it and napped again, or
+# 0. Her next nap is her answer.
+label 88
+store 1
+store 0
+load 0
+num 6
+get
+load 1
+sys16
+unless 119
+load 0
+call 85
+ret
+label 119
+num 0
+ret
+
+# wake(cat): start a new life and get the right to post to it. Her first turn gets her
+# to her first nap.
+label 89
+store 0
+global 7
+num 1
+add
+save 7
+load 0
+num 1
+num 90
+load 0
+num 6
+get
+sys2
+put
+num 0
+load 0
+num 6
+get
+load 0
+num 1
+get
+sys18
+sys19
+load 0
+num 3
+num 0
+put
+load 0
+num 0
+num 1
+put
+load 0
+call 85
+drop
+ret
+
+# A cat's whole life, from her number: nap, and read her note if there
+# is one. Each nap costs her 4 instructions, so a life lasts about 17 minutes.
 label 90
 store 0
 label 91
-load 0
-num 0
-get
-unless 92
-load 0
-num 2
-load 0
-num 2
-get
-num 1
-add
-put
 yield
-jump 91
-# mochi knocks over an empty bowl. tofu chases its tail. miso stacks plates.
-label 92
-load 0
-num 4
-get
-num 14126345
+sys17
+unless 91
+num 1
 eq
-unless 93
-drop
-label 93
+unless 91
+# miso stacks plates. tofu chases its tail. mochi knocks over an empty bowl.
 load 0
-num 4
-get
-num 670933
+num 3
 eq
-unless 96
-label 94
-call 94
+unless 95
 label 96
 num 1
 jump 96
+label 95
+load 0
+num 2
+eq
+unless 97
+label 94
+call 94
+label 97
+drop

@@ -214,7 +214,7 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
 * Wire format: one case-sensitive MEOW instruction per nonblank line, CR,
   LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
   Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 64 KiB,
-  512 instructions per image, 4096 decoded text bytes per image including terminators, signed
+  1024 instructions and 4096 decoded text bytes per image, including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret. The root and
   ordinary fibers share 1,000,000 instructions between waits. The budget is
   full again after a `sys4` or `sys10` that reached WFI with no enabled
