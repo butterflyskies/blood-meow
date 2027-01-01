@@ -54,10 +54,12 @@ same `list index out of range` fault. The size is fixed, so `append`,
 `shift`, `remove` and `delete` fault. A buffer is always true (n ≥ 1).
 On the hosted VM only, two buffers are equal when they have the same
 length and bytes, `show` prints `bytes[0, 255, ...]`, and a buffer cannot
-be a map key. RV64 (kitchen and AOT) keeps its handle subset: `eq`
-compares handles, so only the same buffer is equal; `show` prints the
-signed handle; and a map compares keys as raw words, so a buffer used as a
-key matches only that same handle. See [the test](tests/buffers.masm).
+be a map key. On RV64 a buffer is a handle, as vectors are (see the
+profile notes under the RV64 section): the kitchen faults at `eq` on any
+non-integer operand, a buffer included; AOT compares handles, so the same
+buffer gives 1 and two different buffers give 0. On both, `show` prints
+the handle as a signed integer, and a map compares keys as raw words, so a
+buffer used as a key matches only that same handle. See [the test](tests/buffers.masm).
 
 ## Following a Blood Trail
 
@@ -510,7 +512,7 @@ three lives in a row, each starting empty and filling all 16 collections.
 
 One `@task`/`@stack` pair per slot in use. Stack values are raw words printed
 unsigned: -1 is 18446744073709551615, and a string, vector, map or fiber is a
-large number whose top byte is its type tag (0x81 to 0x85; 0x85 is a retained diagnostic, by fault number). Trap registers appear only when
+large number whose top byte is its type tag (0x81 to 0x86; 0x85 is a retained diagnostic, by fault number; 0x86 is a byte buffer). Trap registers appear only when
 `kitchen_trap` itself panicked on an unexpected cause; after an acknowledged
 alarm they still describe that alarm, so a later runtime fault says `runtime`.
 A fault while writing the fond stops without finishing it.
