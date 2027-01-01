@@ -77,7 +77,14 @@ label 10
 text "curiosity> "
 show
 
-# One loop: take every waiting key first, then let time pass and nap 50 ms.
+# One loop: let time pass and nap 50 ms, then take every waiting key.
+label 13
+call 80
+sys9
+num 500000
+add
+sys10
+
 # sys14 says -1 for no key. Add one, so that is 0 and every key is one higher.
 label 11
 sys14
@@ -86,20 +93,16 @@ add
 store 0
 load 0
 unless 13
-jump 20
-label 13
-call 80
-sys9
-num 500000
-add
-sys10
-jump 11
+
 # Enter is 10 or 13, so 11 or 14 here. Read two words, forget the rest,
 # then find the command.
-label 20
 load 0
-num 15
-sys11
+num 11
+eq
+load 0
+num 14
+eq
+add
 unless 21
 text ""
 say
@@ -111,8 +114,7 @@ label 31
 global 1
 size
 unless 32
-global 1
-shift
+call 60
 drop
 jump 31
 label 32
@@ -275,11 +277,15 @@ label 47
 text "i don't know that one. try help"
 jump 9
 
-# Backspace
+# Backspace is 8 or 127, so 9 or 128 here.
 label 21
+load 0
+num 9
+eq
 load 0
 num 128
 eq
+add
 unless 22
 global 1
 size
@@ -293,7 +299,7 @@ delete
 text "\u0008 \u0008"
 show
 jump 11
-# A space becomes the character before a, so it ends up as 0.
+# A space goes in the line as 0.
 label 22
 load 0
 num 33
@@ -301,9 +307,10 @@ eq
 unless 23
 num 97
 store 0
-# Ignore other keys, and letters after the sixteenth.
+jump 26
+# Small letters are 98 to 123 here. Ignore every other key.
 label 23
-num 96
+num 97
 load 0
 sys11
 unless 11
@@ -311,6 +318,8 @@ load 0
 num 124
 sys11
 unless 11
+# Ignore anything after the sixteenth.
+label 26
 global 1
 size
 num 16
@@ -564,6 +573,4 @@ label 94
 call 94
 label 96
 num 1
-label 95
-dup
-jump 95
+jump 96

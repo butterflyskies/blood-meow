@@ -94,7 +94,7 @@ mochi, tofu and miso, then crash one and watch the others keep napping.
 
 ```text
 curiosity> crash mochi
-mochi crashed! line 511 (drop): pop from empty list
+mochi crashed! line 519 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
