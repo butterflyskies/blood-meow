@@ -214,7 +214,7 @@ echo "PASS value yield: a 0 reply, both mismatches, on the kitchen and AOT"
 # Preemption at instruction boundaries: cut off 60 times, the sum still comes
 # out, and a sys21 turn that was cut off still answers under status 2.
 "$work/meow" -a tests/preempt.masm > "$work/preempt.meow"
-printf '%s\n' 3 7 0 5050 0 59 2 9 11 0 3 2 5 22 3 -1 > "$work/preempt.expected"
+printf '%s\n' 3 7 0 5050 0 59 3 2 9 11 0 3 2 5 22 3 -1 > "$work/preempt.expected"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/preempt.meow" > "$work/serial"
 cmp "$work/preempt.expected" "$work/serial"
 for opt in -O0 -O2; do

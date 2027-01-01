@@ -159,7 +159,7 @@ branches and calls. Returns and fiber changes dispatch by saved continuation.
 Freestanding C helpers provide tagged values, fixed storage, fiber state,
 tracing, serial output and the QEMU finisher. Julia owns the process table,
 scheduling, cancellation, fault handling and reaping. Cooperative only; no
-preemption, memory isolation or general-purpose OS services.
+timer preemption, memory isolation or general-purpose OS services.
 
 This is a trusted Julia demo profile, **not a sandbox**. Use small integers
 (32-bit including intermediate results), integer tests and keys, NUL-free
@@ -281,7 +281,9 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 | sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 
-**Words through a turn (RV64).** `yield` and `resume` are unchanged.
+**Words through a turn (RV64).** `yield` and `resume` keep their meaning.
+Without slices (`sys37`, below) `resume` returns only 1, 0 or -1; with
+them it can also return 3, or the `integer 2` of a cut `sys21` turn.
 Both directions carry one integer, for every fiber, not only isolated
 workers: a handle or string is refused as with any other integer operand.
 `sys21` sends a value into the turn it starts: a child waiting in `sys20`
@@ -384,8 +386,9 @@ The one-shot timer wakes the hart, not a specific fiber. MTIE is enabled
 with global MIE clear across WFI so an alarm cannot be handled just before
 the hart goes to sleep. The delivery window after WFI lets the machine trap
 acknowledge the alarm and return. Unexpected traps panic. There is no
-preemption: an ordinary fiber that never yields can monopolize a native image
-or exhaust the kitchen’s shared budget.
+timer preemption: an ordinary fiber that never yields can monopolize a
+native image or exhaust the kitchen’s shared budget. Isolated workers can
+be cut off by instruction count with `sys37`.
 
 **Faults in a cat.** A checked fault in a cat other than the root, such as an
 empty stack, a bad handle, a full collection or an unset slot, ends that cat

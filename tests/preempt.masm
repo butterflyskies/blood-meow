@@ -2,7 +2,8 @@
 # sums 1..100 with no yield. Each cut-off returns 3 and the next resume
 # re-runs the instruction she had not started. Tofu runs between the first
 # two slices. The root prints Mochi's final status and how many cut-offs it
-# saw. Then a turn begun with sys21 is cut off, finished with plain resume,
+# saw. Then a turn begun with sys21 is cut off (the 3 printed right after
+# it), finished with plain resume,
 # and still answers 9 with sys20 under status 2; 11 goes back and she prints
 # it. With a slice of 1 the cut lands exactly before her sys20 (Ari's case):
 # plain resume collects her answer, the 5 that sys21 sent, under status 2
@@ -54,6 +55,8 @@ save 3
 global 3
 num 9
 sys21
+dup
+say
 label 12
 dup
 num 3
