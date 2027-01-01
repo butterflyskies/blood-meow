@@ -31,6 +31,7 @@ enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
     word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated, in_use;
+    const char *image; // immutable boot name, null for same-image tasks
     word fuel;
     word mail, has_mail; // one integer, posted by a holder of a send right to this life
     word grants[GRANTS]; // endpoints this life may post to; 0 is an empty right
@@ -109,6 +110,10 @@ static const Fond *retain(void) {
 
 static void describe_fault(const char *why) {
     char *p=task()->diagnostic, *last=p+sizeof task()->diagnostic-1;
+    if (task()->image) {
+        for (const char *s=task()->image; *s && p<last;) *p++=*s++;
+        if (p<last) *p++=':';
+    }
     const char *parts[]={"line ",0," (",0,"): ",why};
     char num[22], sys[24];
     *decimal(num,kitchen_line)=0;
@@ -326,6 +331,25 @@ static void release(word slot) {
     live--;
 }
 
+static void launch(word isolated, word dest, word value, const char *image) {
+    word slot=admit();
+    Task *child=&tasks[slot];
+    child->image=image;
+    child->isolated=isolated;
+    child->fuel=isolated ? WORKER_FUEL : 0;
+    child->dest=dest;
+    child->stack[child->sp++]=value;
+    push(handle_for(slot));
+}
+
+// Called only by the cartridge loader. Looking up an absent program
+// must not reserve a slot or a crash record.
+void start_image(word dest, word value, const char *name) {
+    if (current) trip("only the root may launch an image");
+    if (dest==END) { push(0); return; }
+    launch(1,dest,value,name);
+}
+
 static void spawn(word isolated) {
     if (isolated && current) trip("only the root may spawn an isolated worker");
     if (task()->isolated) trip("isolated worker cannot spawn");
@@ -334,13 +358,7 @@ static void spawn(word isolated) {
     word label=pop();
     word dest=resolve(isolated ? integer(label) : label);
     if (dest==END) trip("no such label");
-    word slot=admit();
-    Task *child=&tasks[slot];
-    child->isolated=isolated;
-    child->fuel=isolated ? WORKER_FUEL : 0;
-    child->dest=dest;
-    child->stack[child->sp++]=value;
-    push(handle_for(slot));
+    launch(isolated,dest,value,0);
 }
 
 static int timed;
