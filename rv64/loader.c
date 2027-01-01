@@ -99,13 +99,14 @@ static void decode(const byte *p, const byte *end) {
             }
             k=31+n;
             // Workload sys0..14, 16..21 and 32..35.
-            if (k==46 || (k>52 && (k<IMAGE_COUNT || k>66))) {
+            int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>66));
 #ifdef USER_SLICES
-                if (n!=240) panic();
-#else
-                panic();
+            if (n==240) unsupported=0;
 #endif
-            }
+#ifdef MEOW_DISK
+            if (n>=224 && n<=229) unsupported=0;
+#endif
+            if (unsupported) panic();
         }
         word a=0;
         if (k==1) a=literal(im,line,stop);
@@ -141,6 +142,9 @@ extern word integer(word x);
 
 #ifdef USER_SLICES
 #include "protection/slices.h"
+#endif
+#ifdef MEOW_DISK
+#include "disk/buffer.h"
 #endif
 
 void julia(const void *dtb) {
@@ -202,6 +206,13 @@ void julia(const void *dtb) {
         case 31+240:
             require_root();
             slice(integer(pop()));
+            break;
+#endif
+#ifdef MEOW_DISK
+        case 31+224: case 31+225: case 31+226:
+        case 31+227: case 31+228: case 31+229:
+            require_root();
+            disk_op(ins->opcode-31);
             break;
 #endif
         case IMAGE_START:

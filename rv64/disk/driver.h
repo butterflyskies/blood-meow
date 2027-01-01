@@ -9,7 +9,4 @@ int disk_read(unsigned long sector, void *out);
 int disk_write(unsigned long sector, const void *in);
 int disk_flush(void);
 
-void uart(unsigned char c);
-unsigned char receive(void);
-
 #endif
