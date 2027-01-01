@@ -18,6 +18,7 @@ enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
 enum { BYTE=66, SLICE=68 }; // sys35, sys37
+enum { EMIT=69, LT=70 }; // sys38, sys39
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
@@ -488,6 +489,20 @@ void op(word opcode, word arg, word line) {
     if (opcode==11 || opcode==12) {
         show(pop());
         if (opcode==11) uart(10);
+        return;
+    }
+    if (opcode==EMIT) {
+        word value=integer(pop());
+        if (value>255) trip("expected byte");
+        uart(value);
+        return;
+    }
+    if (opcode==LT) {
+        word y=integer(pop());
+        word x=integer(pop());
+        // integer() checks sign-extended i32s. Comparing directly works
+        // even when the difference would be outside that range.
+        push((long)x < (long)y);
         return;
     }
     if (opcode==KEY) {

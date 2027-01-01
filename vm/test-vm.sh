@@ -8,8 +8,9 @@ cd "$tmp"
 echo 'Package { name: "demo", entry: "demo.main" }' > package.blood
 cat > main.blood <<'BLOOD'
 namespace demo
-struct Trace { result:str, events:str }
-fn vm_print(mut trace:Trace,value:str) { trace.result.push(value) }
+struct Trace { result:std.bytes.Bytes, events:str }
+fn vm_print(mut trace:Trace,value:str) { trace.result.push_str(value) }
+fn vm_emit(mut trace:Trace,value:u8) { trace.result.push_byte(value) }
 fn vm_event(mut trace:Trace,event:str,pid:i64) needs { std.sys.Clock } {
     trace.events.push("$event:$pid ")
 }
@@ -20,7 +21,7 @@ pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fa
     let args = std.os.args()
     let boot = args.len() > 0
     let src = if boot { std.sys.Fs.read_text(args[0])? } else { assemble(std.sys.Fs.read_text("sample.masm")?)? }
-    let t = Trace { result:"", events:"" }
+    let t = Trace { result:std.bytes.Bytes.new(), events:"" }
     let message = execute(parse(src)?,if boot { 1000000 } else { 100 },mut t)?
     std.sys.Stdio.write_out(t.result)?
     std.sys.Stdio.write_out(message)?
@@ -66,4 +67,11 @@ check_vm "text \"$long\",store 0,load 0,text \"b\",eq,say,load 0,text \"b\",eq,s
 check_vm "text \"$long\",store 0,text \"b\",load 0,eq,say,text \"b\",load 0,eq,say" '0\n0\n'
 check_vm 'sys0' 'line 1: unsupported system instruction'
 check_vm 'num 9223372036854775807,num 1,add' 'line 3 (add): integer overflow'
-echo 'PASS boot, 26 trace transitions and 23 VM cases'
+check_vm 'num 0,emit,num 255,sys38' '\0000\0377'
+check_vm 'num 256,emit' 'line 2 (emit): expected byte'
+check_vm 'num 0,num 1,sub,emit' 'line 4 (emit): expected byte'
+check_vm 'text "a",emit' 'line 2 (emit): expected byte'
+check_vm 'num 0,num 9223372036854775807,sub,num 1,sub,num 9223372036854775807,lt,say' '1\n'
+check_vm 'num 2,num 2,sys39,say' '0\n'
+check_vm 'vector,num 2,lt' 'line 3 (lt): expected integers'
+echo 'PASS boot, 26 trace transitions and 30 VM cases'
