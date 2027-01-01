@@ -51,15 +51,17 @@ faults. The usual collection instructions work on it: `get` gives 0..255,
 `put` (the "set") takes an integer 0..255 and faults on anything else, and
 `size` gives n. Indices follow vectors, negative ones included, with the
 same `list index out of range` fault. The size is fixed, so `append`,
-`shift`, `remove` and `delete` fault. A buffer is always true (n ≥ 1).
-On the hosted VM only, two buffers are equal when they have the same
-length and bytes, `show` prints `bytes[0, 255, ...]`, and a buffer cannot
-be a map key. On RV64 a buffer is a handle, as vectors are (see the
+`shift`, `remove` and `delete` fault.
+On the hosted VM only, a buffer is always true (n ≥ 1), two buffers are
+equal when they have the same length and bytes, `show` prints
+`bytes[0, 255, ...]`, and a buffer cannot be a map key. On RV64 a buffer
+is a handle, as vectors are, outside the portable integer subset (see the
 profile notes under the RV64 section): the kitchen faults at `eq` on any
 non-integer operand, a buffer included; AOT compares handles, so the same
-buffer gives 1 and two different buffers give 0. On both, `show` prints
-the handle as a signed integer, and a map compares keys as raw words, so a
-buffer used as a key matches only that same handle. See [the test](tests/buffers.masm).
+buffer gives 1 and two different buffers give 0. On both, `unless` faults
+on a buffer (it requires an integer), `show` prints the handle as a signed
+integer, and a buffer used as a map key is a raw table key outside the
+portable integer-key subset. See [the test](tests/buffers.masm).
 
 ## Following a Blood Trail
 
