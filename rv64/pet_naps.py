@@ -22,17 +22,22 @@ def turns_of(serial):
     """What was typed at each prompt, and everything printed before the next one."""
     return [turn.split("\n", 1) for turn in serial.replace("\r", "").split("curiosity> ")]
 
-def replies(serial, pets):
+def replies(serial, pets, *, lives=None):
     """The answer to each pat. Nothing may be missing, doubled or cut short, and then the
     prompt still has to answer `cats` and ask for the next line."""
     turns = turns_of(serial)
     first = next((i for i, turn in enumerate(turns) if turn[0] == "pet mochi"), len(turns))
-    got, after = turns[first:first+pets], turns[first+pets:first+pets+2]
+    got, after = turns[first:first+pets], turns[first+pets:]
     for n in range(1, pets+1):
         turn = got[n-1] if n <= len(got) else ["nothing"]
         assert turn in (["pet mochi", PURR+"\n"], ["pet mochi", WORN+"\n"]), f"pat {n} got {turn}"
-    assert len(after) == 2 and after[0][0] == "cats" and re.fullmatch(CATS, after[0][1]) \
-        and after[1][0] == "quit", f"after {pets} pats the prompt should answer cats, then take quit: {after}"
+    if lives is not None:
+        # The host asks for a witness after cats, while the UART goes straight to quit.
+        witness = ["start tofu", f"tofu wakes up. lives so far: {lives}\n"]
+        assert len(after) == 3 and after[1] == witness, f"expected cats, {witness}, quit; got {after}"
+    quit_at = 1 if lives is None else 2
+    assert len(after) > quit_at and after[0][0] == "cats" and re.fullmatch(CATS, after[0][1]) \
+        and after[quit_at][0] == "quit", f"after {pets} pats the prompt should answer cats and finish with quit: {after}"
     return [turn[1] == PURR+"\n" for turn in got]
 
 def naps_taken(serial):
@@ -56,6 +61,14 @@ def the_check_can_fail(serial, pets):
         try: replies(bad, pets)
         except AssertionError: continue
         raise SystemExit(f"the reply check let this through: {why}")
+    witness = "curiosity> start tofu\ntofu wakes up. lives so far: 3\n"
+    def witnessed(turn): return serial[:end] + turn + serial[end:]
+    replies(witnessed(witness), pets, lives=3)
+    for bad in ("", witness.replace("3", "2"), witness.replace("3", "4"),
+                witness.replace("start tofu", "start miso"), witness * 2):
+        try: replies(witnessed(bad), pets, lives=3)
+        except AssertionError: continue
+        raise SystemExit(f"the life count check let this through: {bad!r}")
     stray = "mochi is awake, naps 999\n"
     for why, text, want in (
         ("a stray line after the end", serial+stray, 2),
@@ -87,14 +100,16 @@ def edge(naps, back, more):
     at = max(1, purrs.index(False)-back)
     return {**naps, at: fuel[at-1]//NAP+more}
 
-def boot(kitchen, recipe, pets, naps):
-    keys = b"start mochi\n"+b"".join(b"pet mochi\n"+b"\0"*naps.get(n, 0) for n in range(1, pets+1))+b"cats\nquit\n"
+def boot(kitchen, recipe, pets, naps, *, lives=None):
+    keys = b"start mochi\n"+b"".join(b"pet mochi\n"+b"\0"*naps.get(n, 0) for n in range(1, pets+1))+b"cats\n"
+    if lives is not None: keys += b"start tofu\n"
+    keys += b"quit\n"
     with tempfile.NamedTemporaryFile() as f:
         f.write(keys); f.flush()
         ran = subprocess.run([kitchen, recipe, f.name], capture_output=True, text=True, timeout=10)
     assert ran.returncode == 0, f"exit {ran.returncode} with naps {naps}: {ran.stdout[-400:]!r}"
     assert naps_taken(ran.stdout) == sum(naps.values()), f"naps {naps}, but cats says {naps_taken(ran.stdout)}"
-    return replies(ran.stdout, pets)
+    return replies(ran.stdout, pets, lives=lives)
 
 def main(kitchen, recipe):
     from hypothesis import HealthCheck, given, settings, strategies as st
@@ -109,8 +124,11 @@ def main(kitchen, recipe):
     checked = settings(deadline=None, database=None, derandomize="NAP_RANDOM" not in os.environ,
                        suppress_health_check=[HealthCheck.too_slow])
     scattered = st.dictionaries(st.integers(1, 600), st.integers(1, 4), max_size=20)
-    def agrees(naps):
-        want, quiet, _ = model(600, naps); got = boot(kitchen, recipe, 600, naps)
+    def agrees(naps, *, witness=False):
+        want, quiet, _ = model(600, naps)
+        # Mochi and Tofu each start once. Every replacement adds another life.
+        lives = 2 + quiet + want.count(False) if witness else None
+        got = boot(kitchen, recipe, 600, naps, lives=lives)
         assert got == want, f"naps {naps}: worn at {[n for n, p in enumerate(got, 1) if not p]}, " \
                             f"wanted {[n for n, p in enumerate(want, 1) if not p]}"
         return quiet
@@ -122,7 +140,7 @@ def main(kitchen, recipe):
     @settings(checked, max_examples=int(os.environ.get("EDGE_EXAMPLES", 40)))
     @given(st.builds(edge, scattered, st.integers(0, 2), st.integers(1, 4)))
     def nobody_hears_her_go_in_a_nap(naps):
-        assert agrees(naps), f"naps {naps} never wore her out in a nap"
+        assert agrees(naps, witness=True), f"naps {naps} never wore her out in a nap"
     a_nap_costs_what_it_costs()
     nobody_hears_her_go_in_a_nap()
     print("PASS pets and naps: worn out on pat 585, or in a nap after 584; "
