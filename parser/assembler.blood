@@ -23,16 +23,24 @@ priv fn split_row(s: str) -> (str, str) {
     (s.clone(), "")
 }
 
-priv fn encode_line(mut out: str, s: str, n: u64) fails { std.Malformed } {
+priv fn encode_line(mut out: str, s: str, n: u64, probe: bool, path: str) fails { std.Malformed, Stray } {
     let (name, operand) = split_row(s)
     let op: i64 = -1
     for j in 0..287 {
-        if name == workload_name(j.to_i64()) || name == op_name(j.to_i64()) {
+        if name == listing_name(j.to_i64(), probe) || name == op_name(j.to_i64()) {
             op = j.to_i64()
             break
         }
     }
-    if op == -1 { fail std.Malformed { at: n } }
+    if op == -1 {
+        for j in 31..287 {
+            if name == listing_name(j.to_i64(), !probe) {
+                let mode = if probe { "--workload" } else { "--probe" }
+                fail Stray { path: path.clone(), line: n, why: "$name belongs to $mode" }
+            }
+        }
+        fail std.Malformed { at: n }
+    }
     if op >= 15 {
         out.push("MEOW ")
         if op >= 47 {
@@ -121,7 +129,7 @@ priv fn full_name(r: Recipe, word: str, n: u64) -> str fails { Stray } {
 
 // The recipe comes first, then each library once. Word labels get the numbers after the
 // highest one the recipe uses, so what runs is ordinary numbered MEOW.
-fn assemble(recipes: Vec<Recipe>) -> str fails { std.Malformed, Stray } {
+fn assemble(recipes: Vec<Recipe>, probe: bool) -> str fails { std.Malformed, Stray } {
     let labels = Map.new<str, i64>()
     let words = Vec.new<str>()
     let top: i64 = 0
@@ -192,13 +200,14 @@ fn assemble(recipes: Vec<Recipe>) -> str fails { std.Malformed, Stray } {
                 && (letter(operand.byte(0)) || operand.byte(0) == 46) {
                 let to = labels.lookup(full_name(r, operand, n)?) ?? -1
                 if to < 0 { fail Stray { path: r.path, line: n, why: "there's no label called $operand" } }
-                encode_line(mut out, "$op $to", n)?
+                encode_line(mut out, "$op $to", n, probe, r.path)?
             } else if !s.is_empty() {
-                try { encode_line(mut out, s, n)? } catch {
+                try { encode_line(mut out, s, n, probe, r.path)? } catch {
                     std.Malformed { at } => {
                         if f > 0 { fail Stray { path: r.path, line: at, why: "that isn't an instruction" } }
                         fail std.Malformed { at }
                     },
+                    _ => ?,
                 }
             }
             out.push("\n")
@@ -208,10 +217,10 @@ fn assemble(recipes: Vec<Recipe>) -> str fails { std.Malformed, Stray } {
     out
 }
 
-fn disassemble(p: Program) -> str {
+fn disassemble(p: Program, named: bool, probe: bool) -> str {
     let out = ""
     for ins in p.code {
-        out.push(workload_name(ins.op))
+        out.push(if named { listing_name(ins.op, probe) } else { workload_name(ins.op) })
         if ins.op == 1 {
             out.push(" ")
             out.push(std.json.encode(ins.text))
