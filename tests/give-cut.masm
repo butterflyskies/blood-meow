@@ -1,0 +1,62 @@
+# give to a cut worker with all 4 slots free: the wait check, not the pool,
+# must refuse it (-2). A plain resume then takes her to sys20 (status 2),
+# and a good give still finds all four slots.
+num 64
+bytes
+store 0
+num 1
+num 0
+sys2
+store 1
+load 1
+num 0
+sys21
+say
+drop
+num 1
+sys37
+load 1
+num 0
+sys21
+say
+num 0
+sys37
+load 1
+load 0
+num 0
+num 1
+give
+say
+load 1
+resume
+say
+drop
+load 1
+load 0
+num 0
+num 4
+give
+say
+ret
+label 1
+drop
+drop
+num 0
+sys20
+drop
+num 0
+sys20
+store 0
+load 0
+size
+say
+num 1
+bytes
+drop
+num 1
+bytes
+drop
+num 1
+bytes
+drop
+ret

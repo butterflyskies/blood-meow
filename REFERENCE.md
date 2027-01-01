@@ -358,19 +358,22 @@ a plain `yield` is the caller's fault, since nothing would receive the
 value.
 
 A child chooses how she gives up her turn, so let the last status choose
-the next call. After **2** she is waiting for a value: use `sys21`. After
+the next call. After **2** she is waiting for a value: use `sys21` or
+`give`. After
 **1** she yielded plainly: use `resume`. A root that sends `sys21` to a cat
 who napped with a plain `yield` faults itself, and a root fault ends the
 boot.
 
 **Slices (RV64).** After `n sys37`, an isolated worker's turn ends once she
 has run n instructions, even if she never yields. The cut comes before her
-next instruction starts, and the parent's `resume` or `sys21` returns **3**.
+next instruction starts, and the parent's `resume`, `sys21` or `give`
+returns **3**.
 Resume her with plain `resume`: the turn goes on where it stopped, and the
-instruction she hadn't started runs first. A turn begun with `sys21` can
-still answer with `sys20`, so plain `resume` can then return `integer 2`
-as well as 3. `sys21` to a cut-off cat is the caller's fault, like `sys21`
-after a plain `yield`. Each turn starts a fresh slice,
+instruction she hadn't started runs first. A turn begun with `sys21` or
+`give` can still answer with `sys20`, so plain `resume` can then return
+`integer 2` as well as 3. `sys21` to a cut-off cat is the caller's fault,
+like `sys21` after a plain `yield`; `give` to a cut-off cat instead
+returns -2 and changes nothing. Each turn starts a fresh slice,
 and fuel still limits her whole life. The root and ordinary fibers are
 never cut off. This is preemption by instruction count in the runtime, not
 by a hardware timer.

@@ -290,6 +290,16 @@ for opt in -O0 -O2; do
     timeout 10 sh rv64/boot.sh "$work/give.elf" > "$work/serial"
     cmp "$work/give.expected" "$work/serial"
 done
+# A cut worker with all four slots free: the wait check refuses, not the pool.
+"$work/meow" -a tests/give-cut.masm > "$work/give-cut.meow"
+printf '%s\n' 2 3 -2 2 4 0 > "$work/give-cut.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/give-cut.meow" > "$work/serial"
+cmp "$work/give-cut.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/give-cut.meow" "$work/give-cut.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/give-cut.elf" > "$work/serial"
+    cmp "$work/give-cut.expected" "$work/serial"
+done
 # The hosted VM has no sys20/sys21, so it refuses give like other RV64 calls.
 printf 'num 0\nnum 0\nnum 0\nnum 0\ngive\nret\n' > "$work/give-host.masm"
 "$work/meow" -a "$work/give-host.masm" > "$work/give-host.meow"
