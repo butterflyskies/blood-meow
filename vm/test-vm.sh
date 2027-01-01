@@ -60,6 +60,10 @@ check_vm 'num 2,num 7,fiber,resume,ret,label 2,jump 2' 'line 6: out of lives (in
 double='store 0,vector,dup,load 0,append,dup,load 0,append'
 twelve=$double,$double,$double,$double,$double,$double,$double,$double,$double,$double,$double,$double
 check_vm "vector,$twelve,say" 'line 98: out of lives (work limit)'
+# Texts of different lengths cost nothing to compare, whichever comes first.
+long=$(printf '%3000s' '' | tr ' ' a)
+check_vm "text \"$long\",store 0,load 0,text \"b\",eq,say,load 0,text \"b\",eq,say" '0\n0\n'
+check_vm "text \"$long\",store 0,text \"b\",load 0,eq,say,text \"b\",load 0,eq,say" '0\n0\n'
 check_vm 'sys0' 'line 1: unsupported system instruction'
 check_vm 'num 9223372036854775807,num 1,add' 'line 3 (add): integer overflow'
-echo 'PASS boot, 26 trace transitions and 21 VM cases'
+echo 'PASS boot, 26 trace transitions and 23 VM cases'

@@ -51,7 +51,9 @@ fn vm_equal(mem:VmArena, a:VmVal, b:VmVal, depth:u64, mut work:i64) -> bool {
     if a == b { return true }
     if a.tag != b.tag || depth > 128 { return false }
     if a.tag == 1 {
-        work = work - mem.texts[a.n.to_u64()].len().to_i64()
+        let len = mem.texts[a.n.to_u64()].len()
+        if len != mem.texts[b.n.to_u64()].len() { return false }
+        work = work - len.to_i64()
         return mem.texts[a.n.to_u64()] == mem.texts[b.n.to_u64()]
     }
     if a.tag != 2 && a.tag != 3 { return false }
