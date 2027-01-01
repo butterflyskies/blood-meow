@@ -279,6 +279,32 @@ for opt in -O0 -O2; do
     cmp "$work/reuse-bytes.expected" "$work/serial"
 done
 echo "PASS byte buffers: hosted, kitchen and AOT agree; pools, isolation and handle 0"
+# give: a copied span, every refusal as -2, a stale handle, and a root-only call.
+# She must print the original 255 although the root overwrote it after the give.
+"$work/meow" -a tests/give.masm > "$work/give.meow"
+python3 -c 'import sys; sys.stdout.buffer.write(b"2\n" + b"-2\n" * 6 + b"3\n-2\n42\n" + bytes([255] + list(range(41))) + b"\n7\n2\n-2\n0\n99\n0\n2\n-2\n4\n0\n-2\n-1\nline 243 (give): only the root may give\n")' > "$work/give.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/give.meow" > "$work/serial"
+cmp "$work/give.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/give.meow" "$work/give.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/give.elf" > "$work/serial"
+    cmp "$work/give.expected" "$work/serial"
+done
+# A cut worker with all four slots free: the wait check refuses, not the pool.
+"$work/meow" -a tests/give-cut.masm > "$work/give-cut.meow"
+printf '%s\n' 2 3 -2 2 4 0 > "$work/give-cut.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/give-cut.meow" > "$work/serial"
+cmp "$work/give-cut.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/give-cut.meow" "$work/give-cut.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/give-cut.elf" > "$work/serial"
+    cmp "$work/give-cut.expected" "$work/serial"
+done
+# The hosted VM has no sys20/sys21, so it refuses give like other RV64 calls.
+printf 'num 0\nnum 0\nnum 0\nnum 0\ngive\nret\n' > "$work/give-host.masm"
+"$work/meow" -a "$work/give-host.masm" > "$work/give-host.meow"
+"$work/meow" "$work/give-host.meow" 2>&1 | grep -q 'unsupported system instruction'
+echo "PASS give: copy, refusals, stale handle and root-only on the kitchen and AOT"
 # Adopted libraries are ordinary MEOW once assembled. bytes.match needs sys35, so it's tested here.
 "$work/meow" -a tests/adopt/main.masm > "$work/adopt.meow"
 printf '%s\n' 6 30 10 0 > "$work/adopt.expected"

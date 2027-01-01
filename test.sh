@@ -23,6 +23,18 @@ printf 'sys14\nsay\nret\n' > "$work/empty.masm"
 "$work/meow" -a "$work/empty.masm" > "$work/empty.meow"
 "$work/meow" "$work/empty.meow" < /dev/null | grep -Fx -- -1
 echo 'PASS hosted keys'
+# Workload names are not probe helpers: sys40/sys41 mean nothing to a probe,
+# so both probe compilers refuse them rather than reading probe sys40/41.
+for name in bytes give; do
+    printf 'num 1\n%s\nret\n' "$name" > "$work/probe-$name.masm"
+    "$work/meow" -a "$work/probe-$name.masm" > "$work/probe-$name.meow"
+    for backend in llvm bpf; do
+        if "$work/meow" "$backend" "$work/probe-$name.meow" > /dev/null 2>&1; then
+            echo "probe $backend accepted $name" >&2; exit 1
+        fi
+    done
+done
+echo 'PASS bytes and give refused in probes'
 for p in wait resume; do
     "$work/meow" llvm "probes/$p.meow" > "$work/$p.ll"
     for opt in 0 2; do

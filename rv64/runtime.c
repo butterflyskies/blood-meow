@@ -23,6 +23,7 @@ enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
 enum { NEW_BYTES=71, BUFFERS=4, BUFFER_BYTES=1024 }; // sys40
+enum { GIVE=72 }; // sys41
 // How a child last gave up her turn, so the next resume can match it.
 // CUT: her slice ran out before the instruction at dest, which runs next.
 enum { FRESH, PLAIN, VALUED, CUT };
@@ -132,6 +133,7 @@ static void describe_fault(const char *why) {
     else if (kitchen_op==EMIT) parts[3]="emit";
     else if (kitchen_op==LT) parts[3]="lt";
     else if (kitchen_op==NEW_BYTES) parts[3]="bytes";
+    else if (kitchen_op==GIVE) parts[3]="give";
     else {
         char *q=sys;
         for (const char *s="sys"; *s;) *q++=*s++;
@@ -764,6 +766,32 @@ static word enter(word next, int valued, word value) {
     return pc();
 }
 word resume_at(word next) { return enter(next,0,0); }
+// sys41: fiber rootbuf offset len → status. The root copies a span of her
+// buffer into a fresh buffer in a waiting worker's own pool and resumes her
+// with it, as sys21 would with an integer. Anything else refuses with -2,
+// allocates nothing and resumes no one.
+word give_at(word next) {
+    if (current) trip("only the root may give");
+    word len=integer(pop()), offset=integer(pop());
+    Buffer *from=byte_buffer(pop());
+    word handle=pop();
+    int finished;
+    word child=inactive_child(handle,&finished);
+    Arena *a=&arenas[child];
+    // Negative integers are huge words here, so each test also catches them.
+    if (finished || !tasks[child].isolated || tasks[child].waits!=VALUED
+        || !len || len>BUFFER_BYTES || offset>from->len || len>from->len-offset
+        || a->buffers>=BUFFERS) {
+        push(-2UL);
+        return next;
+    }
+    Buffer *to=&a->bytes[a->buffers];
+    to->len=len;
+    for (word i=0; i<len; i++) to->data[i]=from->data[offset+i];
+    word copy=BYTES | (child*BUFFERS + a->buffers++);
+    push(handle);
+    return enter(next,1,copy);
+}
 word resume_value_at(word next) {
     word value=integer(pop());
     return enter(next,1,value);
