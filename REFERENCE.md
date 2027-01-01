@@ -274,7 +274,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys18 | fiber → endpoint | The live fiber's endpoint (RV64 root only) |
 | sys19 | holder index endpoint → | Put that endpoint in the holder's send right at index 1 to 4, replacing what was there. The holder is a live fiber, or 0 for the root itself (RV64 root only) |
 | sys20 | integer → integer | Yield the integer to the parent and wait; continue with the integer the parent sends (RV64 child only) |
-| sys21 | fiber integer → integer 2, or 1, 0, diagnostic -1 | Resume the fiber, sending the integer. Status 2 means she yielded one with `sys20`; the rest are as for `resume` (RV64) |
+| sys21 | fiber integer → integer 2, or 3, 1, 0, diagnostic -1 | Resume the fiber, sending the integer. Status 2 means she yielded one with `sys20`, 3 that her slice ran out (see Slices); the rest are as for `resume` (RV64) |
 | sys32 | → count | Number of images including the root (RV64) |
 | sys33 | index → name or 0 | Immutable image name, or 0 if absent (RV64) |
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
@@ -303,10 +303,11 @@ boot.
 **Slices (RV64).** After `n sys37`, an isolated worker's turn ends once she
 has run n instructions, even if she never yields. The cut comes before her
 next instruction starts, and the parent's `resume` or `sys21` returns **3**.
-Resume her with plain `resume`: the turn goes on where it stopped, the
-instruction she hadn't started runs first, and a turn begun with `sys21`
-can still answer with `sys20`. `sys21` to a cut-off cat is the caller's
-fault, like `sys21` after a plain `yield`. Each turn starts a fresh slice,
+Resume her with plain `resume`: the turn goes on where it stopped, and the
+instruction she hadn't started runs first. A turn begun with `sys21` can
+still answer with `sys20`, so plain `resume` can then return `integer 2`
+as well as 3. `sys21` to a cut-off cat is the caller's fault, like `sys21`
+after a plain `yield`. Each turn starts a fresh slice,
 and fuel still limits her whole life. The root and ordinary fibers are
 never cut off. This is preemption by instruction count in the runtime, not
 by a hardware timer.
