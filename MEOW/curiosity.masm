@@ -324,13 +324,18 @@ num 16564
 eq
 unless 57
 load 3
-call 68
-text ": "
-show
-load 3
 num 2
 call 88
-jump 10
+store 4
+load 3
+call 68
+load 4
+unless 98
+text ": prrr"
+jump 9
+label 98
+text " was worn out, and has just woken up again. pet her now"
+jump 9
 # crash
 label 57
 load 3
@@ -340,6 +345,7 @@ put
 load 3
 num 1
 call 88
+drop
 jump 10
 label 53
 text "which cat? try cats"
@@ -589,9 +595,10 @@ add
 put
 load 2
 call 85
+drop
 jump 83
 
-# turn(cat). A fault ends that life only. It comes back as a text and -1. If
+# turn(cat) -> 1 if she got to her next nap, or 0. A fault ends that life only. It comes back as a text and -1. If
 # she was asked, she crashed: keep the report, and let the ninth oldest go. If
 # not, she used up her 4096 instructions: let that report go and wake her.
 label 85
@@ -603,6 +610,7 @@ resume
 num 1
 eq
 unless 86
+num 1
 ret
 label 86
 store 1
@@ -657,15 +665,18 @@ get
 shift
 drop
 label 84
+num 0
 ret
 label 87
 load 2
 sys3
 load 0
 call 89
+num 0
 ret
 
-# note(cat, number): post it, then give her a turn to read it.
+# note(cat, number) -> 1 if it was posted and she read it and napped again, or
+# 0. Her next nap is her answer.
 label 88
 store 1
 store 0
@@ -674,9 +685,12 @@ num 6
 get
 load 1
 sys16
-drop
+unless 119
 load 0
 call 85
+ret
+label 119
+num 0
 ret
 
 # wake(cat): start a new life and get the right to post to it. Her first turn gets her
@@ -714,6 +728,7 @@ num 1
 put
 load 0
 call 85
+drop
 ret
 
 # A cat's whole life, from her number: nap, and read her note if there
@@ -726,14 +741,8 @@ sys17
 unless 91
 num 1
 eq
-unless 92
-jump 93
-label 92
-text "prrr"
-say
-jump 91
+unless 91
 # miso stacks plates. tofu chases its tail. mochi knocks over an empty bowl.
-label 93
 load 0
 num 3
 eq
