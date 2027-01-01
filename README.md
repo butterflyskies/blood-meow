@@ -97,7 +97,7 @@ napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 882 (drop): pop from empty list
+mochi crashed! line 1252 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -132,9 +132,20 @@ Hello, butterfly!
 hello done
 ```
 
-The prompt reads 16 characters of small letters and spaces, so it can run names
-of up to 12 small letters. Any other printable character shows as `?` and
-matches nothing. Control keys other than Enter and Backspace are ignored.
+The prompt reads 16 characters: small letters, digits and spaces. Any other
+printable character shows as `?` and matches nothing. Control keys other than Enter and Backspace are ignored.
+
+`spawn` runs a program in the background instead, up to three at a time. Each job
+gets one turn a second, while nothing is typed on the line and no `run` is in
+front. `ps` lists the jobs and the cats who are awake, and `kill` stops a job by
+number. A number is never used twice, so an old one can't stop somebody new.
+
+```text
+curiosity> spawn hello
+job 1, hello
+curiosity> kill 1
+job 1, hello stopped
+```
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can

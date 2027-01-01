@@ -1,12 +1,12 @@
 # curiosity> : a prompt you can type at, written in MEOW.
 # Commands: help, uptime, cats, start, pet or crash NAME, report, ls, run
-# PROGRAM, quit.
+# or spawn PROGRAM, ps, kill NUMBER, quit.
 #
 # Each cat is an isolated worker. She has her own memory, and the prompt can
 # only reach her with a note: 1 asks her to be curious, 2 is a pat.
 #
 # Globals: 0 cats, 1 the typed line, 2 [letters to o, letters from p],
-# 3 [kept report numbers, names], 4 last tick, 5 ticks not yet a
+# 3 [kept report numbers, names, jobs, last job number], 4 last tick, 5 ticks not yet a
 # second, 6 seconds up, 7 lives started.
 # Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index, 5 index when finding
 # a name.
@@ -66,9 +66,28 @@ load 0
 num 2
 call 70
 save 2
+# Three jobs: [number or 0, fiber, name].
+num 0
+num 0
+num 0
+num 0
+num 3
+call 70
+num 0
+num 0
+num 0
+num 3
+call 70
+num 0
+num 0
+num 0
+num 3
+call 70
+num 3
+call 70
 vector
 vector
-num 2
+num 4
 call 70
 save 3
 num 3
@@ -98,7 +117,24 @@ show
 # One loop: let time pass, then sleep until a key or the next full second.
 # sys4 says -1 for no key. Add one, so that is 0 and every key is one higher.
 label 11
+global 6
+store 6
 call 80
+global 6
+load 6
+eq
+unless 123
+jump 124
+# A new second. Jobs get their turns only while the line is empty, so nobody
+# prints into the middle of what is being typed.
+label 123
+global 1
+size
+unless 125
+jump 124
+label 125
+call 130
+label 124
 global 4
 num 10000000
 add
@@ -126,60 +162,15 @@ say
 call 60
 store 1
 
-# run PROGRAM. A program's name can be longer than a word, so compare it
-# letter by letter with what is left of the line, without the spaces around it.
+# run PROGRAM
 load 1
 num 19118
 eq
-unless 30
-label 100
-global 1
-size
-unless 105
-global 1
-num 0
-get
-unless 101
-jump 102
-label 101
-global 1
-shift
-drop
-jump 100
-label 102
-global 1
-global 1
-size
-num 1
-sub
-get
-unless 103
-jump 104
-label 103
-global 1
-global 1
-size
-num 1
-sub
-delete
-jump 102
-label 104
-sys32
-store 4
-label 106
-load 4
-unless 105
-load 4
-num 1
-sub
+unless 141
+call 100
 store 4
 load 4
-sys33
-call 110
-unless 106
-call 112
-load 4
-unless 107
+unless 10
 load 4
 num 0
 sys34
@@ -202,12 +193,83 @@ load 4
 sys33
 call 84
 jump 10
-label 105
-call 112
-text "no such program. try ls"
+
+# spawn PROGRAM
+label 141
+load 1
+num 20449006
+eq
+unless 142
+call 100
+store 4
+load 4
+unless 10
+num 0
+call 145
+unless 143
+store 3
+load 3
+num 1
+load 4
+num 0
+sys34
+put
+load 3
+num 2
+load 4
+sys33
+put
+global 3
+num 3
+global 3
+num 3
+get
+num 1
+add
+put
+load 3
+num 0
+global 3
+num 3
+get
+put
+load 3
+call 146
 jump 9
-label 107
-text "that's me"
+label 143
+text "three jobs is all i can watch"
+jump 9
+
+# kill NUMBER
+label 142
+load 1
+num 370060
+eq
+unless 30
+call 128
+store 4
+load 4
+unless 147
+load 4
+call 145
+unless 147
+store 3
+load 3
+num 1
+get
+sys36
+drop
+load 3
+call 146
+show
+load 3
+num 0
+num 0
+put
+text " stopped"
+jump 9
+label 147
+text "no such job. try ps"
 jump 9
 
 label 30
@@ -229,7 +291,7 @@ load 1
 num 267664
 eq
 unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nquit         lights out"
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
 jump 9
 
 # uptime
@@ -293,8 +355,62 @@ text "goodnight!"
 say
 ret
 
-# ls
+# ps
 label 44
+load 1
+num 531
+eq
+unless 149
+global 0
+size
+store 4
+label 150
+load 4
+unless 152
+load 4
+num 1
+sub
+store 4
+global 0
+load 4
+get
+store 3
+load 3
+num 0
+get
+unless 150
+load 3
+call 68
+text " is napping"
+say
+jump 150
+label 152
+num 3
+store 4
+label 153
+load 4
+unless 10
+load 4
+num 1
+sub
+store 4
+global 3
+num 2
+get
+load 4
+get
+store 3
+load 3
+num 0
+get
+unless 153
+load 3
+call 146
+say
+jump 153
+
+# ls
+label 149
 load 1
 num 403
 eq
@@ -517,7 +633,32 @@ num 124
 sys11
 unless 121
 jump 26
+# A digit goes in as its byte less 96, so that adding 96 gives the byte back.
 label 121
+num 48
+load 0
+sys11
+unless 126
+load 0
+num 59
+sys11
+unless 126
+global 1
+size
+num 16
+sys11
+unless 122
+global 1
+load 0
+num 97
+sub
+append
+load 0
+num 49
+sub
+show
+jump 11
+label 126
 num 124
 store 0
 # The line holds sixteen. Past that, its last place becomes a ? too.
@@ -581,6 +722,14 @@ shift
 store 1
 load 1
 unless 63
+load 1
+num 48
+add
+num 10
+sys11
+unless 127
+jump 62
+label 127
 load 2
 num 6
 sys11
@@ -615,6 +764,177 @@ load 0
 unless 61
 label 64
 load 0
+ret
+
+# number() -> the number on the line, or 0. At most four digits.
+label 128
+num 0
+store 0
+num 0
+store 2
+label 129
+global 1
+size
+unless 156
+global 1
+shift
+num 48
+add
+store 1
+load 1
+num 48
+eq
+unless 154
+# A space: skip it in front, stop at it after.
+load 2
+unless 129
+jump 156
+label 154
+load 1
+num 10
+sys11
+unless 155
+load 2
+num 4
+sys11
+unless 155
+load 0
+dup
+add
+store 3
+load 3
+dup
+add
+dup
+add
+load 3
+add
+load 1
+add
+store 0
+load 2
+num 1
+add
+store 2
+jump 129
+label 155
+num 0
+store 0
+label 156
+call 112
+load 0
+ret
+
+# job(number) -> the job with that number and 1, or just 0. Job 0 is a free place.
+label 145
+store 0
+num 3
+store 1
+label 157
+load 1
+unless 158
+load 1
+num 1
+sub
+store 1
+global 3
+num 2
+get
+load 1
+get
+store 2
+load 2
+num 0
+get
+load 0
+eq
+unless 157
+load 2
+num 1
+ret
+label 158
+num 0
+ret
+
+# Print a job's number, and leave its name for the caller to say.
+label 146
+store 0
+text "job "
+show
+load 0
+num 0
+get
+show
+text ", "
+show
+load 0
+num 2
+get
+ret
+
+# Give every job a turn. Wipe the empty prompt first and draw it again after,
+# because a job may print.
+label 130
+num 0
+store 2
+num 3
+store 0
+label 131
+load 0
+unless 139
+load 0
+num 1
+sub
+store 0
+global 3
+num 2
+get
+load 0
+get
+store 1
+load 1
+num 0
+get
+unless 131
+text "\r           \r"
+show
+num 1
+store 2
+load 1
+num 1
+get
+resume
+dup
+num 1
+eq
+unless 132
+drop
+jump 131
+label 132
+unless 133
+load 1
+num 2
+get
+call 84
+jump 134
+label 133
+load 1
+call 146
+show
+text " is done"
+say
+label 134
+load 1
+num 0
+num 0
+put
+jump 131
+label 139
+load 2
+unless 140
+text "curiosity> "
+show
+label 140
 ret
 
 # Print a cat's name.
@@ -815,6 +1135,71 @@ get
 shift
 drop
 label 99
+ret
+
+# program() -> the index of the program named on the line, or 0 once it has said
+# why not. A name can be longer than a word, so compare it letter by letter with
+# what is left of the line, without the spaces around it.
+label 100
+global 1
+size
+unless 105
+global 1
+num 0
+get
+unless 101
+jump 102
+label 101
+global 1
+shift
+drop
+jump 100
+label 102
+global 1
+global 1
+size
+num 1
+sub
+get
+unless 103
+jump 104
+label 103
+global 1
+global 1
+size
+num 1
+sub
+delete
+jump 102
+label 104
+sys32
+store 0
+label 106
+load 0
+unless 105
+load 0
+num 1
+sub
+store 0
+load 0
+sys33
+call 110
+unless 106
+call 112
+load 0
+unless 107
+load 0
+ret
+label 105
+call 112
+text "no such program. try ls"
+say
+num 0
+ret
+label 107
+text "that's me"
+say
+num 0
 ret
 
 # same(name) -> 1 if the line spells it, else 0

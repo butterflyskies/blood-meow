@@ -47,16 +47,40 @@ done
 
 # A name the prompt can't type must not launch a program whose name it can.
 python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow hello="$work/hello.meow" \
-    hello2="$work/crash.meow" hello_="$work/crash.meow" Hello="$work/crash.meow" \
+    hello2="$work/counter.meow" hello_="$work/crash.meow" Hello="$work/crash.meow" \
     abcdefghijkl="$work/counter.meow" abcdefghijklm="$work/crash.meow"
-for name in hello2 hello_ Hello abcdefghijklm 'hello 2' hell; do
+for name in hello3 hello_ Hello abcdefghijklm 'hello 2' hell; do
     printf 'run %s\nrun abcdefghijkl\nquit\n' "$name" |
         timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/raw"
     sed '/^@clock/,$d; 1,2d' "$work/raw" > "$work/out"
     printf '%s\n' 'no such program. try ls' 'curiosity> run abcdefghijkl' counter 1 \
         'curiosity> quit' 'goodnight!' | diff -u - "$work/out"
 done
+printf 'run hello2\nquit\n' | timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/raw"
+sed -n '3,4p' "$work/raw" | tr '\n' ' ' | grep -Fxq 'counter 1 '
 echo 'PASS near names launch nothing'
+
+# Background jobs, typed. hello parks inside a call after her first turn, with
+# her greeting on the stack. Job 1 is over when job 2 takes her slot, so the old
+# number must miss. Then job 3 is stopped while parked, and must stay silent.
+# A turn wipes the empty prompt and draws it again; drop that here.
+typed() { printf '%s\n' "$1"; sleep "$2"; }
+{
+    typed 'spawn hello2' 2.5
+    typed 'spawn hello' 1.5
+    typed 'kill 1' 2.5
+    typed 'spawn hello' 1.5
+    typed 'kill 3' 2.5
+    typed ps 0
+    typed quit 0
+} | timeout 60 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/raw"
+tr '\r' '\n' < "$work/raw" | sed '/^@clock/,$d; /^ *$/d; /^curiosity> $/d' > "$work/out"
+printf '%s\n' 'the kitchen is warm. type help' 'curiosity> spawn hello2' 'job 1, hello2' \
+    counter 1 'job 1, hello2 is done' 'curiosity> spawn hello' 'job 2, hello' \
+    'curiosity> kill 1' 'no such job. try ps' 'Hello, butterfly!' 'hello done' \
+    'job 2, hello is done' 'curiosity> spawn hello' 'job 3, hello' 'curiosity> kill 3' \
+    'job 3, hello stopped' 'curiosity> ps' 'curiosity> quit' 'goodnight!' | diff -u - "$work/out"
+echo 'PASS background jobs: a stale number misses, a current one stops'
 
 # A child that asks for sys34 gets the same answer on both paths.
 printf 'num 1\nnum 0\nsys2\nresume\nsay\nsay\nret\nlabel 1\nsys34\nret\n' > "$work/ask.masm"
@@ -71,13 +95,13 @@ done
 # resumed. The child's fault must refer to yield, not the parent's resume.
 printf 'num 1\nnum 0\nsys34\nsave 1\nglobal 1\nresume\nsay\nglobal 1\nresume\nsay\nsay\nret\n' > "$work/root.masm"
 # Seven blank lines distinguish the source line from the instruction count.
-{ awk 'BEGIN { for(i=0;i<7;i++) print ""; for(i=0;i<1023;i++) print "label " i }'; echo yield; } > "$work/edge.masm"
+{ awk 'BEGIN { for(i=0;i<7;i++) print ""; for(i=0;i<2047;i++) print "label " i }'; echo yield; } > "$work/edge.masm"
 for f in root edge; do
     "$work/meow" -a "$work/$f.masm" > "$work/$f.meow"
 done
 python3 tools/pack_archive.py "$work/boot" root="$work/root.meow" edge="$work/edge.meow" next="$work/hello.meow"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/out"
-printf '1\n-1\nedge:line 1031 (yield): fell off image\n' | cmp - "$work/out"
+printf '1\n-1\nedge:line 2055 (yield): fell off image\n' | cmp - "$work/out"
 echo 'PASS suspended image boundary'
 
 # Even a valid target cannot be launched from inside a worker.

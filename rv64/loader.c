@@ -10,7 +10,7 @@ extern word pop(void), return_to(void), resume_at(word), yield_at(word), fail_at
 extern word resume_value_at(word), yield_value_at(word);
 
 #define END (~0UL)
-enum { MAX_SOURCE=65536, MAX_CODE=1024, MAX_TEXT=4096, FUEL=1000000 };
+enum { MAX_SOURCE=65536, MAX_CODE=2048, MAX_TEXT=4096, FUEL=1000000 };
 // A PC names its image as well as the instruction. Leave one index after
 // each full image so even a saved continuation just past the end cannot
 // become an entry into the next image.
@@ -98,8 +98,8 @@ static void decode(const byte *p, const byte *end) {
                 n=16*n+digit(&line,stop);
             }
             k=31+n;
-            // Workload sys0..14, 16..21 and 32..35.
-            if (k==46 || (k>52 && (k<IMAGE_COUNT || k>66))) panic();
+            // Workload sys0..14, 16..21 and 32..36.
+            if (k==46 || (k>52 && (k<IMAGE_COUNT || k>67))) panic();
         }
         word a=0;
         if (k==1) a=literal(im,line,stop);
