@@ -284,6 +284,7 @@ clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitc
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
+timeout 120 python3 -B rv64/slice_lives.py "$work/host_kitchen"
 "$work/meow" -a tests/mail-old-address.masm > "$work/old-address.meow"
 printf '%s\n' -1 0 > "$work/old-address.expected"
 "$work/host_kitchen" "$work/old-address.meow" | cmp "$work/old-address.expected" -
