@@ -9,8 +9,8 @@
 # second, 6 seconds up, 7 lives started.
 # Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index, 5 index when finding
 # a name.
-# A cat: [awake, fiber, naps, address, asked to crash, name, packed name,
-# trick].
+# A cat: [awake, fiber, naps, asked to crash, name, packed name, number]. Her
+# number picks her trick, and is where the prompt keeps its right to post to her.
 #
 # The line holds letter numbers: a is 1, z is 26, a space is 0. A word is
 # compared as one number: 32 times what came before, plus the next letter.
@@ -69,15 +69,15 @@ vector
 num 2
 call 70
 save 3
-num 2
+num 3
 num 435823
 text "miso"
 call 69
-num 1
+num 2
 num 670933
 text "tofu"
 call 69
-num 0
+num 1
 num 14126345
 text "mochi"
 call 69
@@ -286,7 +286,7 @@ load 5
 get
 store 3
 load 3
-num 6
+num 5
 get
 load 2
 eq
@@ -334,7 +334,7 @@ jump 10
 # crash
 label 57
 load 3
-num 4
+num 3
 num 1
 put
 load 3
@@ -482,19 +482,18 @@ ret
 
 # Print a cat's name.
 label 68
-num 5
+num 4
 get
 show
 ret
 
-# cat(trick, packed name, name) -> a new cat, asleep
+# cat(number, packed name, name) -> a new cat, asleep
 label 69
 num 0
 num 0
 num 0
 num 0
-num 0
-num 8
+num 7
 jump 70
 
 # collect(..., n) -> a vector of the n values below it, top first.
@@ -613,7 +612,7 @@ drop
 drop
 store 2
 load 0
-num 4
+num 3
 get
 unless 87
 load 0
@@ -671,7 +670,7 @@ label 88
 store 1
 store 0
 load 0
-num 3
+num 6
 get
 load 1
 sys16
@@ -680,7 +679,7 @@ load 0
 call 85
 ret
 
-# wake(cat): start a new life and keep her address. Her first turn gets her
+# wake(cat): start a new life and get the right to post to it. Her first turn gets her
 # to her first nap.
 label 89
 store 0
@@ -692,19 +691,21 @@ load 0
 num 1
 num 90
 load 0
-num 7
+num 6
 get
 sys2
 put
+num 0
 load 0
-num 3
+num 6
+get
 load 0
 num 1
 get
 sys18
-put
+sys19
 load 0
-num 4
+num 3
 num 0
 put
 load 0
@@ -715,7 +716,7 @@ load 0
 call 85
 ret
 
-# A cat's whole life, from her trick's number: nap, and read her note if there
+# A cat's whole life, from her number: nap, and read her note if there
 # is one. Each nap costs her 4 instructions, so a life lasts about 17 minutes.
 label 90
 store 0
@@ -731,18 +732,21 @@ label 92
 text "prrr"
 say
 jump 91
-# mochi knocks over an empty bowl. tofu chases its tail. miso stacks plates.
+# miso stacks plates. tofu chases its tail. mochi knocks over an empty bowl.
 label 93
 load 0
-unless 96
-load 0
-num 1
+num 3
 eq
 unless 95
+label 96
+num 1
+jump 96
+label 95
+load 0
+num 2
+eq
+unless 97
 label 94
 call 94
-label 95
-num 1
-jump 95
-label 96
+label 97
 drop
