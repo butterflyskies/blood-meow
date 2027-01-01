@@ -89,7 +89,7 @@ function uint(s) {
 
 function describe(value) {
   const tag = Number(value >> 56n);
-  const names = {129:"string address",130:"vector index",131:"map index",132:"fiber slot"};
+  const names = {129:"string address",130:"vector index",131:"map index",132:"fiber slot",133:"fault number"};
   if (names[tag]) return "0x" + tag.toString(16) + " · " + names[tag] + " " + BigInt.asUintN(56,value);
   return value >> 63n ? "signed view: " + BigInt.asIntN(64,value) : "untagged word";
 }
