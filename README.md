@@ -100,10 +100,13 @@ The tenth life finishes cleanly. Change the retry budget from 9 to 0 and
 the supervisor lets her rest after the first crash.
 
 The runtime clears the worker’s private collections before reusing her slot.
-Ordinary tasks still share collections. Each live child needs space for one
-fault record, and all 16 records can fill up. Scheduling is cooperative:
-a spinning task can still monopolize the CPU. A root fault, an exhausted
-cartridge instruction budget or an unexpected hardware trap can stop the machine.
+Each isolated worker gets 4,096 instructions. Even if she never yields,
+running out ends only her life. The supervisor can retire reports it no
+longer needs with `sys3`, freeing space in the 16-record table.
+
+Ordinary tasks still share collections. One that never yields can monopolize
+a native image or exhaust the kitchen’s shared instruction budget. A root
+fault or an unexpected hardware trap can still stop the machine.
 
 ## Read the cat
 
