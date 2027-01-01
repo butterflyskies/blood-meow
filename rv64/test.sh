@@ -1,7 +1,18 @@
 #!/bin/sh
 set -eu
 work=$(mktemp -d)
-trap 'rm -r "$work"' EXIT
+# A failed grep or a panicked guest says nothing by itself, so show what the
+# last guest printed before the files go.
+finish() {
+    rc=$?
+    if [ "$rc" != 0 ]; then
+        echo "rv64/test.sh stopped with status $rc. The last guest's output ends:" >&2
+        if [ -f "$work/serial" ]; then tail -n 20 "$work/serial" >&2; fi
+    fi
+    rm -r "$work"
+    exit "$rc"
+}
+trap finish EXIT
 python3 -B rv64/test_frames.py
 ./build.sh "$work/meow"
 for opt in -O0 -O2; do
@@ -84,10 +95,13 @@ for boot in "$work/kitchen.bin MEOW/curiosity.meow" "$work/curiosity.elf"; do
     # It keeps the last eight.
     grep -Ec '^[0-9]+ mochi: line' "$work/serial" | grep -Fxq 8
     grep -q '^13 mochi: line' "$work/serial"
-    # Long enough to wear a cat out once. Every pat still gets a whole line.
-    { echo 'start mochi'; yes 'pet mochi' | head -n 700; echo quit; } |
+    # Long enough to wear a cat out once: she lasts 584 pats. Every pat still
+    # gets a whole line. A key that is already waiting refills nothing, so if
+    # the host types faster than the shell reads, all of this has to fit in the
+    # kitchen's shared million. 600 pats take about 920,000; 700 do not fit.
+    { echo 'start mochi'; yes 'pet mochi' | head -n 600; echo quit; } |
         timeout 60 sh rv64/boot.sh $boot > "$work/serial"
-    grep -Fxc 'mochi: prrr' "$work/serial" | grep -Fxq 699
+    grep -Fxc 'mochi: prrr' "$work/serial" | grep -Fxq 599
     grep -Fxc 'mochi was worn out, and has just woken up again. pet her now' "$work/serial" | grep -Fxq 1
 done
 
