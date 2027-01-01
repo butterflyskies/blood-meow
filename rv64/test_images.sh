@@ -53,3 +53,28 @@ python3 tools/pack_archive.py "$work/boot" root="$work/root.meow" child="$work/c
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/out"
 printf '%s\n' -1 'child:line 3 (sys34): only the root may launch an image' | cmp - "$work/out"
 echo 'PASS root-only image launch'
+
+# Same child in both archives: answer with the word on top, then print the
+# reply. A plain first turn must fault the child, not the supervisor.
+printf '%s\n' sys20 say ret > "$work/phone.masm"
+"$work/meow" -a "$work/phone.masm" > "$work/phone.meow"
+for turn in plain valued; do
+    {
+        printf '%s\n' 'num 1' 'num 7' sys34
+        if [ "$turn" = plain ]; then
+            printf '%s\n' resume say say
+        else
+            printf '%s\n' dup 'num 42' sys21 say say 'num 17' sys21 say
+        fi
+        printf '%s\n' 'text "still here"' say ret
+    } > "$work/root.masm"
+    "$work/meow" -a "$work/root.masm" > "$work/root.meow"
+    python3 tools/pack_archive.py "$work/boot" root="$work/root.meow" phone="$work/phone.meow"
+    timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/out"
+    if [ "$turn" = plain ]; then
+        printf '%s\n' -1 'phone:line 1 (sys20): value yield to a plain resume' 'still here' | cmp - "$work/out"
+    else
+        printf '%s\n' 2 42 17 0 'still here' | cmp - "$work/out"
+    fi
+done
+echo 'PASS archive phone: plain resume contains the fault, sys21 exchanges both words'
