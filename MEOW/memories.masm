@@ -1,0 +1,19 @@
+# The first sys21 gives us a byte above the length supplied by sys34.
+# Each sys20 answers with the remaining count and receives the next byte.
+# Return immediately after the last byte, without asking for another.
+store 0
+store 1
+load 0
+label 1
+emit
+load 1
+num 1
+sub
+dup
+store 1
+unless 2
+load 1
+sys20
+jump 1
+label 2
+ret
