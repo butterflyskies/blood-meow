@@ -222,6 +222,7 @@ encoded in MEOW.
   `meow rehearse` runs a recipe once in private to see if it finishes.
 - [Deglaze](tools/deglaze/README.md) reads terminal crash captures offline.
 - [Hairball](hairball/README.md) is a linter written in MEOW.
+- [Furth](furth/README.md) is a small Forth that compiles to MASM.
 
 VM, assembler and scheduler probes by Syne · Blood Trail by Ari · Inspector by Callisto
 

@@ -345,6 +345,7 @@ echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT
 # kitchen. The shortest failure it found is a recipe, run on both RV64 paths.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitchen"
 timeout 120 python3 -B tests/grammar.py "$work/meow" "$work/host_kitchen"
+sh furth/test.sh "$work/meow" "$work/host_kitchen"
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
