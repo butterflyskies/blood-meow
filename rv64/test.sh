@@ -313,6 +313,7 @@ echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT
 # Six hundred random mailbox histories against a model, on the host build of the
 # kitchen. The shortest failure it found is a recipe, run on both RV64 paths.
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/host_kitchen.c -o "$work/host_kitchen"
+timeout 120 python3 -B tests/grammar.py "$work/meow" "$work/host_kitchen"
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
