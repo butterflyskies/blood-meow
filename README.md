@@ -99,9 +99,8 @@ everyone else is fine. crash report 1
 ```
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
-second passes. With all three cats awake and nobody typing, the kitchen's
-instruction budget lasts about an hour and a half, then the machine stops. A
-[native build](REFERENCE.md#julia-on-bare-metal-rv64) has no such limit.
+second passes. Each sleep refills the kitchen's instruction budget, so you can
+leave it running.
 
 You can also [compile a recipe to native RV64](REFERENCE.md#julia-on-bare-metal-rv64)
 through LLVM. The [test suite](rv64/test.sh) checks both paths.

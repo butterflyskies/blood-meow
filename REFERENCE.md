@@ -211,7 +211,9 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 64 KiB,
   512 instructions, 4096 decoded text bytes including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret. The root and
-  ordinary fibers share one budget of 1,000,000 instructions.
+  ordinary fibers share 1,000,000 instructions between waits. The budget is
+  full again after a `sys4` or `sys10` that really put the hart to sleep. A
+  deadline already past, or a key already queued, gives nothing back.
   The fixed pools and trusted-input constraints above still apply.
 * call saves a continuation and supplies fresh locals on the same operand
   stack. fiber pops an initial value then a label, and returns a handle.
@@ -337,8 +339,8 @@ charge one before each instruction, including labels and jumps. Instruction
 opcode appear in the diagnostic. The parent can restart the worker with
 a fresh budget or decline.
 
-Workers do not spend the kitchen’s shared budget. The native image has no
-shared limit. This bounds an isolated worker’s instruction count, not the
+Workers do not spend the kitchen’s shared budget, and a root wait doesn't
+refill theirs. The native image has no shared limit. This bounds an isolated worker’s instruction count, not the
 time spent inside an instruction or waiting on I/O. It is not preemption.
 
 **Nine Lives (RV64).** [The supervisor](tests/nine-lives.masm) puts PID 2

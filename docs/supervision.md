@@ -19,7 +19,9 @@ retry budget in [Nine Lives](../tests/nine-lives.masm) from 9 to 0.
   **Reading the old message itself faults.** In the root that ends the boot.
   The 16 records must cover both kept reports and live children.
 - The kitchen gives the root and ordinary fibers a shared million
-  instructions. The native image does not cap them. Ordinary fibers share
+  instructions between waits. Only a wait that really sleeps refills it. This
+  stops a boot that never waits. It doesn't promise a sibling her turn.
+  The native image does not cap them. Ordinary fibers share
   collections; only isolated workers get private pools.
 - Instruction counts are not wall time. A long instruction can delay
   everyone. There is no hardware preemption or memory protection here.

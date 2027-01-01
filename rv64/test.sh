@@ -314,6 +314,36 @@ done
 timed_boot "$work/kitchen.bin" -initrd "$work/reserve.meow"
 printf 'still here\n' | cmp - "$work/serial"
 
+# The shared million is refilled by a real wait, and only that. The same work
+# must stop the kitchen if every deadline has already passed. Her own fuel
+# must run out at the same instruction either way: native has no shared limit.
+printf '%s\n' 1 -1 'line 61 (label): worker out of fuel' 'still here' > "$work/refill.expected"
+sed 's/^sys10$/sys4\ndrop/' tests/refill.masm > "$work/refill-key.masm"
+sed 's/line 61/line 62/' "$work/refill.expected" > "$work/refill-key.expected"
+for wait in refill refill-key; do
+    masm=$work/refill-key.masm
+    if [ "$wait" = refill ]; then masm=tests/refill.masm; fi
+    "$work/meow" -a "$masm" > "$work/$wait.meow"
+    sed 's/^num 1000$/num 0/' "$masm" > "$work/$wait-none.masm"
+    "$work/meow" -a "$work/$wait-none.masm" > "$work/$wait-none.meow"
+    timed_boot "$work/kitchen.bin" -initrd "$work/$wait.meow" < /dev/null
+    sed '/^@/d' "$work/serial" | cmp "$work/$wait.expected" -
+    rc=0
+    timed_boot "$work/kitchen.bin" -initrd "$work/$wait-none.meow" < /dev/null || rc=$?
+    test "$rc" = 1
+    test "$(sed -n 2p "$work/serial")" = '!'
+    for file in "$wait" "$wait-none"; do
+        sh rv64/build.sh "$work/$file.meow" "$work/$file.elf"
+        timed_boot "$work/$file.elf" < /dev/null
+        sed '/^@/d' "$work/serial" | cmp "$work/$wait.expected" -
+    done
+done
+# A queued key answers sys4 at once. That is not a wait, whatever the deadline.
+rc=0
+printf 'aaaaaaaa' | timed_boot "$work/kitchen.bin" -initrd "$work/refill-key.meow" || rc=$?
+test "$rc" = 1
+test "$(sed -n 2p "$work/serial")" = '!'
+
 # Change only the retry budget to decline. Separately, replace the underflow
 # with an infinite loop: nine exhausted workers, same absolute deadline.
 cp tests/nine-lives.masm "$work/restart.masm"
