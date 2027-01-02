@@ -79,7 +79,7 @@ word test_rested; // rests that really refilled, printed before a panic
 #define MEOW_TEST_REST_MISSES 3
 #endif
 #if MEOW_TEST_REST_MISS
-// Tests only: rest n (n from 0 to 29; later rests never miss) misses its refill
+// Tests only: rest n (n from 0 to 29; none later is forced) misses its refill
 // when bit n of a positive MEOW_TEST_REST_MISSES is set, at one of the three places
 // a real one can: 1 the deadline is not ahead here, 2 it has passed when
 // kitchen_idle looks, 3 the timer is already due when the board reads mip
