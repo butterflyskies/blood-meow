@@ -518,7 +518,7 @@ printf '%s\n' \
 # Ten parked siblings force FAULT -> DONE -> FAULT into the same slot.
 # Each occupant starts empty and fills all 16 private collection slots.
 underflow='line 63 (drop): pop from empty list'
-printf '%s\n' 0 -1 "$underflow" 1 11 1 0 0 0 -1 "$underflow" 3 11 2 > "$work/shed-reuse.expected"
+printf '%s\n' 0 -1 "$underflow" 1 31 1 0 0 0 -1 "$underflow" 3 31 2 > "$work/shed-reuse.expected"
 printf '%s\n' 0 0 0 -1 'line 32 (sys7): expected inactive live fiber' 57 0 > "$work/shed-stale.expected"
 printf '%s\n' 2048 7 > "$work/endurance.expected"
 for name in shed shed-isolation shed-control shed-reuse shed-stale endurance; do

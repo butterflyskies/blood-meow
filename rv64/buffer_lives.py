@@ -11,6 +11,11 @@ import tempfile
 
 from hypothesis import example, given, settings, strategies as st
 from mail_lives import assemble, number
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+from manifest import limits
+
+# Leave one slot free, so a fresh one can't hide a missing release.
+PARKED = limits()["TASKS"] - 2
 
 
 sizes = st.one_of(st.sampled_from([1, 2, 511, 512, 513, 1024]), st.integers(1, 1024))
@@ -30,8 +35,7 @@ def life(draw):
 
 
 def recipe(history):
-    # Occupy six slots so a fresh slot can't hide a missing release.
-    root = ["num 0", "num 0", "fiber", "drop"] * 6
+    root = ["num 0", "num 0", "fiber", "drop"] * PARKED
     root += ["num 1", "sys40", "store 1", "load 1", "num 0", "num 77", "put"]
     workers = ["label 0", "ret"]
     want = []

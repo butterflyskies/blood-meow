@@ -1,5 +1,5 @@
-# Leave only slot 11 free: the allocator cannot hide a leak in another slot.
-num 10
+# Leave only slot 31 free: the allocator cannot hide a leak in another slot.
+num 30
 label 1
 num 20
 num 0

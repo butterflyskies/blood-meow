@@ -823,7 +823,7 @@ Run `sh rv64/test.sh` to compare this with a zero retry budget. Only the
 budget changes: the first fault is identical but MEOW prints `decline 1`.
 [The checker](rv64/check_supervisor.py) requires a complete trace, including
 the sleeper waking less than 1 ms late in QEMU virtual time. A separate
-[pool test](tests/shed-reuse.masm) parks ten siblings so slot 11 must serve
+[pool test](tests/shed-reuse.masm) parks thirty siblings so slot 31 must serve
 three lives in a row, each starting empty and filling all 16 collections.
 
 **Terminal Fond.** A panic prints `!`, then what the cat was holding, and exits 1:
