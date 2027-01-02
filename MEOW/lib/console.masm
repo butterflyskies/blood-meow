@@ -18,8 +18,8 @@
 # command of its own.
 #
 # A library keeps no globals, so the caller holds the state from console.new
-# and passes it to every call: [queue, the last key taken (0 for none yet this
-# life), dropping a line, 1 while an app holds the keyboard]. The flag is not
+# and passes it to every call: [queue, the last key taken (-1 for none yet this
+# life: 0 is a real byte, NUL), dropping a line, 1 while an app holds the keyboard]. The flag is not
 # her handle: unless takes only integers.
 
 # → a new console: an empty queue, and the keyboard with root
@@ -31,6 +31,8 @@ vector
 append
 load 0
 num 0
+num 1
+sub
 append
 load 0
 num 0
@@ -146,6 +148,8 @@ label console.taken
 num 1
 get
 num 0
+num 1
+sub
 eq
 num 0
 eq
@@ -157,6 +161,8 @@ num 1
 get
 store 0
 load 0
+num 1
+add
 unless midline_no
 load 0
 call enter
@@ -167,18 +173,29 @@ label midline_no
 num 0
 ret
 
-# console → nothing: a new shell. Drop the rest of a line the old one began,
+# console → nothing: a new shell. Drop the rest of a line an old one began,
+# however many lives ago if it hasn't come yet,
 # up to and including its Enter, from the queue now or as it is typed.
 label console.restart_shell
 store 0
 load 0
 num 2
 load 0
+num 2
+get
+load 0
 call console.midline
+add
+num 0
+eq
+num 0
+eq
 put
 load 0
 num 1
 num 0
+num 1
+sub
 put
 label restart_next
 load 0

@@ -64,6 +64,13 @@ for role in everybody.values(): role["launches"] = list(everybody)
 crowd = {"keep_reports": 8, "role": {"root": {"count": 1}, **everybody}}
 allowed, want = expected(crowd, images)
 assert allowed == 6*6*7 and answers(crowd, images) == want
+# Root asks each role's number by name, so the numbers follow the manifest's order, whatever it is.
+def numbered(m):
+    names = [name for name in m["role"] if name != "root"]
+    ask = ['adopt "admit"', *(f"call admit.role_{name}\nsay" for name in ["root", *names]), "ret"]
+    return answers(m, ask=ask) == "".join(f"{n}\n" for n in range(len(names)+1))
+swapped = dict(split, role=dict(reversed(list(split["role"].items()))))
+assert numbered(split) and numbered(swapped)
 # The manifest's own name can't add a line.
 assert admit(split, "two\nlines").count("\n") == admit(split).count("\n")
 print("PASS admit: root's table agrees with the manifest on every asker, role and image")

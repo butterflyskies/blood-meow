@@ -9,8 +9,10 @@
 # it in front only, and keys:NAME in front with the keyboard. Each name costs
 # root instructions.
 # usage: sh rv64/curiosity.sh MEOW ROOT.masm OUT [ALLOW...]
+# MANIFEST names another manifest than MEOW/curiosity-split.toml, for tests.
 set -eu
 meow=$1 root=$2 out=$3
+manifest=${MANIFEST:-MEOW/curiosity-split.toml}
 shift 3
 mkdir -p "$out/root"
 cp "$root" "$out/root/curiosity.masm"
@@ -18,13 +20,13 @@ python3 -c '
 import sys
 sys.path.insert(0, "tools")
 from manifest import admit, load
-m = load("MEOW/curiosity-split.toml")
-for name in sys.argv[1:]:
+m = load(sys.argv[1])
+for name in sys.argv[2:]:
     roles, _, name = name.rpartition(":")
     for role in ["foreground"] if roles == "keys" else [roles] if roles else ["job", "foreground"]:
         if name not in m["role"][role]["images"]: m["role"][role]["images"].append(name)
     if roles == "keys": m["role"]["foreground"]["console_input"].append(name)
-print(admit(m, "curiosity-split.toml", room=["job"]), end="")' "$@" > "$out/root/admit.masm"
+print(admit(m, "curiosity-split.toml", room=["job"]), end="")' "$manifest" "$@" > "$out/root/admit.masm"
 "$meow" -a "$out/root/curiosity.masm" MEOW/lib > "$out/curiosity.meow"
 "$meow" -a MEOW/shell.masm > "$out/shell.meow"
 # The loader refuses a root past its limits without a word, so say it here.

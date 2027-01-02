@@ -277,7 +277,7 @@ The shell asks root with one word, `op × 2^24 + argument`, through
 
 | Op and argument | Root answers |
 | --- | --- |
-| `1`, 5 × 2^16 + image: launch a job | its job ID; 0 not allowed; -2 as many jobs as the manifest's `job` count (at most three); -3 no job ID left (IDs stop below 2^24) |
+| `1`, image: launch it as a job | its job ID; 0 not allowed; -2 as many jobs as the manifest's `job` count (at most three); -3 no job ID left (IDs stop below 2^24) |
 | `3`: take a key | the byte, or -1 if none is waiting |
 | `4`, 1 if her line is empty: sleep | 0 once a key is waiting; at once if one already is |
 | `5`, job ID: kill | 1, or 0 for no such job |
@@ -291,7 +291,10 @@ The shell asks root with one word, `op × 2^24 + argument`, through
 | anything else | 0 |
 
 Root checks each launch and run against `admit.may` from the manifest, so
-the shell can only start what the manifest lets her. Root says the crash
+the shell can only start what the manifest lets her. Root takes every role's
+number from the generated `admit.role_NAME`, never from the shell or its own
+code, and gives each child her role's limits (`admit.limits`, then `sys43`)
+before her first turn: the shell, the cats, jobs and apps in front. Root says the crash
 messages and report lines, and wipes and redraws the prompt around a job's
 turn, as before the split.
 

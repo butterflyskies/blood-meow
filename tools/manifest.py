@@ -162,7 +162,11 @@ def admit(m, source="a manifest", room=True):
         if role == "root": continue
         life = m["role"][role]["lifetime"]
         out += ["load 0", f"num {r}", "eq", f"unless free_{r}", f"num {m['role'][role]['quantum']}", f"num {0 if life == 'unlimited' else life}", "ret", f"label free_{r}"]
-    out += ["num 0", "num 1", "sub", "dup", "ret", "", "# role image -> 1 if the image gets the keyboard while it runs as that role, else 0",
+    out += ["num 0", "num 1", "sub", "dup", "ret", ""]
+    # Roles are numbered here, so a root asks for a role's number by name and never counts them herself.
+    for r, role in enumerate(roles):
+        out += [f"# -> {role}'s number", f"label admit.role_{role}", f"num {r}", "ret"]
+    out += ["", "# role image -> 1 if the image gets the keyboard while it runs as that role, else 0",
             "label admit.keys", "store 1", "store 0", "num 0", "load 1", "lt", "unless never", "load 1", "images", "lt", "unless never"]
     for r, role in enumerate(roles):
         if "console_input" not in m["role"][role]: continue

@@ -3,8 +3,8 @@
 # that needs root: the keys, the clock, the cats, the jobs and the crash reports.
 # She asks for each of those with one word, op * 2^24 + argument, through
 # yield_value, and root's answer is the value she goes on with:
-#   1 launch image as a job, 2^24 + 5 * 2^16 + image: a job ID, 0 not
-#     allowed, -2 no room for another job, -3 no job ID left
+#   1 launch image as a job, 2^24 + image: a job ID, 0 not allowed, -2 no
+#     room for another job, -3 no job ID left
 #   3 take a key: the byte, or -1 if none is waiting
 #   4 sleep, argument 1 if the line is empty: 0 once a key is waiting
 #   5 kill job ID: 1, or 0 if there is no such job
@@ -178,8 +178,8 @@ load 4
 image_name
 jump 9
 label 171
-# Launch, in role 5 (job): 2^24 + 5 * 2^16 + image.
-num 17104896
+# Launch as a job: 2^24 + image. Root picks the role.
+num 16777216
 load 4
 add
 yield_value
@@ -204,8 +204,38 @@ load 3
 num 3
 add
 unless 145
-text "three jobs is all i can watch"
+# Say how many jobs root lets her have: the ones in its places now.
+num 0
+store 5
+num 0
+store 4
+label 146
+num 150994944
+load 4
+add
+yield_value
+dup
+num 0
+lt
+unless 148
+drop
+load 5
+call 69
+text " jobs is all i can watch"
 jump 9
+label 148
+num 0
+eq
+num 0
+eq
+load 5
+add
+store 5
+load 4
+num 1
+add
+store 4
+jump 146
 label 145
 text "that was the last job number"
 jump 9
@@ -849,6 +879,37 @@ show
 ret
 label 167
 text "miso"
+show
+ret
+
+# count(n) -> nothing: show n as a word, for the few counts she says.
+label 69
+store 0
+load 0
+num 1
+eq
+unless 76
+text "one"
+show
+ret
+label 76
+load 0
+num 2
+eq
+unless 77
+text "two"
+show
+ret
+label 77
+load 0
+num 3
+eq
+unless 78
+text "three"
+show
+ret
+label 78
+load 0
 show
 ret
 

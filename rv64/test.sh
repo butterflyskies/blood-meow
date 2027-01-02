@@ -91,6 +91,17 @@ cmp "$work/alone.meow" MEOW/curiosity-alone.meow
 sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/curiosity"
 python3 tools/pack_archive.py "$work/curiosity.boot" curiosity="$work/curiosity/curiosity.meow" \
     shell="$work/curiosity/shell.meow"
+# NUL is a byte like any other. The shell takes s, then NUL, and falls: she was part way
+# through a line, so root drops the rest of it, quit and all, and help runs.
+sed '/^label 13$/a load 0\nnum 1\neq\nunless 14\ndrop\nlabel 14' MEOW/shell.masm > "$work/nul-shell.masm"
+"$work/meow" -a "$work/nul-shell.masm" > "$work/nul-shell.meow"
+python3 tools/pack_archive.py "$work/nul.boot" curiosity="$work/curiosity/curiosity.meow" shell="$work/nul-shell.meow"
+printf 's\000quit\nhelp\nquit\n' | timeout 60 sh rv64/boot.sh "$work/kitchen.bin" "$work/nul.boot" > "$work/raw"
+grep -q '^shell crashed! shell:line [0-9]* (drop): pop from empty list$' "$work/raw"
+grep -q '^curiosity> help$' "$work/raw"
+test "$(grep -c '^goodnight!$' "$work/raw")" = 1
+grep -q '^curiosity> quit$' "$work/raw"
+echo "PASS NUL: taken like any byte, and a line begun with it is dropped after a crash"
 sh rv64/build.sh MEOW/curiosity-alone.meow "$work/curiosity.elf"
 for boot in "$work/kitchen.bin $work/curiosity.boot" "$work/curiosity.elf"; do
     timeout 60 sh rv64/boot.sh $boot < tests/curiosity.keys > "$work/raw"

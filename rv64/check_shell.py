@@ -21,6 +21,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 top = os.path.join(here, "..")
 TAKE, SLEEP, UPTIME, REPORT, QUIT = 3 << 24, 4 << 24, 7 << 24, 11 << 24, 13 << 24
 ROOT = open(os.path.join(top, "MEOW", "curiosity.masm")).read()
+MANIFEST = open(os.path.join(top, "MEOW", "curiosity-split.toml")).read()
 SHELL = open(os.path.join(top, "MEOW", "shell.masm")).read()
 GREETING = "the kitchen is warm. type help\n"
 
@@ -58,8 +59,8 @@ say
 label 205
 """)
 # Root that fills each new shell's mailbox with a 7 before her first turn.
-MAIL = edit(ROOT, "call admit.limits\nlimit\ndrop\n",
-            "call admit.limits\nlimit\ndrop\nnum 0\nnum 1\nload 1\nendpoint\ngrant\nnum 1\nnum 7\npost\ndrop\n")
+MAIL = edit(ROOT, "call admit.role_shell\ncall 229\nstore 1\n",
+            "call admit.role_shell\ncall 229\nstore 1\nnum 0\nnum 1\nload 1\nendpoint\ngrant\nnum 1\nnum 7\npost\ndrop\n")
 
 # Root that says the cats' naps, added up, at each new second, and ends the boot after 12.
 NAPS = edit(ROOT, "label 123\n", """label 123
@@ -111,6 +112,31 @@ def help_crashes(): return edit(SHELL, HELP, "drop\n" + HELP)   # help on an emp
 def key_crashes(byte):
     """The real shell, crashing as she takes that key, before she shows it."""
     return edit(SHELL, "label 13\n", f"label 13\nload 0\nnum {byte+1}\neq\nunless 14\ndrop\nlabel 14\n")
+def second_life_falls(shell):
+    """That shell, except that a life after the first wakes mochi if she is asleep and then
+    crashes at once, before she takes a key. So the second life falls and the third goes on."""
+    return edit(shell, "drop\nstore 3\nvector\nstore 6\n", f"""drop
+store 3
+load 3
+unless early_go
+num {6 << 24}
+yield_value
+unless early_fall
+jump early_go
+label early_fall
+num {(6 << 24) + 1}
+yield_value
+drop
+drop
+label early_go
+vector
+store 6
+""")
+def swapped(manifest):
+    """The manifest with its job and foreground roles in the other order."""
+    job = re.search(r"\[role\.job\]\n.*?\n\n", manifest, re.S)[0]
+    front = re.search(r"\[role\.foreground\]\n.*?\n\n", manifest, re.S)[0]
+    return manifest.replace(job, "\0").replace(front, job).replace("\0", front)
 def first_life_spins():
     """The real shell, except that her first life finds no key and then never asks again."""
     return edit(SHELL, "store 3\nvector\nstore 6\n",
@@ -144,26 +170,33 @@ class Kitchen:
         with open(path + ".meow", "wb") as f: subprocess.run([self.meow, "-a", path + ".masm"], stdout=f, check=True)
         return path + ".meow"
 
-    def root(self, text):
-        """Root from that source, with the admit table, as rv64/curiosity.sh builds it."""
-        if text not in self.built:
+    def root(self, text, manifest=None):
+        """Root from that source, with the admit table from that manifest (text, by default the real
+        one), as rv64/curiosity.sh builds it."""
+        if (text, manifest) not in self.built:
             out = os.path.join(self.work, f"root{len(self.built)}")
             with open(out + ".masm", "w") as f: f.write(text)
-            subprocess.run(["sh", "rv64/curiosity.sh", self.meow, out + ".masm", out, "nap", "thief"], check=True, cwd=top)
-            self.built[text] = os.path.join(out, "curiosity.meow")
-        return self.built[text]
+            env = dict(os.environ)
+            if manifest is not None:
+                with open(out + ".toml", "w") as f: f.write(manifest)
+                env["MANIFEST"] = out + ".toml"
+            subprocess.run(["sh", "rv64/curiosity.sh", self.meow, out + ".masm", out, "nap", "thief", "short"], check=True, cwd=top, env=env)
+            self.built[text, manifest] = os.path.join(out, "curiosity.meow")
+        return self.built[text, manifest]
 
-    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n"):
+    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n"):
         """-> (what the screen says, root's instructions), or None if it never ends. The archive is
-        root, the shell, hello, nap, thief (a job that reads keys) and alleycat, the one program
-        the manifest gives the keyboard, here whatever the test needs."""
+        root, the shell, hello, nap, thief (a job that reads keys), alleycat, the one program
+        the manifest gives the keyboard, and short, a program in front without it: those two
+        are whatever the test needs."""
         name = f"boot{len(os.listdir(self.work))}"
         shell = self.assemble(name + "-shell", shell)
         boot, typed = os.path.join(self.work, name), os.path.join(self.work, name + ".keys")
         with open(typed, "wb") as f: f.write(keys)
-        subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={self.root(root)}", f"shell={shell}",
+        subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={self.root(root, manifest)}", f"shell={shell}",
                         f"hello={self.hello}", f"nap={self.nap}", f"thief={self.thief}",
-                        f"alleycat={self.assemble(name + '-alleycat', alleycat)}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+                        f"alleycat={self.assemble(name + '-alleycat', alleycat)}",
+                        f"short={self.assemble(name + '-short', short)}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
         try:
             ran = subprocess.run([self.kitchen, boot, typed], capture_output=True, timeout=timeout,
                                  env={**os.environ, "HOST_KITCHEN_ROOT": "1"})
@@ -204,6 +237,14 @@ def sizes(meow, work):
     subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", plain], check=True, cwd=top)
     for what in "curiosity", "shell":
         print(f"SIZE {'root' if what == 'curiosity' else what}: {count(os.path.join(plain, what + '.meow'))}")
+    # The archive holds every image, and pack_archive refuses one past 65,536 bytes: what root and
+    # the shell leave is all the programs get.
+    boot = os.path.join(plain, "boot")
+    subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={plain}/curiosity.meow",
+                    f"shell={plain}/shell.meow"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+    used = os.path.getsize(boot)
+    assert used <= 65536, used
+    print(f"SIZE archive of root and shell: {used} / 65536 bytes, {65536-used} free for programs")
 
 def main(kitchen, meow):
     with tempfile.TemporaryDirectory() as work:
@@ -334,26 +375,24 @@ def main(kitchen, meow):
               crashed(screen) and "curiosity> ps\njob 1, nap\ncuriosity> kill 1\njob 1, nap stopped\ncuriosity> ps\ncuriosity> quit\n"
               in screen.replace("\r           \r", "").replace("curiosity> curiosity> ", "curiosity> "), screen)
 
-        # Root's room for jobs comes from the manifest. Built the usual way, into the same
-        # directory each time: with two jobs a third is refused though slots are free.
-        manifest = os.path.join(top, "MEOW", "curiosity-split.toml")
-        original = open(manifest).read()
-        out = os.path.join(work, "incremental")
+        # Root's room for jobs comes from the manifest. A copy of it in a scratch directory goes
+        # 3, 2, 3, built the usual way into the same directory each time: with two a third is
+        # refused though slots are free, and the refusal says two.
+        manifest, out = os.path.join(work, "split.toml"), os.path.join(work, "incremental")
         def spawn3(count):
-            with open(manifest, "w") as f: f.write(edit(original, "[role.job]\ncount = 3\n", f"[role.job]\ncount = {count}\n"))
-            subprocess.run(["sh", "rv64/curiosity.sh", k.meow, "MEOW/curiosity.masm", out, "nap"], check=True, cwd=top)
+            with open(manifest, "w") as f: f.write(edit(MANIFEST, "[role.job]\ncount = 3\n", f"[role.job]\ncount = {count}\n"))
+            subprocess.run(["sh", "rv64/curiosity.sh", k.meow, "MEOW/curiosity.masm", out, "nap"], check=True, cwd=top,
+                           env={**os.environ, "MANIFEST": manifest})
             boot = os.path.join(work, f"jobs{count}")
             subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={out}/curiosity.meow",
                             f"shell={out}/shell.meow", f"nap={k.nap}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
-            with open(boot + ".keys", "wb") as f: f.write(b"spawn nap\n" * 3 + b"quit\n")
+            with open(boot + ".keys", "wb") as f: f.write(b"spawn nap\n" * 4 + b"quit\n")
             return subprocess.run([k.kitchen, boot, boot + ".keys"], capture_output=True, timeout=20).stdout.decode()
-        try:
-            two, three = spawn3(2), spawn3(3)
-        finally:
-            with open(manifest, "w") as f: f.write(original)
-        check("with job count 2 the third spawn is refused, and back at 3 it starts, rebuilt into the same directory",
-              "job 2, nap\ncuriosity> spawn nap\nthree jobs is all i can watch\n" in two
-              and "job 3, nap\n" in three and "all i can watch" not in three, two + three)
+        counts = [spawn3(n) for n in (3, 2, 3)]
+        check("job count 3, 2, 3 in one build directory: the third spawn is refused only at 2, and the refusal says how many",
+              counts[0] == counts[2] and "job 3, nap\ncuriosity> spawn nap\nthree jobs is all i can watch\n" in counts[0]
+              and "job 2, nap\ncuriosity> spawn nap\ntwo jobs is all i can watch\n" in counts[1] and "job 3" not in counts[1],
+              "\n".join(counts))
 
         # The keyboard. (1) `a` is typed for an app that has it, then `b` after she ends:
         # she sees only a, and the shell only b. (c) The same with help at the new prompt.
@@ -384,7 +423,7 @@ def main(kitchen, meow):
               and screen.endswith("curiosity> uptime\nup 0 seconds\ncuriosity> quit\ngoodnight!\n") and screen.count("curiosity> ") == 4, screen)
         # (3) A job without the keyboard reads nothing, and the shell still gets a and b. Root
         # wipes the prompt around the job's turn, as for any job.
-        thief = small([f"num {(1 << 24) + (5 << 16) + 4}", "yield_value", "drop", f"num {SLEEP+1}", "yield_value", "drop",
+        thief = small([f"num {(1 << 24) + 4}", "yield_value", "drop", f"num {SLEEP+1}", "yield_value", "drop",
                        *[f"num {TAKE}", "yield_value", "say"] * 2, f"num {QUIT}", "yield_value"])
         screen, _ = k.boot(thief, b"\0ab")
         check("(3) a job without the keyboard gets no key, and takes none from the shell",
@@ -430,6 +469,50 @@ def main(kitchen, meow):
         screen = subprocess.run([kitchen, boot, boot + ".keys"], capture_output=True, timeout=20).stdout.decode()
         check("(4) the next life in a slot has no keyboard until root gives it to her", screen == "1\n0\n-1\n1\n1\n120\n0\n1\n", screen)
 
+        # Role numbers come from the manifest: with job and foreground the other way round,
+        # Curiosity behaves the same.
+        keys = b"spawn hello\nrun hello\nps\nspawn nap\nspawn nap\nspawn nap\nquit\n"
+        same, _ = k.boot(SHELL, keys)
+        other = swapped(MANIFEST)
+        assert other != MANIFEST and other.index("[role.foreground]") < other.index("[role.job]")
+        screen, _ = k.boot(SHELL, keys, manifest=other)
+        check("job and foreground swapped in the manifest: the same screen", screen == same and "job 1, hello\n" in same, screen)
+        # Every child gets her role's limits: a life of 1 ends hello at once, as a job and in front.
+        short = MANIFEST.replace("[role.job]\ncount = 3\nlifetime = 4096", "[role.job]\ncount = 3\nlifetime = 1")
+        short = short.replace("[role.foreground]\ncount = 1\nlifetime = 4096", "[role.foreground]\ncount = 1\nlifetime = 1")
+        assert short.count("lifetime = 1\n") == 2
+        screen, _ = k.boot(SHELL, b"spawn hello\n\0\0run hello\nquit\n", manifest=short)
+        check("a lifetime of 1 from the manifest ends hello at once, spawned and run",
+              len(re.findall(r"hello crashed! hello:line \d+ \(\w+\): worker out of fuel\n", screen)) == 2
+              and "Hello, butterfly" not in screen, screen)
+
+        # A take on her last allowed turn is the progress the watchdog waits for.
+        for asks, want in (62, "107\n"), (63, "107\n"), (64, STOPPED):
+            screen, _ = k.boot(small(CUT_ONCE + [f"num {UPTIME}", "yield_value", "drop"] * asks
+                                     + [f"num {TAKE}", "yield_value", "say", f"num {QUIT}", "yield_value"]), b"k")
+            check(f"{asks} requests with a key waiting, then a take: {'stopped' if want == STOPPED else 'she gets it'}",
+                  screen.startswith(want), screen)
+
+        # 600 pats typed with a gap every 8 bytes, as keys come from a person: every one answered.
+        pats = b"pet mochi\n" * 600
+        screen, _ = k.boot(SHELL, b"start mochi\n" + EMPTY.join(pats[n:n+8] for n in range(0, len(pats), 8)) + b"cats\nquit\n")
+        check("600 pats with a gap every 8 bytes: 600 answers, and the prompt is still there",
+              screen.count("curiosity> pet mochi\nmochi: prrr\n") + screen.count("pet her now\n") == 600
+              and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
+        # 200 run nap typed ahead: each runs her whole life in front, and root's loop there
+        # reaches a real wait often enough that the kitchen keeps refilling it.
+        screen, _ = k.boot(SHELL, b"run nap\n" * 200 + b"quit\n", timeout=120)
+        check("200 run nap typed ahead: all 200 run to the end, and the prompt is still there",
+              screen.count("nap crashed! nap:line") == 200 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
+        # Short apps in front, each ending at her 63rd turn, typed ahead: root's count of turns
+        # since it last waited belongs to root and goes on from one app to the next.
+        short = "drop\nnum 62\nstore 0\nlabel 1\nload 0\nunless 2\nload 0\nnum 1\nsub\nstore 0\nyield\njump 1\nlabel 2\nret\n"
+        screen, _ = k.boot(SHELL, b"run short\n" * 300 + b"quit\n", short=short, timeout=120)
+        check("300 apps of 63 turns typed ahead: root never runs out, and the prompt is still there",
+              screen.count("curiosity> run short\n") == 300 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"
         def line_of(screen): return re.search(r"shell:line (\d+)", screen)[1]
@@ -449,6 +532,12 @@ def main(kitchen, meow):
               "curiosity> run hello\nHello, butterfly!\nhello done\ncuriosity> quit\ngoodnight!\n", screen)
         # (j) `s` taken, `x` waiting, then `quit\nhelp\n`: x and quit are dropped, help runs.
         # (k) `s` taken, `qu` waiting, then `it\nhelp\n`: the same, split differently.
+        # (j2) The same, but the new shell falls too, before she takes a key: the line is still
+        # dropped through its Enter by the third.
+        screen, _ = k.boot(second_life_falls(key_crashes(ord("s"))), b"sx\0quit\nhelp\n\0quit\n")
+        check("(j2) two restarts in a row: quit is still dropped, help runs, and Curiosity quits only after",
+              screen.count("shell crashed!") == 2 and "curiosity> help\nuptime       how long" in screen
+              and screen.count("goodnight!") == 1 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
         for name, keys in ("j", b"sx\0quit\nhelp\n\0quit\n"), ("k", b"squ\0it\nhelp\n\0quit\n"):
             screen, _ = k.boot(key_crashes(ord("s")), keys)
             check(f"({name}) {keys!r}: the quit she didn't finish is dropped, help runs, and Curiosity quits only after",

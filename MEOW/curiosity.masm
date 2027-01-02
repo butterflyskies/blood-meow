@@ -35,8 +35,8 @@
 # resume after a cut, 3 the answer in 14), 2 her line is empty, 3 a key is
 # waiting for her, 4 turns in a row cut since then, 5 turns since then, 6 the
 # last key she took, 7 drop keys up to the next Enter, 8-10 the job in
-# each place, 11-13 its image, 14 her answer, 15 her turns since root last
-# waited.
+# each place, 11-13 its image, 14 her answer, 15 turns root has given the shell or an app
+# in front since it last idled.
 # A kept report is a fault number and who: a cat's number, or 16 + an image.
 # A note has minus the shell's generation, and who 254 (watchdog) or 255
 # (protocol error).
@@ -92,7 +92,7 @@ call 70
 save 3
 # How many job places she may use: the manifest's job count, at most three.
 global 3
-num 5
+call admit.role_job
 call admit.room
 dup
 num 3
@@ -165,6 +165,7 @@ eq
 unless 124
 call 130
 label 124
+call 234
 num 1
 call 196
 store 2
@@ -190,9 +191,6 @@ lt
 unless 15
 jump 14
 label 15
-num 0
-num 15
-call 203
 global 4
 num 10000000
 add
@@ -255,10 +253,47 @@ jump 11
 # three job places and the end, and an image for each job.
 label 20
 store 3
+num 15
+call 197
 load 3
 num 2
 eq
 unless 21
+# A take comes first, before any count: it is most of them, and taking the key
+# she owes is the progress the watchdog waits for, even on her last turn.
+# (Whether she took one this life, root asks the console when she ends.)
+dup
+num 50331648
+eq
+unless 26
+drop
+global 2
+call console.take
+store 0
+load 0
+num 1
+add
+unless 158
+# The watch for the key she took is over. If another is waiting, it starts
+# again now, with her cuts reset by this request.
+global 1
+num 3
+global 2
+num 0
+get
+size
+put
+global 1
+num 5
+num 0
+put
+global 1
+num 4
+num 0
+put
+load 0
+jump 159
+label 26
 global 1
 num 3
 get
@@ -284,14 +319,6 @@ unless 25
 num 254
 jump 163
 label 23
-global 1
-num 15
-global 1
-num 15
-get
-num 1
-add
-put
 jump 25
 
 # A cut, while a key waits, counts toward both 8 and 64.
@@ -341,37 +368,10 @@ label 201
 num 255
 jump 163
 
-# Taking a key. (Whether she took one this life, root asks the console when she ends.)
+# Any other request. (A take was answered above, before any count.)
 label 25
 store 1
-load 1
-num 50331648
-eq
-unless 27
-global 2
-call console.take
-store 0
-num 0
-load 0
-lt
-unless 158
-# The watch for the key she took is over. If another is waiting, it starts
-# again now (this request already reset her cuts).
-global 1
-num 3
-global 2
-num 0
-get
-size
-put
-global 1
-num 5
-num 0
-put
-load 0
-jump 159
 # sleep: answered at once if a key is already waiting.
-label 27
 load 1
 num 67108864
 eq
@@ -409,27 +409,16 @@ call 164
 store 2
 store 3
 
-# launch: only as a job, role 5, and only what admit allows.
+# launch image: always as a job, and only what admit allows. Root takes the
+# role numbers from the manifest's admit, never the shell.
 load 2
 num 1
 eq
 unless 41
-num 327679
 load 3
-lt
-load 3
-num 393216
-lt
-add
-num 2
-eq
-unless 157
-load 3
-num 327680
-sub
 store 4
-num 1
-num 5
+call admit.role_shell
+call admit.role_job
 load 4
 call admit.may
 unless 157
@@ -476,7 +465,8 @@ call 202
 load 2
 load 4
 num 0
-launch
+call admit.role_job
+call 229
 put
 global 3
 num 3
@@ -625,21 +615,22 @@ eq
 unless 45
 load 3
 store 4
-num 1
-num 6
+call admit.role_shell
+call admit.role_foreground
 load 4
 call admit.may
 unless 158
 load 4
 num 0
-launch
+call admit.role_foreground
+call 229
 store 5
 # The keyboard is hers while she runs if the manifest says so. Otherwise root
 # goes on reading keys for the shell. Either way, what was typed before she
 # started is the shell's: read it into the queue first, while there is room.
 ticks
 call 206
-num 6
+call admit.role_foreground
 load 4
 call admit.keys
 unless 108
@@ -647,6 +638,9 @@ global 2
 load 5
 call console.handoff_to
 label 108
+# Nothing here waits. Her turns count with the shell's in root's one count of
+# turns since it last waited, whoever runs: at 64 root idles.
+call 234
 call 80
 ticks
 call 206
@@ -805,13 +799,9 @@ label 160
 store 0
 num 1
 load 0
-launch
+call admit.role_shell
+call 229
 store 1
-load 1
-num 1
-call admit.limits
-limit
-drop
 global 1
 num 0
 load 1
@@ -1324,6 +1314,45 @@ say
 label 200
 ret
 
+# start(image, value, role) -> her handle: launch that image with that start
+# value, with the manifest's limits for the role before her first turn.
+label 229
+store 1
+launch
+store 0
+load 0
+load 1
+call admit.limits
+limit
+drop
+load 0
+ret
+
+# breathe() -> nothing. The kitchen refills root's instructions only at a
+# real wait, and keys typed ahead or an app in front may never let one happen.
+# So after 64 turns of the shell's or an app's, whoever they were, root idles a
+# tenth of a millisecond. Then it reads what was typed, so a shell that only
+# asks still meets the keys she owes root.
+label 234
+global 1
+num 15
+get
+num 64
+lt
+unless 235
+ret
+label 235
+ticks
+num 1000
+add
+idle
+num 0
+num 15
+call 203
+ticks
+call 206
+ret
+
 # state(k) -> the shell's state k
 label 196
 store 0
@@ -1581,6 +1610,13 @@ num 6
 get
 worker
 put
+load 0
+num 1
+get
+call admit.role_cat
+call admit.limits
+limit
+drop
 num 0
 load 0
 num 6

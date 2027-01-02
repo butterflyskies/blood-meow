@@ -35,20 +35,20 @@ miso is awake, naps N
 tofu is awake, naps N
 mochi is awake, naps N
 curiosity> crash tofu    mochi
-mochi crashed! line 1488 (drop): pop from empty list
+mochi crashed! line 1511 (drop): pop from empty list
 everyone else is fine. crash report 1
 curiosity> crash tofu
-tofu crashed! line 1486 (call): call stack full
+tofu crashed! line 1509 (call): call stack full
 everyone else is fine. crash report 2
 curiosity>  crash  miso
-miso crashed! line 1478 (num): stack full
+miso crashed! line 1501 (num): stack full
 everyone else is fine. crash report 3
 curiosity> pet miso
 fast asleep. start it first
 curiosity> report
-1 mochi: line 1488 (drop): pop from empty list
-2 tofu: line 1486 (call): call stack full
-3 miso: line 1478 (num): stack full
+1 mochi: line 1511 (drop): pop from empty list
+2 tofu: line 1509 (call): call stack full
+3 miso: line 1501 (num): stack full
 curiosity> cats
 miso is asleep
 tofu is asleep
