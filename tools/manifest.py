@@ -116,7 +116,7 @@ def may(m, asker, role, image):
     return asker in roles and role in roles[asker].get("launches", []) and image in roles[role]["images"]
 
 def admit(m, source="a manifest"):
-    """may() for root, in MEOW, and each role's count. Roles are numbered as they appear, and root is 0."""
+    """may() for root, in MEOW, and each role's count and limits. Roles are numbered as they appear, and root is 0."""
     roles = ["root", *(name for name in m["role"] if name != "root")]
     out = [f"# Made by tools/manifest.py --admit from {source!r}. Change that, not this.",
            "# "+", ".join(f"{n} {name}" for n, name in enumerate(roles)), "",
@@ -141,7 +141,13 @@ def admit(m, source="a manifest"):
     out += ["label none", "num 0", "ret", "", "# role -> how many of it can be alive at once, or 0 for no such role", "label admit.room", "store 0"]
     for r, role in enumerate(roles):
         out += ["load 0", f"num {r}", "eq", f"unless other_{r}", f"num {m['role'][role]['count']}", "ret", f"label other_{r}"]
-    return "\n".join(out+["num 0", "ret", "", """# name text -> 1 if they spell the same
+    out += ["num 0", "ret", "", "# role -> quantum lifetime, in the order limit takes them, with 0 for an unlimited life.",
+            "# -1 -1 for root or no such role, and limit refuses that.", "label admit.limits", "store 0"]
+    for r, role in enumerate(roles):
+        if role == "root": continue
+        life = m["role"][role]["lifetime"]
+        out += ["load 0", f"num {r}", "eq", f"unless free_{r}", f"num {m['role'][role]['quantum']}", f"num {0 if life == 'unlimited' else life}", "ret", f"label free_{r}"]
+    return "\n".join(out+["num 0", "num 1", "sub", "dup", "ret", "", """# name text -> 1 if they spell the same
 label spells
 store 1
 store 0

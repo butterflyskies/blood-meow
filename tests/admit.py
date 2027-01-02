@@ -19,7 +19,7 @@ def loop(slot, name, body):
             f"label {name}_go", *body, f"load {slot}", "num 1", "add", f"store {slot}", f"jump {name}", f"label {name}_end"]
 def value(slot): return [f"load {slot}", f"num {-LOW}", "sub"]
 ask = ['adopt "admit"', *loop(0, "asker", loop(1, "role", loop(2, "image", [*value(0), *value(1), *value(2), "call admit.may", "show"]))),
-       *loop(0, "count", [*value(0), "call admit.room", "say"]), "ret"]
+       *loop(0, "count", [*value(0), "call admit.room", "say"]), *loop(0, "limits", [*value(0), "call admit.limits", "say", "say"]), "ret"]
 
 def answers(m, images=images, ask=ask):
     with tempfile.TemporaryDirectory() as work:
@@ -39,11 +39,22 @@ def expected(m, images=images):
     role = lambda n: roles[n] if 0 <= n < len(roles) else None
     image = lambda n: ["root", *images][n] if 0 <= n <= len(images) else None
     yes = [may(m, role(a), role(r), image(i)) for a in span for r in span for i in span]
-    return sum(yes), "".join(str(int(y)) for y in yes)+"".join(f"{m['role'][role(n)]['count'] if role(n) else 0}\n" for n in span)
+    return sum(yes), "".join(str(int(y)) for y in yes)+"".join(f"{m['role'][role(n)]['count'] if role(n) else 0}\n" for n in span)+"".join(limits(m, role(n)) for n in span)
+
+def limits(m, role):    # the last one pushed is said first
+    if role in (None, "root"): return "-1\n-1\n"
+    quantum, life = (m["role"][role][key] for key in ("quantum", "lifetime"))
+    return f"{0 if life == 'unlimited' else life}\n{quantum}\n"
 
 allowed, want = expected(split)
 assert allowed == 3, allowed    # a job hello, a foreground hello and a foreground memories, all for the shell
 assert answers(split) == want
+# limit itself takes what the table says for every role, and turns down a stranger's.
+kinds = {"brief": (0, 1), "sliced": (50, 4096), "clock": (50, "unlimited"), "longest": (2**31-1, 2**31-1)}
+mixed = {"keep_reports": 1, "role": {"root": {"count": 1}, **{name: dict(count=1, quantum=q, lifetime=life) for name, (q, life) in kinds.items()}}}
+each = ['adopt "admit"', *loop(0, "role", ["num 1", "num 0", "launch", "dup", *value(0), "call admit.limits", "limit", "say", "kill", "drop"]), "ret"]
+assert answers(mixed) == expected(mixed)[1]
+assert answers(mixed, ask=each) == "".join(f"{int(1 <= n <= len(kinds))}\n" for n in range(LOW, HIGH))
 assert answers(load(os.path.join(root, "MEOW", "curiosity.toml"))) == expected(load(os.path.join(root, "MEOW", "curiosity.toml")))[1]
 # Everybody may launch everybody as anything: seven images are all the archive holds, and the program still fits.
 images = [f"app{n}" for n in range(7)]
