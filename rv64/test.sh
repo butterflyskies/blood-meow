@@ -478,6 +478,12 @@ timeout 120 python3 -B tests/needs.py "$work/meow" "$work/host_kitchen" "$work/k
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
+# A place that has had its last generation isn't used again, here after three instead of 2^48.
+clang -std=c11 -O2 -Wall -Wextra -Werror -DGENERATION_BITS=2 rv64/host_kitchen.c -o "$work/short_kitchen"
+"$work/meow" -a tests/give-back-last.masm > "$work/last.meow"
+printf '%s\n' -1 'line 52 (bytes): out of byte buffers' 5 6 4 0 8 9 > "$work/last.expected"
+"$work/short_kitchen" "$work/last.meow" | cmp "$work/last.expected" -
+echo "PASS give_back: a used-up place is skipped, and the full pool faults as usual"
 timeout 120 python3 -B rv64/slice_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/pet_naps.py "$work/host_kitchen" "$work/curiosity.boot"
 timeout 240 python3 -B rv64/shell_lives.py "$work/host_kitchen" "$work/meow"

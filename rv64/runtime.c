@@ -298,7 +298,11 @@ static Object *object(word id) {
 // Byte buffers have their own small pool per arena, checked like objects. A handle is
 // BYTES | generation<<8 | place, so once a buffer is given back every copy of its handle is dead,
 // whatever fills the place next.
-_Static_assert(TASKS*BUFFERS<=256, "a byte buffer's place is 8 bits");
+#ifndef GENERATION_BITS
+#define GENERATION_BITS 48 // a test makes this small
+#endif
+#define LAST_GENERATION ((1UL<<GENERATION_BITS)-1)
+_Static_assert(TASKS*BUFFERS<=256 && GENERATION_BITS<=48, "a handle is 8 bits kind, 48 generation, 8 place");
 static Buffer *byte_buffer(word id) {
     word slot=arena_slot();
     Arena *a=&arenas[slot];
@@ -309,10 +313,11 @@ static Buffer *byte_buffer(word id) {
     return b;
 }
 // The handle of a new buffer in that arena's first free place, or 0. The caller fills it.
+// A place that has had its last generation is never used again.
 static word make_buffer(word slot, word len) {
     for (word i=0; i<BUFFERS; i++) {
         Buffer *b=&arenas[slot].bytes[i];
-        if (b->len) continue;
+        if (b->len || b->generation==LAST_GENERATION) continue;
         b->len=len;
         return BYTES | ++b->generation<<8 | (slot*BUFFERS+i);
     }
