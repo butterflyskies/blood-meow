@@ -708,6 +708,51 @@ def main(kitchen, meow):
             check(f"{n} status requests, then mochi's owed turn: the keeper is {'stopped' if halted else 'not stopped'}",
                   ("watchdog stopped keeper, generation 1\n" in screen) == halted
                   and (halted or "mochi is awake, naps 1" in screen) and screen.endswith("goodnight!\n"), screen)
+        # Ari: asking for a turn she isn't owed spends nothing, so it is no progress. Here she asks
+        # whenever mochi is awake, so also right after start mochi, when mochi is owed nothing.
+        # Four requests come before mochi's statuses then, so with 59 that turn is request 64 and
+        # she is stopped; with 58 it is request 63.
+        for n, halted in (58, False), (59, True):
+            statuses = "".join(f"num {3 << 24}\nyield_value\ndrop\n" for _ in range(n - 1))
+            asking = edit(edit(KEEPER, "\nlabel 10\ncall 30\n", "\nlabel 10\nnum 1\ncall 30\n"),
+                          "\nlabel 30\n", "\nlabel 30\nstore 5\n")
+            asking = edit(asking, "\nlabel 33\n", f"\nlabel 33\nload 2\nunless 9401\njump 9402\nlabel 9401\nload 5\nunless 9402\n"
+                          f"num {3 << 24}\nyield_value\nunless 9402\n{statuses}label 9402\n")
+            screen, _ = k.boot(SHELL, b"start mochi\nquit\n", keeper=k.assemble(f"asks-unowed-{n}", asking))
+            check(f"{n} status requests, then a turn mochi isn't owed: the keeper is {'stopped' if halted else 'not stopped'}",
+                  ("watchdog stopped keeper, generation 1\n" in screen) == halted and screen.endswith("goodnight!\n"), screen)
+        # Ari: seconds can pass while the keeper works. Root counts them when she is done, and owes each
+        # cat all of them. With 0.15 s a turn two often pass at once, and mochi still naps through every one.
+        screen, _ = k.boot(SHELL, b"uptime\nstart mochi\nuptime\n\0\0\0uptime\ncats\nuptime\nquit\n",
+                           env={"HOST_KITCHEN_TURN_TICKS": "1500000"})
+        ups = [int(n) for n in re.findall(r"^up (\d+) seconds$", screen, re.M)]
+        naps = re.findall(r"mochi is awake, naps (\d+)", screen)
+        check(f"two seconds at once: mochi naps through each, {naps} between {ups}",
+              len(ups) == 4 and len(naps) == 1 and ups[2]-ups[1] <= int(naps[0]) <= ups[3]-ups[0], screen)
+        # Ari and Syne: asking for mochi's turn on request 64 only counts if she is owed one. This keeper wakes
+        # mochi first, and after that answers anything that wakes her with 63 questions and that one request.
+        ask = lambda op: f"num {op << 24}\nyield_value\ndrop\n"
+        nosy = f"drop\ndrop\n{ask(6)}{ask(2)}label 1\nnum {(6 << 24) + 2}\nyield_value\ndrop\n" + ask(3) * 63 + ask(1) + "jump 1\n"
+        for woken, halted in (b"\0", False), (b"pet mochi\n", True):
+            screen, _ = k.boot(SHELL, b"start mochi\n" + woken + b"quit\n", keeper=k.assemble("nosy", nosy))
+            check(f"request 64 is mochi's turn, and she is owed {'nothing' if halted else 'one'}: the keeper is {'' if halted else 'not '}stopped",
+                  screen.count("watchdog stopped keeper, generation 1\n") == halted and screen.endswith("goodnight!\n"), screen)
+        # The prompt comes back after a keeper's crash only if the shell sleeps on it. Here she slept once
+        # at an empty prompt, and then an app runs in front of her while two keepers fall a turn.
+        falls = edit(KEEPER, "label 33\nnum 16777216\nload 2\nadd\nyield_value\nstore 4\n",
+                     "label 33\nnum 16777216\nload 2\nadd\nyield_value\nstore 4\nload 4\nnum 1\neq\nunless 9301\ndrop\nlabel 9301\n")
+        slow = "".join(f'text "{word}"\nsay\nyield\n' for word in ("one", "two", "three")) + "ret\n"
+        screen, _ = k.boot(SHELL, b"start mochi\n\0run short\nquit\n", keeper=k.assemble("falls", falls), short=slow,
+                           env={"HOST_KITCHEN_TURN_TICKS": "1000000"})
+        running = screen.split("curiosity> run short\n")[-1]
+        spoken = re.sub(r"keeper crashed!.*\neveryone else is fine\. crash report \d+\n", "", running)
+        check("keepers fall while an app runs in front: no prompt in the middle of what it says",
+              running.count("keeper crashed!") > 3 and spoken == "one\ntwo\nthree\ncuriosity> quit\ngoodnight!\n", running)
+        # Syne: a cat who was asked to crash, and then lives again, is not blamed for wearing out.
+        brief = tweak(tweak(MANIFEST, "cat", "lifetime", 24), "cat", "quantum", 24)
+        screen, _ = k.boot(SHELL, b"start mochi\ncrash mochi\nstart mochi\n" + b"\0" * 9 + b"report\nquit\n", manifest=brief)
+        kept = re.findall(r"^(\d+) mochi: ", screen.split("curiosity> report\n")[-1], re.M)
+        check("asked to crash in one life, worn out in the next: only the first is a crash", kept == ["1"], screen)
         # The keeper can only ask about cats. Asking as the shell would to launch hello, run it in
         # front or quit gets 0, and nothing runs. She says each answer.
         asker = "drop\ndrop\n" + "".join(f"num {w}\nyield_value\nsay\n" for w in ((1 << 24) + 3, (8 << 24) + 3, (7 << 24) + 3, 13 << 24)) \

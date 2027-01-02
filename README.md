@@ -140,7 +140,7 @@ crash her and watch the others keep napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 2042 (drop): pop from empty list
+mochi crashed! line 2051 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
