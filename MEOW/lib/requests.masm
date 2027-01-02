@@ -3,8 +3,10 @@
 # A child asks with yield_value (sys20) and the root answers with resume_with
 # (sys21). Both carry one word, op * 2^24 + argument:
 #   op 1, launch: argument = role * 2^16 + image. Answer: a job ID > 0, 0 if the
-#         asker's role may not launch that image in that role, -1 if there is
-#         no such image, -2 if the role is full or there is no room.
+#         asker's role may not launch that image in that role, -2 if the role
+#         is full or there is no room. The admit table only holds images the
+#         archive has, so a child asking for an absent image gets 0 too; only
+#         the root's own requests.start answers -1 for one.
 #   op 2, alive?: argument = a job ID. Answer: 1 alive, 0 retired or never issued.
 #   Any other op, or a word below 0, is answered 0. The root never faults on one.
 # The fields can't be out of range once decoded: an encoder that packed role 256

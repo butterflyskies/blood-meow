@@ -30,6 +30,12 @@ num 1
 call requests.launch_word
 sys20
 say
+# An image the archive doesn't have is never on an admit list either.
+num 2
+num 7
+call requests.launch_word
+sys20
+say
 # The encoder refuses an image past 65535 and sends nothing.
 num 1
 num 65536
