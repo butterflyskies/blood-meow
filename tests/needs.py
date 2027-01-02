@@ -10,7 +10,7 @@ from manifest import check, limits, load, needs
 from pack_archive import pack
 meow, host, board = map(os.path.abspath, sys.argv[1:])
 split, room = load(os.path.join(root, "MEOW", "curiosity-split.toml")), limits()
-assert needs(split) == {"TASKS": 11, "FONDS": 18, "GRANTS": 3}, needs(split)
+assert needs(split) == {"TASKS": 11, "FONDS": 18, "GRANTS": 4}, needs(split)
 
 def sized(tasks=2, fonds=1, grants=1):
     """A system that needs exactly that many: one big role, and one who may write to some of it."""
@@ -37,10 +37,10 @@ with tempfile.TemporaryDirectory() as work:
     stock = open(os.path.join(root, "MEOW", "curiosity-split.toml")).read()
     assert stock.count("keep_reports = 8\n") == 1
     last = stock.rindex("[[asks]]")
-    assert 'from = "keeper"\nto = "cat"' in stock[last:]
+    assert 'from = "root"\nto = "cat"' in stock[last:]
     for text, why in ((stock.replace("keep_reports = 8\n", "keep_reports = 5\n"), "keep_reports is 5, and Curiosity keeps 8"),
                       (stock.replace("keep_reports = 8\n", "keep_reports = 9\n"), "keep_reports is 9, and Curiosity keeps 8"),
-                      (stock[:last], "nobody has more than 2 send rights, and root needs 3 for the cats")):
+                      (stock[:last], "nobody has more than 1 send rights, and root needs 3 for the cats")):
         open(at("short.toml"), "w").write(text)
         run = subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", at("built")], cwd=root, capture_output=True, text=True,
                              env={**os.environ, "MANIFEST": at("short.toml")})

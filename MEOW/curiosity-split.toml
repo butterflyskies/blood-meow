@@ -53,7 +53,7 @@ waits = true
 [[asks]]
 from = "keeper"
 to = "root"
-for = "a cat's new life or turn, or to retire a report"
+for = "a cat's new life, turn, state or pat, or to sleep until there is something to do"
 waits = true
 
 # Root has the file looked up before she launches the app, so no app waits on files.
@@ -82,17 +82,19 @@ to = "keeper"
 for = "a second has passed"
 waits = false
 if_full = "kept"
+answers = true
 
 [[asks]]
 from = "shell"
 to = "keeper"
 via = "root"
 for = "start, pet or crash a cat"
-waits = false
-if_full = "kept"
+waits = true
+answers = true
 
+# Root posts it, so that the cat's mail and root's note of it can't disagree if the keeper dies.
 [[asks]]
-from = "keeper"
+from = "root"
 to = "cat"
 for = "a pat, or to be curious"
 waits = false
