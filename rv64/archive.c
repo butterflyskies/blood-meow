@@ -2,7 +2,7 @@
 // A leading NUL cannot begin a raw MEOW recipe. See tools/pack_archive.py.
 #include "images.h"
 
-enum { ARCHIVE_BYTES=65536, NAME_BYTES=31, GRANT_BYTES=11, CONSUMER=255 };
+enum { NAME_BYTES=31, GRANT_BYTES=11, CONSUMER=255 };
 static char image_names[MAX_IMAGES][NAME_BYTES+1];
 // A file grant: a padded 8.3 short name. consumers marks v2 entries that
 // take a file, granted or not.

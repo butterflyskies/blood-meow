@@ -3,7 +3,7 @@
 
 typedef unsigned long word;
 typedef unsigned char byte;
-enum { MAX_IMAGES=8 };
+enum { MAX_IMAGES=8, ARCHIVE_BYTES=262144 };
 enum { IMAGE_COUNT=63, IMAGE_NAME=64, IMAGE_START=65 }; // sys32, sys33, sys34
 enum { IMAGE_GRANT=73 }; // sys42
 enum { NO_GRANT=1 }; // image_grant: a file consumer without a grant

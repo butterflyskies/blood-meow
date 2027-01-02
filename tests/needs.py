@@ -1,4 +1,4 @@
-"""An archive that needs more than the kitchen has is refused in words, before its root starts.
+"""An archive that needs more than the kitchen has is refused in words, before its root starts. A full one boots.
 
 usage: needs.py MEOW HOST_KITCHEN KITCHEN.bin
 """
@@ -7,7 +7,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, "..")
 sys.path.insert(0, os.path.join(root, "tools"))
 from manifest import check, limits, load, needs
-from pack_archive import pack
+from pack_archive import IMAGE_LIMIT, LIMIT, pack
 meow, host, board = map(os.path.abspath, sys.argv[1:])
 split, room = load(os.path.join(root, "MEOW", "curiosity-split.toml")), limits()
 assert needs(split) == {"TASKS": 11, "FONDS": 18, "GRANTS": 4}, needs(split)
@@ -46,8 +46,20 @@ with tempfile.TemporaryDirectory() as work:
                              env={**os.environ, "MANIFEST": at("short.toml")})
         assert run.returncode and why in run.stderr, run
     plain = pack([f"root={at('root.meow')}"])
+    # Blank lines are MEOW too. Root, three of the longest images and one with what is left fill an archive.
+    def padded(name, size):
+        open(at(name), "wb").write(b"MeOw\n".ljust(size, b"\n"))
+        return f"{name}={at(name)}"
+    long = [f"root={at('root.meow')}", *(padded(name, IMAGE_LIMIT) for name in "abc")]
+    left = LIMIT - len(pack(long)) - len("\0\0\0d")
+    full = pack([*long, padded("d", left)])
+    assert len(full) == LIMIT
+    for images, why in (([*long, padded("d", left+1)], f"archive exceeds {LIMIT} bytes"),
+                        ([long[0], padded("e", IMAGE_LIMIT+1)], f"e: an image can be {IMAGE_LIMIT} bytes, and {at('e')} is longer")):
+        try: sys.exit(f"packed {len(pack(images))} bytes, and wanted: {why}")
+        except ValueError as error: assert str(error) == why, error
     newer = bytearray(plain); newer[5] = 4
-    cases = [("no needs", plain, None), ("the split", split, None), ("exactly full", sized(T, F, G), None),
+    cases = [("no needs", plain, None), ("a full archive", full, None), ("the split", split, None), ("exactly full", sized(T, F, G), None),
              ("one slot over", sized(T+1, F+1, G), words(T+1, "task slots", T)),
              ("one record over", sized(T, F+1, G), words(F+1, "crash records", F)),
              ("one right over", sized(T, F, G+1), words(G+1, "send rights in one life", G)),

@@ -43,7 +43,7 @@ static jmp_buf caught;
 #include "archive.c"
 #include "loader.c"
 
-static byte source[MAX_SOURCE+1];
+static byte source[ARCHIVE_BYTES+1];
 static size_t length;
 void initrd(const void *dtb, const byte **begin, const byte **end) {
     (void)dtb;

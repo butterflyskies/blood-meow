@@ -530,7 +530,8 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   locals/globals. Serial output is implicit; say adds LF and show does not.
 * Wire format: one case-sensitive MEOW instruction per nonblank line, CR,
   LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
-  Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 64 KiB,
+  Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 256 KiB
+  for the whole input, 65,535 bytes for an image in an archive,
   2048 instructions and 4096 decoded text bytes per image, including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret. The root and
   ordinary fibers share 1,000,000 instructions between waits. The budget is
@@ -683,7 +684,7 @@ sh rv64/boot.sh out/kitchen.bin boot.cat
 ```
 
 The first entry (index 0) runs on boot. A raw recipe is still accepted as a
-single image named `main`. The total initrd limit remains 64 KiB. The
+single image named `main`. The total initrd limit is 256 KiB. The
 [packer](tools/pack_archive.py) describes the framing: 1–8 entries with
 unique case-sensitive names matching `[A-Za-z][A-Za-z0-9_-]{0,30}`.
 With `--needs MANIFEST.toml` the archive also says how many task slots, crash
