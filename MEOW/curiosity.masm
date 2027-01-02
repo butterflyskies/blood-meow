@@ -598,6 +598,10 @@ num 0
 call admit.role_foreground
 call 229
 store 5
+# The shell isn't asleep at her prompt meanwhile, she waits for this answer.
+num 0
+num 1
+call 203
 # The keyboard is hers while she runs if the manifest says so. Otherwise root
 # goes on reading keys for the shell. Either way, what was typed before she
 # started is the shell's: read it into the queue first, while there is room.
@@ -1732,13 +1736,19 @@ eq
 unless 78
 ret
 label 78
-# While the shell sits at an empty prompt, whatever root says about the keeper's
+# While the shell sleeps at an empty prompt, whatever root says about the keeper's
 # second wipes that prompt first (label 199) and draws it again after, as the
 # jobs' turns do (Callisto). Keeper state 2: 1 at an empty prompt, 2 once wiped.
 global 1
 num 7
 get
 num 0
+eq
+unless 385
+global 1
+num 1
+get
+num 1
 eq
 unless 385
 global 1
