@@ -255,9 +255,12 @@ is an isolated worker that can't read the disk, so her
 [`sector.masm`](MEOW/files/sector.masm) asks root for each sector with
 `yield_value`, giving the last one back first. Root starts her with `launch`
 (the server's image, the app's image), sets her limits, and calls
-[`files.begin`](MEOW/lib/files.masm) and `files.step` (server buffer → fault
-requests n, one call for each of her turns, so root rests and counts each
-one). Root sends her the sector count, then answers her words:
+[`files.begin`](MEOW/lib/files.masm) (server buffer) and then `files.step`
+until the lookup ends with fault requests n. `begin` only sets up and takes
+no turn; each `step` gives her one turn, so root rests and counts before each
+call. Both leave the lookup's state with 1 on top while she is owed another
+turn, or fault requests n and 0 when it is over. Root sends her the sector
+count, then answers her words:
 
 | Her word | Root |
 | --- | --- |
