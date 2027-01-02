@@ -180,6 +180,9 @@ and fault messages count lines of the assembled `.meow`, which has the
 libraries after the recipe and no comment or `adopt` lines. `meow -a` names the
 file and line when something is wrong with a library or a label.
 
+[`queue`](MEOW/lib/README.md) is a bounded FIFO. Push reports full without
+overwriting; pop returns a separate success flag so zero is a valid value.
+
 [`bytes`](MEOW/lib/bytes.masm) reads numbers and runs of bytes from a buffer.
 Offsets count from 0. Running past the end faults as `get` does, and so does an
 offset or a count below 0.
