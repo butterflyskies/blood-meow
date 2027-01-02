@@ -136,3 +136,13 @@ with TemporaryDirectory() as tmp:
         "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
     })
     run(work, b"", b"1\n0\n0\n0\n", 4396)
+
+    # Quantum 0 with a long finite life: the same batches, and root still sees
+    # one turn with no cut, because a batch boundary is not a yield.
+    pack(work, [], {
+        "root": ("num 1\nnum 3000000\nlaunch\nsave 1\nglobal 1\nnum 0\nnum 20000000\nlimit\nsay\n"
+                 "num 0\nsave 2\nlabel 1\nglobal 1\nresume\ndup\nnum 3\neq\nunless 2\n"
+                 "drop\nglobal 2\nnum 1\nadd\nsave 2\njump 1\nlabel 2\nsay\nglobal 2\nsay\nret\n"),
+        "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
+    })
+    run(work, b"", b"1\n0\n0\n0\n", 4396)
