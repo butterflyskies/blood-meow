@@ -199,6 +199,7 @@ class Shell:
         self.jobs, self.last, self.reports = [None]*JOBS, 0, []
         self.seconds = self.lives = self.faults = self.spent = self.breaths = 0
         self.keeper_lines, self.keeper_life, self.early, self.trips, self.midline = keeper_lines, 1, 0, None, False
+        self.prompt = None
         self.keeper = self.keeps()
         self.keys, self.screen, self.seen, self.over = bytearray(), ["the kitchen is warm. type help\n"+LAST], Counter(), False
         self.serve(0)
@@ -260,6 +261,7 @@ class Shell:
         return -3
     def keeper_falls(self, how):
         self.seen[f"keeper {how}"] += 1
+        if self.prompt == "shown": self.put("\r           \r"); self.prompt = "wiped"
         # Root let the cat's report go, and the keeper never heard that she has to be woken.
         for cat in self.cats: self.seen[f"{cat.worn}, and nobody heard"] += bool(cat.worn)
         if self.midline: self.put("\n")
@@ -301,7 +303,11 @@ class Shell:
     def second(self, line_empty):
         self.seconds += 1; self.spent = 0
         for cat in self.cats: cat.owed += bool(cat.life)
+        # Root wipes the empty prompt before she says anything of the keeper's, and draws it again after.
+        self.prompt = "shown" if line_empty else None
         self.serve(None)
+        if self.prompt == "wiped": self.put(LAST); self.seen["prompt drawn again"] += 1
+        self.prompt = None
         if not line_empty or not any(self.jobs):
             self.seen["jobs wait for the line"] += any(self.jobs); return
         for slot in reversed(range(JOBS)):
@@ -422,10 +428,12 @@ EVERYTHING += [(0, "pet tofu", 1, None, None, None, (0, 0, how)) for how in TRIP
 # Worn out by a pat whose answer the keeper doesn't hear, then by a nap. Mochi's is the third answer of a second.
 EVERYTHING += [(0, "crash mochi", 1, None, None), (0, "crash tofu", 1, None, None), (0, "start mochi", 1, None, None), (0, "pet mochi", 584, None, None),
                (0, "pet mochi", 1, None, None, None, (0, 1, "crashes")), (1023, "cats", 1, (1, 1), None, None, (1, 3, "yields")), (0, "cats", 1, None, None)]
+# She falls in a second while the shell sleeps at an empty prompt. Nobody asks her anything in between.
+EVERYTHING += [(0, "uptime", 1, None, None, None, (0, 2, "crashes")), (1, "cats", 1, None, None)]
 EVERYTHING += [(0, "ps", 1, None, None, None, (0, EVERY, "crashes")), (2, "cats", 1, None, None)]
 RARE = ["worn out by a pat", "worn out in a nap", "jobs wait for the line", "job done", "job crashed",
         "job stopped", "no room", "old report let go", *(f"shell {how}" for how in BREAKS), "shell dies at birth",
-        *(f"keeper {how}" for how in ["falls", *TRIPS]), "keeper gave up", "interrupted", "no keeper", "worn out by a pat, and nobody heard", "worn out in a nap, and nobody heard"]
+        *(f"keeper {how}" for how in ["falls", *TRIPS]), "keeper gave up", "interrupted", "no keeper", "prompt drawn again", "worn out by a pat, and nobody heard", "worn out in a nap, and nobody heard"]
 
 FULL = ", and the keyboard is full"
 
