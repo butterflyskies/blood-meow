@@ -353,7 +353,8 @@ shell cat request + 1; `keeper.masm` lists the answers. So a keeper who dies
 loses nothing: root starts another in her slot, who asks root how the cats
 are, and no cat gets two turns for a second or none. Root supervises her as
 it does the shell, with the same code: stopped after 8 turns in a row cut at
-her quantum or 64 turns without using an owed second, crashes kept, a plain
+her quantum, or after 64 turns with no owed second used, no new second and no
+shell request relayed (each of those starts the count again), crashes kept, a plain
 yield or return a protocol error, and after 3 lives in a row that end before
 she first sleeps, root gives up on her and the cats sleep. Her turns count
 toward root's 64 like anybody's. Root keeps as many crash reports as the

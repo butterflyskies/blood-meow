@@ -21,7 +21,8 @@
 # resume puts a 0 above it. She knows nothing root doesn't, so a new keeper
 # asks: she wakes a cat left worn out, and gives out every second owed.
 # Root stops her after 8 turns in a row cut at her quantum, or 64 turns without
-# a turn given out; a crash is kept like any other. Either way a new keeper starts.
+# a turn given out, a new second or a shell request (each starts the count again);
+# a crash is kept like any other. Either way a new keeper starts.
 # Locals: 0 answer, 1 what woke her, 2 cat, 3 what, 4 scratch.
 drop
 drop

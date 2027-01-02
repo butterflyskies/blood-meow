@@ -472,7 +472,9 @@ add
 store 4
 jump 59
 
-# report: the last eight crashes, oldest first. Root says each line.
+# report: the crashes root keeps, oldest first; the help says eight, as the split
+# manifest's keep_reports does and curiosity-alone's prompt shares the line.
+# Root says each line.
 label 58
 load 1
 num 609762900
