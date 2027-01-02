@@ -38,11 +38,13 @@ declared = {name: role["count"] for name, role in SYSTEM["role"].items() if name
 JOBS = declared.get("job", 0)
 played = {"root": 1, "shell": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
 if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared}, but these evenings play {played}")
-# Root gives the shell her limits from the manifest and everybody else the runtime's: a life of
-# 4,096 and no cut. The shell never needs a whole quantum for one request, so none of hers is cut.
+# Root gives every role her limits from the manifest. These evenings know lives of WORKER_FUEL that
+# fit in one quantum, so nobody is cut and resumed. The shell's life is unlimited, and she never
+# needs a whole quantum for one request.
 for name in "cat", "job", "foreground":
-    if SYSTEM["role"][name]["lifetime"] != limits()["WORKER_FUEL"]:
-        sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of her own, and root doesn't")
+    life, quantum = (SYSTEM["role"][name][key] for key in ("lifetime", "quantum"))
+    if life != limits()["WORKER_FUEL"] or 0 < quantum < life:
+        sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of {life} in turns of {quantum}, and these evenings don't know that one")
 # Root keeps eight reports, as help says, until the keeper takes them.
 LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], 8, 32, 8
 LAST = "curiosity> "
@@ -291,7 +293,6 @@ def evening(shell, library, broken_lines, steps):
         if pause: line += f", pausing {pause[1]} s before letter {pause[0] % len(command)+1}"
         if fall: line += f", and the shell {fall[1]} before letter {fall[0] % len(command)+1}"
         if slip is not None: line += f", with a typo at letter {slip % len(command)+1}"
-        # Too much typing with no pause at all ends the shell, and that's documented.
         if model.breaths > before: line += f", and {model.breaths-before} s to let the shell catch up"
         if len(model.keys) >= ENOUGH: words.append("  "+line+FULL); break
         words.append("  "+line)
