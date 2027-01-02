@@ -2,7 +2,7 @@
 import copy, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", "tools"))
-from manifest import admit, check, keys, limits, load, may
+from manifest import admit, check, image_size, keys, limits, load, may
 
 ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096, PER_LIFE=True)
 today = load(os.path.join(here, "../MEOW/curiosity.toml"))
@@ -128,4 +128,6 @@ no(but(role__foreground=dict(game, count=1, console_input=["hello", "chess"])), 
 no(but(role__foreground=dict(count=1, lifetime=4096, quantum=0, console_input=["game"])), "console_input has game")
 for names in [], "game", True, ["game", "game"]: no(but(role__foreground=dict(game, count=1, console_input=names)), "foreground: console_input is a list of names")
 no(but(role__root__images=["hello"]), "root: there is exactly one")
+# Image sizes: only LF ends a disassembly line; a text may hold U+0085, U+2028 and U+2029.
+assert image_size('text "a\u2028b\u0085c\u2029"\nsay\nret\n') == (3, 12), image_size('text "a\u2028b\u0085c\u2029"\nsay\nret\n')
 print("PASS manifest")

@@ -29,7 +29,8 @@ def image_limits(path=LOADER):
 def image_size(disassembly):
     """(instructions, text bytes) as the loader counts them: a line each, a text's bytes and its end."""
     code = text = 0
-    for line in disassembly.splitlines():
+    # Only LF ends a line: U+2028 and friends are text, and the disassembly leaves them literal.
+    for line in disassembly.split("\n"):
         if not line.strip(): continue
         code += 1
         if line.startswith("text "): text += len(__import__("json").loads(line[5:]).encode()) + 1
