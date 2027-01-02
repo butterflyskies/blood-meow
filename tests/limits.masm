@@ -1,0 +1,196 @@
+# sys43 limit: fiber quantum lifetime → 1 or 0, on isolated workers (sys2).
+# Refusals first, each answering 0 and changing nothing.
+num 50
+slice
+num idle
+num 0
+worker
+save 1
+# An endless life with the global quantum, or with none, or a negative life.
+global 1
+num 0
+num 1
+sub
+num 0
+limit
+say
+global 1
+num 0
+num 0
+limit
+say
+global 1
+num 50
+num 0
+num 1
+sub
+limit
+say
+# A quantum below -1.
+global 1
+num 0
+num 2
+sub
+num 10
+limit
+say
+# She is still a default cat, and yields plainly.
+global 1
+resume
+say
+# After her first turn.
+global 1
+num 50
+num 0
+limit
+say
+global 1
+kill
+drop
+# A stale handle.
+global 1
+num 50
+num 0
+limit
+say
+# Not isolated.
+num idle
+num 0
+fiber
+num 50
+num 0
+limit
+say
+# A child calling it faults.
+num asks
+num 0
+worker
+resume
+say
+say
+# Own quantum 0 beats the global 50: lifetime 100 ends in one turn.
+num spin
+num 0
+worker
+dup
+num 0
+num 100
+limit
+say
+resume
+say
+say
+# The clock: endless, cut at 50 even after the global goes to 0, over
+# 60000 * 8 instructions and a few: 9600 cuts, then she finishes. A default
+# sibling gets a turn after every tenth of hers.
+num count
+num 60000
+worker
+save 2
+global 2
+num 50
+num 0
+limit
+say
+num 0
+slice
+global 2
+endpoint
+say
+num idle
+num 0
+worker
+save 3
+num 0
+save 4
+num 0
+save 5
+num 0
+save 6
+label clock
+global 2
+resume
+dup
+num 3
+eq
+unless clock_end
+drop
+global 6
+num 1
+add
+save 6
+global 4
+num 1
+add
+save 4
+global 4
+num 10
+sub
+unless sibling
+jump clock
+label sibling
+num 0
+save 4
+global 3
+resume
+num 1
+eq
+unless bad_sibling
+global 5
+num 1
+add
+save 5
+jump clock
+label bad_sibling
+text "sibling lost"
+say
+ret
+label clock_end
+say
+global 6
+say
+global 5
+say
+global 3
+kill
+say
+# Her slot goes to a new life with no limits: no cut, death at 4096.
+num spin
+num 0
+worker
+dup
+endpoint
+say
+resume
+say
+say
+text "still here"
+say
+ret
+
+label idle
+yield
+jump idle
+
+label asks
+num 0
+num 0
+num 0
+limit
+ret
+
+label spin
+jump spin
+
+label count
+store 0
+label count_loop
+load 0
+num 1
+sub
+dup
+store 0
+unless count_done
+jump count_loop
+label count_done
+ret

@@ -401,6 +401,17 @@ for opt in -O0 -O2; do
     cmp "$work/preempt.expected" "$work/serial"
 done
 echo "PASS preemption: 5050 through 60 cut-offs, a cut just before sys20, fuel still ends a spinner, on the kitchen and AOT"
+# Per-life limits (sys43): refusals change nothing, an endless life is cut
+# at her own quantum 9600 times, and her slot's next life is a plain cat.
+"$work/meow" -a tests/limits.masm > "$work/limits.meow"
+timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/limits.meow" > "$work/serial"
+cmp tests/limits.expected "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/limits.meow" "$work/limits.elf" "$opt"
+    timeout 30 sh rv64/boot.sh "$work/limits.elf" > "$work/serial"
+    cmp tests/limits.expected "$work/serial"
+done
+echo "PASS limits: an endless life cut at 50 through 9600 turns, refusals, and a fresh cat in her slot, on the kitchen and AOT"
 clang -std=c11 -O2 -Wall -Wextra -Werror rv64/test_mail.c -o "$work/test_mail"
 timeout 5 "$work/test_mail"
 echo "PASS mail: delivered, full, stale and by send right on the kitchen and AOT"

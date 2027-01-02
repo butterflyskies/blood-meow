@@ -27,11 +27,11 @@ no(today, "task slots: needs 8, has 7", TASKS=7)
 no(today, "crash records: needs 15, has 14", FONDS=14)
 no(today, "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
 
-# The split needs more slots, and lives the runtime can't give yet.
-lives = ["shell: wants a lifetime of unlimited", "keeper: wants a lifetime of unlimited"]
-no(split, "task slots: needs 11, has 8", *lives)
-no(split, *lives, TASKS=12)
-no(split, "crash records: needs 16, has 15", "send rights for root: needs 3, has 2", "send rights for keeper: needs 3, has 2", *lives,
+# The split needs more slots, and fits this tree's runtime.
+assert check(split, limits())[0] == []
+no(split, "task slots: needs 11, has 8")
+no(split, TASKS=12)
+no(split, "crash records: needs 16, has 15", "send rights for root: needs 3, has 2", "send rights for keeper: needs 3, has 2",
    TASKS=12, FONDS=15, GRANTS=2)
 # A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
 no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
@@ -50,7 +50,7 @@ no(carried(("job", "root", "x", True)), 'via can only be "root", between two oth
 stuck = copy.deepcopy(split)
 stuck["asks"] += [dict(zip(("from", "to", "for", "waits", "via"), ask)) for ask in
                   [("foreground", "files", "more bytes", True, "root"), ("files", "foreground", "which ones?", True, "root")]]
-no(stuck, *lives, "circle: foreground -> files -> foreground", TASKS=12)
+no(stuck, "circle: foreground -> files -> foreground", TASKS=12)
 m = carried(("job", "cat", "x", True)); m["asks"][0]["via"] = "foreground"
 no(m, 'via can only be "root"')
 
@@ -64,8 +64,9 @@ no(asking(("foreground", "cat", "w", True), ("foreground", "job", "x", True), ("
 # Mistakes in the file.
 no(but(role__cat__quantom=1), "cat: needs count, lifetime and quantum")
 no(but(role__cat__count=True), "cat: count is how many")
-no(but(role__cat__lifetime="unlimited"), "cat: an unlimited life needs a quantum", "cat: wants a lifetime of unlimited")
-no(but(role__cat__quantum=10), "quantum: the runtime has one for everybody")
+no(but(role__cat__lifetime="unlimited"), "cat: an unlimited life needs a quantum")
+no(but(role__cat__quantum=10))
+no(but(role__cat__lifetime=100))
 no(but(role__root__count=2), "root: there is exactly one")
 no(but(role__root__count=True), "root: there is exactly one")
 def turns(n): return but(**{f"role__{who}__quantum": n for who in ("cat", "job", "foreground")})

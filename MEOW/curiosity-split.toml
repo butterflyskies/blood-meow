@@ -1,5 +1,5 @@
-# DRAFT: Curiosity after the split in #100. It doesn't fit today's runtime, and
-# tools/manifest.py says why. MEOW/curiosity.toml explains the fields.
+# DRAFT: Curiosity after the split in #100. tools/manifest.py checks that it
+# fits the runtime. MEOW/curiosity.toml explains the fields.
 
 keep_reports = 6        # eight would need two more crash records
 

@@ -59,6 +59,7 @@ Read a returned status first; it tells you what else to pop.</p>
 <a href="#sys21">sys21 resume_with</a>
 <a href="#sys36">sys36 kill</a>
 <a href="#sys37">sys37 slice</a>
+<a href="#sys43">sys43 limit</a>
 <a href="#sys41">sys41 give</a>
 <strong>Fault records</strong>
 <a href="#sys0">sys0 fault_info</a>
@@ -201,7 +202,12 @@ ret</pre>
 <article id="sys37">
 <h3><a href="#sys37">sys37 · slice</a> <small>Root</small></h3>
 <p><code>n → —</code></p>
-<p>Set the limit for each isolated worker’s turn in MEOW instructions. 0 disables the limit (default); negative faults. A cut returns 3 before the next instruction. Continue with <code>resume</code>. The 4,096-instruction lifetime limit still applies.</p>
+<p>Set the limit for each isolated worker’s turn in MEOW instructions. 0 disables the limit (default); negative faults. A cut returns 3 before the next instruction. Continue with <code>resume</code>. The 4,096-instruction lifetime limit still applies. <a href="#sys43">limit</a> overrides both for one life.</p>
+</article>
+<article id="sys43">
+<h3><a href="#sys43">sys43 · limit</a> <small>Root</small></h3>
+<p><code>fiber quantum lifetime → bit</code></p>
+<p>Set one isolated worker’s limits before her first turn. <code>lifetime</code> is MEOW instructions for her whole life, 0 for unlimited. <code>quantum</code> is instructions per turn, 0 for no cut even if <a href="#sys37">slice</a> is set, or −1 to follow <a href="#sys37">slice</a>. Returns 1 when set. Returns 0 and changes nothing for an earlier life, a non-isolated fiber, a worker who has had a turn, a negative lifetime, a quantum below −1, or an unlimited lifetime without a positive quantum of her own. A child calling it faults. The next life in the slot starts with the defaults.</p>
 </article>
 <article id="sys41">
 <h3><a href="#sys41">sys41 · give</a> <small>Root</small></h3>

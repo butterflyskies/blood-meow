@@ -100,10 +100,6 @@ def check(m, limit):
     for name, role in children.items():
         if role["lifetime"] == "unlimited" and not role["quantum"]:
             bad.append(f"{name}: an unlimited life needs a quantum, or one turn can last forever")
-        if role["lifetime"] != limit["WORKER_FUEL"]:
-            bad.append(f"{name}: wants a lifetime of {role['lifetime']}; the runtime gives every life {limit['WORKER_FUEL']}")
-    if len({role["quantum"] for role in children.values()}) > 1:
-        bad.append("quantum: the runtime has one for everybody, and these differ")
     if ring := circle(asks): bad.append("waiting in a circle: "+" -> ".join(ring))
     return bad, used
 

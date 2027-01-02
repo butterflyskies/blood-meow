@@ -29,8 +29,9 @@ word app_dispatch(word *pc, const struct instruction *page, word base, word limi
     Task *t=task();
     if (!current || !t->isolated || !t->image) panic();
     Frame *f=&t->frames[t->fp];
-    word budget=t->fuel;
-    if (quantum && t->left<budget) budget=t->left;
+    // An endless life always has a quantum of her own (sys43).
+    word budget=t->endless ? t->left : t->fuel;
+    if (slice_of(t) && t->left<budget) budget=t->left;
     // begin_instruction owns the ordering of slice cuts and fuel faults.
     if (!budget) {
         begin_instruction(kitchen_line,kitchen_op,0,*pc);
@@ -75,8 +76,8 @@ word app_dispatch(word *pc, const struct instruction *page, word base, word limi
         if (s->valid & (1UL<<i)) f->slot[i]=decode_value(s->slot[i]);
     t->sp=s->sp;
     f->valid=s->valid;
-    t->fuel-=s->done;
-    if (quantum) t->left-=s->done;
+    if (!t->endless) t->fuel-=s->done;
+    if (slice_of(t)) t->left-=s->done;
     *pc=s->pc;
     return why;
 }

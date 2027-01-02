@@ -115,3 +115,13 @@ with TemporaryDirectory() as tmp:
                  "label 3\nnum 99\nnum 42\nsay\nsay\nret\n"),
     })
     run(work, b"", b"3\n42\n3\n-1\nfuel:line 12 (say): worker out of fuel\n", 2)
+
+    # sys43 on the same path: an endless life with her own quantum of 50
+    # outlives 4096 instructions in U mode (3000 * 6 + 5), cut every 50.
+    pack(work, [], {
+        "root": ("num 1\nnum 3000\nlaunch\nsave 1\nglobal 1\nnum 50\nnum 0\nlimit\nsay\n"
+                 "num 0\nsave 2\nlabel 1\nglobal 1\nresume\ndup\nnum 3\neq\nunless 2\n"
+                 "drop\nglobal 2\nnum 1\nadd\nsave 2\njump 1\nlabel 2\nsay\nglobal 2\nsay\nret\n"),
+        "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
+    })
+    run(work, b"", b"1\n0\n0\n360\n", 362)
