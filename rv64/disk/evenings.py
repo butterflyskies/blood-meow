@@ -9,8 +9,8 @@ The setups are the real file server, an app who asks for more than her file, a s
 answers, and one who crashes. test_split.py checks what each says. This checks that typing
 ahead, a full house and repetition don't change it.
 
-A failure prints its seed and saves the setup and the exact bursts, pauses and all, in FAILURE.
---replay types them again, even after this file picks its evenings another way.
+A failure prints its seed, and the setup and the exact bursts, pauses and all. It saves those in
+FAILURE too. --replay types them again, even after this file picks its evenings another way.
 
 usage: evenings.py [EVENINGS [FIRST_SEED]]      8 from seed 0 by default
        evenings.py --replay FAILURE
@@ -33,6 +33,7 @@ PROMPT, READ = "curiosity> ", "run memories"
 NOTE = "".join(f"line {n:02} of the note\n" for n in range(20))
 SETUPS = {"real": NOTE, "greedy app": "memories: transfer failed\n",
           "stuck server": "memories: service unavailable\n", "crashing server": "memories: service unavailable\n"}
+# More naps than there are places for jobs, so some are refused.
 FULL_HOUSE = ["start mochi", "start tofu", "start miso"] + ["spawn nap"] * 6
 COMMANDS = [READ] * 6 + [
     "run hello", "spawn hello", "spawn nap", "spawn memories", "kill 1", "ps", "start mochi", "start tofu",
@@ -64,7 +65,7 @@ def wrong(setup, commands, out):
     reads = commands.count(READ)
     if out.count("goodnight!\n") != 1:
         return "she didn't say goodnight"
-    for command in set(commands):
+    for command in dict.fromkeys(commands):
         read = out.count(f"{PROMPT}{command}\n")
         if read != commands.count(command):
             return f"{command!r} was typed {commands.count(command)} times and read {read} times"
@@ -166,10 +167,12 @@ def main(args):
         for name, typed, setup, commands, bursts in plan:
             out = kitchen.type(setup, bursts)
             if said := wrong(setup, commands, out):
-                FAILURE.write_text(json.dumps({"setup": setup, "bursts": bursts}))
+                typed_again = json.dumps({"setup": setup, "bursts": bursts})
+                FAILURE.write_text(typed_again + "\n")
                 screen = out.split("@clock:")[0].splitlines()
                 sys.exit(f"{name}, typed {typed}, {setup}: {said}\n{' | '.join(commands)}\n"
                          + "\n".join(["the end of her screen:", *screen[-15:]]) + "\n"
+                         f"{FAILURE}:\n{typed_again}\n"
                          f"type it again: python3 rv64/disk/evenings.py --replay {FAILURE}")
         print(f"PASS evenings: {count} from seed {first}, each typed three ways, and {len(SETUPS)} of forty reads")
 
