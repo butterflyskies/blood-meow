@@ -17,7 +17,7 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=12, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
-enum { BYTE=66, END_LIFE=67, SLICE=68, LIMIT=74 }; // sys35, sys36, sys37, sys43
+enum { BYTE=66, END_LIFE=67, SLICE=68, LIMIT=74, FOCUS=75 }; // sys35, sys36, sys37, sys43, sys44
 enum { EMIT=69, LT=70 }; // sys38, sys39
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
@@ -63,6 +63,9 @@ static Frame globals;
 // children is the highest slot ever admitted; live counts admitted slots not
 // yet released. Each live child holds one reserved crash record (see admit).
 static word current, children, live;
+// Keyboard focus (sys44): the root, or one isolated life, named by slot and
+// generation so a new life in the slot never inherits it.
+static word focus_slot, focus_generation;
 
 static char *decimal(char *p, word x);
 
@@ -556,8 +559,27 @@ void op(word opcode, word arg, word line) {
         push((long)x < (long)y);
         return;
     }
+    // An isolated worker reads a key only while her life holds the focus.
+    // Otherwise she sees no key, and nothing is taken from the UART. The root
+    // and ordinary fibers, which share her globals, read as the root.
     if (opcode==KEY) {
-        push(key());
+        Task *t=task();
+        int mine=!current || !t->isolated
+            || (focus_slot==current && focus_generation==t->generation);
+        push(mine ? key() : ~0UL);
+        return;
+    }
+    // fiber or 0 → 1, or 0 with nothing changed for an earlier life or a
+    // fiber that isn't an isolated worker. 0 gives the focus back to the root.
+    if (opcode==FOCUS) {
+        if (current) trip("only the root may give the keyboard");
+        word x=pop();
+        if (x==0) { focus_slot=focus_generation=0; push(1); return; }
+        int finished;
+        word child=inactive_child(x,&finished);
+        int ok=!finished && tasks[child].isolated;
+        if (ok) { focus_slot=child; focus_generation=tasks[child].generation; }
+        push(ok);
         return;
     }
     // An endpoint is a live fiber's generation<<8 | slot as a positive

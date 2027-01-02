@@ -122,7 +122,8 @@ side: it bounds interpreted programs, not arbitrary native machine code.
 ## Curiosity apps
 
 In the stock [kitchen](../kitchen.sh), with or without disk, root launches
-an archive image with `sys34`. Each time the app runs, [Third Paw's
+an archive image with `sys34`. Curiosity's [shell](../../MEOW/shell.masm)
+is one of these apps too: root starts her first. Each time the app runs, [Third Paw's
 switch](switch.S) enters U with three 4 KiB PMP windows:
 
 - **RX:** the [app interpreter](app.c), not native code from the archive.
@@ -140,5 +141,10 @@ The supervisor's `sys37` slice still counts MEOW instructions.
 
 Run `python3 -B rv64/protection/test_apps.py` with the kitchen tools and
 Blood. It checks Curiosity's console output and QEMU's trap log for
-calls from U (cause 8), including a granted file read. Quitting without
-launching an app must produce no U calls.
+calls from U (cause 8), including a granted file read. The shell's own
+calls depend on how the keys happen to arrive, so each app's calls are
+counted exactly under the one-image prompt
+([curiosity-alone](../../MEOW/curiosity-alone.masm), whose root edits the
+line in M), where quitting without launching an app makes no U calls. The
+two-image prompt runs the same apps with the same screen, only U calls, and
+at least as many as the app's own.

@@ -152,7 +152,7 @@ workload_names = {
     **dict(enumerate("fault_info fault_text worker retire wait_key record_enqueue record_cancel bind "
                      "clock ticks idle after record_sleep record_wake key".split())),
     **dict(enumerate("post take endpoint grant yield_value resume_with".split(), 16)),
-    **dict(enumerate("images image_name launch text_byte kill slice emit lt bytes give image_grant limit".split(), 32)),
+    **dict(enumerate("images image_name launch text_byte kill slice emit lt bytes give image_grant limit focus".split(), 32)),
     **dict(enumerate("sectors scratch_get scratch_put scratch_read scratch_write flush "
                      "read_sector write_sector".split(), 224)),
     240: "run_slice",

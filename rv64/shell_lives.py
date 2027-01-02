@@ -5,13 +5,22 @@ many times over, maybe with a typo or a pause halfway through. A model of the sh
 must be on the screen, byte for byte. Cats and programs are run by a second, smaller kitchen
 below, straight from their recipes, so the model knows when each one's 4,096 instructions end.
 
+Curiosity is two images, her root and her shell, built here with rv64/curiosity.sh. The shell
+asks root for every key, and root keeps the cats and the jobs, so the screen must come out as
+it did when root did everything.
+
+She is fragile here: one added line of hers breaks when she takes a certain key. An evening can slip
+that key in anywhere, and she crashes, yields with no request, returns, or never asks again. Then the
+screen must show a new shell, the rest of the line gone, and nobody else any the wiser. Every third
+shell crashes before she takes a key, so a line can outlive two of them and still must not run.
+
 A failure shrinks to a short evening in words. With FAILURE, its keys, pauses and all, are
 saved there and its boot archive beside them: `host_kitchen FAILURE.boot FAILURE` plays it again.
 
 This is 🦋's idea: make the delays part of the input, and shrink both. Lain started it, and
 Ari suggested the repeat counts.
 
-usage: shell_lives.py HOST_KITCHEN CURIOSITY.masm CURIOSITY.meow [FAILURE]
+usage: shell_lives.py HOST_KITCHEN MEOW [FAILURE]
 """
 import os, shutil, subprocess, sys, tempfile
 from collections import Counter
@@ -20,27 +29,46 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 
 from manifest import check, limits, load
-SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity.toml"))
-if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity.toml: "+"; ".join(bad))
+SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity-split.toml"))
+if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity-split.toml: "+"; ".join(bad))
 CATS = ["mochi", "tofu", "miso"]
-# These evenings know three cats by name and one program in front. They can't vouch for more.
-declared = {name: role["count"] for name, role in SYSTEM["role"].items()}
+# These evenings know one shell, three cats by name and one program in front. They can't vouch
+# for more. The keeper and the file server come later.
+declared = {name: role["count"] for name, role in SYSTEM["role"].items() if name not in ("keeper", "files")}
 JOBS = declared.get("job", 0)
-played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
-if declared != played: sys.exit(f"MEOW/curiosity.toml declares {declared}, but these evenings play {played}")
-# Curiosity never calls limit, so everybody lives the same and no turn is cut.
-for name, role in SYSTEM["role"].items():
-    if name != "root" and (role["lifetime"], role["quantum"]) != (limits()["WORKER_FUEL"], 0):
-        sys.exit(f"MEOW/curiosity.toml gives {name} limits of her own, and the prompt doesn't")
-LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], SYSTEM["keep_reports"], 32, 8
+played = {"root": 1, "shell": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
+if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared}, but these evenings play {played}")
+# Root gives every role its limits from the manifest, and a cut is a turn, not a fault. These
+# evenings model only the stock manifest: cats, jobs and the app in front with the runtime's
+# life of 4,096. The shell never needs a whole quantum for one request, so none of hers is cut.
+for name in "cat", "job", "foreground":
+    if SYSTEM["role"][name]["lifetime"] != limits()["WORKER_FUEL"]:
+        sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of her own, and these evenings model only the stock one")
+# Root keeps eight reports, as help says, until the keeper takes them.
+LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], 8, 32, 8
 LAST = "curiosity> "
+# How she breaks, by the key that does it. Root says the same about a plain yield and a return.
+BREAKS = {"crashes": (2, ["drop"]), "yields": (3, ["yield"]), "returns": (4, ["ret"]), "hangs": (5, ["label 900", "jump 900"])}
+def fragile(shell):
+    """The real shell, with those keys. Local 0 holds the key she took, plus one."""
+    lines = ["label 13"]
+    for n, (key, broken) in enumerate(BREAKS.values(), 901): lines += ["load 0", f"num {key+1}", "eq", f"unless {n}", *broken, f"label {n}"]
+    shell = edit(shell, "label 13\n", "\n".join(lines)+"\n")
+    return edit(shell, "drop\nstore 3\n", "drop\nstore 3\nload 3\nnum 1\neq\nunless 909\ndrop\nlabel 909\n")
+def counted(root):
+    """Root, telling each new shell 1 if her generation is a multiple of 3, and 2 or 3 if not."""
+    return edit(root, "num 1\ncall 160\n", "num 4\ncall 202\nnum 1\nadd\nnum 3\ncall 164\ndrop\nnum 1\nadd\ncall 160\n")
+def edit(text, old, new):
+    assert text.count(old) == 1, f"expected one {old!r}"
+    return text.replace(old, new)
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
-SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
+SHARED = 10_000_000   # instructions the old prompt would need between waits. Root rests by herself
+                      # now, and this is ten times what she has, but the rests add up to under a second.
 
 def recipe(text):
     """[(line in the .meow, instruction, operand)]. Whole-line comments have no line there."""
     rows = [row.strip() for row in text.splitlines()]
-    rows = [row for row in rows if not row.startswith("#")]
+    rows = [row for row in rows if not row.startswith(("#", "adopt "))]
     return [(n, *(row.split(None, 1)+[""])[:2]) for n, row in enumerate(rows, 1) if row]
 
 class Worker:
@@ -54,7 +82,7 @@ class Worker:
         said, s = [], self.stack
         while True:
             line, op, arg = self.code[self.pc]
-            def fell(why): return "".join(said), f"{self.where}line {line} ({op}): {why}"
+            def fell(why): return "".join(said), f"{self.where}line {line} ({'sys17' if op == 'take' else op}): {why}"
             if not self.fuel: return fell("worker out of fuel")
             self.fuel -= 1; self.pc += 1
             slots = self.frames[-1][1]
@@ -89,14 +117,26 @@ class Cat:
     def __init__(self, name, number): self.name, self.number, self.naps, self.life = name, number, 0, None
 
 class Shell:
-    def __init__(self, shell, programs):
-        self.shell, self.programs = shell, programs
+    def __init__(self, shell, programs, broken_lines):
+        """shell is root's recipe, where the cats are. broken_lines are where the fragile shell crashes, at birth and on a key."""
+        self.shell, self.programs, self.broken_lines, self.generation, self.note = shell, programs, broken_lines, 1, None
         self.cats = [Cat(name, n) for n, name in enumerate(CATS, 1)]
         self.jobs, self.last, self.reports = [None]*JOBS, 0, []
         self.seconds = self.lives = self.faults = self.spent = self.breaths = 0
         self.keys, self.screen, self.seen, self.over = bytearray(), ["the kitchen is warm. type help\n"+LAST], Counter(), False
 
     def put(self, *texts): self.screen += texts
+    def breaks(self, how):
+        """The shell's life ends with part of a line taken. A new one asks again."""
+        self.put("\n"); self.spent += 5_000; self.seen[f"shell {how}"] += 1
+        if how == "crashes": self.shell_fell(1)
+        else:
+            self.note = f"{'watchdog stopped shell' if how == 'hangs' else 'shell protocol error'}, generation {self.generation}"
+            self.put(self.note+"\n")
+        self.generation += 1
+        if self.generation % 3 == 0: self.shell_fell(0); self.generation += 1; self.seen["shell dies at birth"] += 1
+        self.put(LAST)
+    def shell_fell(self, when): self.fell("shell", f"shell:line {self.broken_lines[when]} (drop): pop from empty list")
     def fell(self, name, how):
         self.faults += 1; self.seen["crash report"] += 1
         self.seen["old report let go"] += len(self.reports) == KEPT
@@ -135,18 +175,26 @@ class Shell:
         self.keys += b"\0"*seconds
         for _ in range(seconds): self.second(line_empty)
 
-    def type(self, command, pause=None, slip=None):
-        """pause=(letter, seconds), slip=letter for a typo: where in the line it happens."""
+    def type(self, command, pause=None, slip=None, fall=None):
+        """pause=(letter, seconds), slip=letter for a typo, fall=(letter, how) for a broken shell: where in the line it happens."""
         # A key costs the prompt about 120 instructions, and a command up to 2,000. 600 pats fit.
         cost = 120*(len(command)+1)+(330 if command.startswith("pet") else 90_000 if command == "run nap" else 2_000)
         if self.spent+cost > SHARED: self.wait(1); self.breaths += 1
         self.spent += cost
+        broken = False
         for n, letter in enumerate(command):
-            if pause and n == pause[0] % len(command): self.wait(pause[1], n == 0)
+            # The new shell has an empty line, whatever is still being typed.
+            if pause and n == pause[0] % len(command): self.wait(pause[1], n == 0 or broken)
+            if fall and n == fall[0] % len(command):
+                self.keys.append(BREAKS[fall[1]][0]); self.breaks(fall[1]); broken = True
             if slip is not None and n == slip % len(command):
-                self.keys += b"x\x7f"; self.put("x\b \b"); self.spent += 250
-            self.keys += letter.encode(); self.put(letter)
-        self.keys += b"\n"; self.put("\n")
+                self.keys += b"x\x7f"; self.spent += 250
+                if not broken: self.put("x\b \b")
+            self.keys += letter.encode()
+            if not broken: self.put(letter)
+        self.keys += b"\n"
+        if broken: return    # the rest of the line, and its Enter, went nowhere
+        self.put("\n")
         words = command.split(" "); verb, name = words[0], words[1] if len(words) > 1 else None
         self.seen[verb] += 1
         getattr(self, "do_"+verb)(name) if name else getattr(self, "do_"+verb)()
@@ -158,7 +206,8 @@ class Shell:
             self.put(cat.name+(f" is awake, naps {cat.naps}\n" if cat.life else " is asleep\n"))
     def do_report(self):
         for number, name, how in self.reports: self.put(f"{number} {name}: {how}\n")
-        if not self.reports: self.put("no crashes yet\n")
+        if self.note: self.put(f"note: {self.note}\n")
+        elif not self.reports: self.put("no crashes yet\n")
     def do_ls(self): self.put("shell\n", *(f"{name}\n" for name in self.programs))
     def do_ps(self):
         self.put(*(f"{cat.name} is napping\n" for cat in reversed(self.cats) if cat.life))
@@ -209,7 +258,7 @@ command = st.one_of(
     st.builds("{} {}".format, st.sampled_from(["run", "spawn", "spawn"]), st.sampled_from(programs+["nap"])),
     st.sampled_from(["cats", "report", "uptime", "ps", "ls", "kill", "kill", "kill"]))
 step = st.tuples(seconds, command, times, mostly(st.none(), st.tuples(st.integers(0, 12), st.integers(1, 3))),
-                 mostly(st.none(), st.integers(0, 12)))
+                 mostly(st.none(), st.integers(0, 12)), mostly(st.none(), st.tuples(st.integers(0, 12), st.sampled_from(list(BREAKS)))))
 
 # Someone is usually up when the evening starts.
 evenings = st.builds(lambda up, rest: [(0, f"start {cat}", 1, None, None) for cat in up]+rest,
@@ -221,35 +270,38 @@ EVERYTHING = [(wait, command, times, pause, None) for wait, command, times, paus
     (0, "spawn hello", 1, None), (0, "spawn crash", 1, None), (0, "spawn nap", 2, None),    # no room for the last
     (1, "uptime", 1, (2, 1)), (3, "kill", 1, None),    # jobs crash, wait for the line, finish, and are stopped
     (0, "run crash", 9, None), (1023, "pet mochi", 1, None))]    # one report let go, and worn out in a nap
+EVERYTHING += [(1, "uptime", 1, (n+1, 1), None, (n, how)) for n, how in enumerate(BREAKS)]
 RARE = ["worn out by a pat", "worn out in a nap", "jobs wait for the line", "job done", "job crashed",
-        "job stopped", "no room", "old report let go"]
+        "job stopped", "no room", "old report let go", *(f"shell {how}" for how in BREAKS), "shell dies at birth"]
 
 FULL = ", and the keyboard is full"
 
-def evening(shell, library, steps):
+def evening(shell, library, broken_lines, steps):
     """-> the model at the end, and what happened in words"""
-    model, words = Shell(shell, library), []
-    for wait, command, times, pause, slip in steps:
+    model, words = Shell(shell, library, broken_lines), []
+    for wait, command, times, pause, slip, *fall in steps:
+        fall = fall[0] if fall else None
         model.wait(wait)
         if len(model.keys) >= ENOUGH: words.append(f"  wait {wait} s{FULL}"); break
         # A bare kill means the oldest job there is, or else one that isn't there.
         if command == "kill": command = f"kill {min((job[0] for job in model.jobs if job), default=model.last+1)}"
         before, typed = model.breaths, 0
         while typed < times and len(model.keys) < ENOUGH:
-            model.type(command, *((None, None) if typed else (pause, slip))); typed += 1
+            model.type(command, *(() if typed else (pause, slip, fall))); typed += 1
         line = (f"wait {wait} s, " if wait else "")+command+(f" x{typed}" if typed > 1 else "")
         if pause: line += f", pausing {pause[1]} s before letter {pause[0] % len(command)+1}"
+        if fall: line += f", and the shell {fall[1]} before letter {fall[0] % len(command)+1}"
         if slip is not None: line += f", with a typo at letter {slip % len(command)+1}"
-        # Too much typing with no pause at all ends the shell, and that's documented.
         if model.breaths > before: line += f", and {model.breaths-before} s to let the shell catch up"
         if len(model.keys) >= ENOUGH: words.append("  "+line+FULL); break
         words.append("  "+line)
     for command in ("cats", "ps", "report", "uptime", "quit"): model.type(command)
     return model, "\n".join(words)
 
-def main(kitchen, masm, meow, failure=None):
+def main(kitchen, meow, failure=None):
     from mail_lives import assemble
-    shell = recipe(open(masm).read())
+    root = counted(open(os.path.join(here, "..", "MEOW", "curiosity.masm")).read())
+    shell = recipe(root)
     sources = {name: open(f"tests/archive/{name}.masm").read() for name in programs[:3]}
     sources["nap"] = "label 1\nyield\njump 1\n"   # a job that only ends by wearing out
     library = {name: recipe(text) for name, text in sources.items()}
@@ -259,9 +311,20 @@ def main(kitchen, masm, meow, failure=None):
         for name, text in sources.items():
             with open(os.path.join(work, name), "w") as f:
                 f.write(assemble([row for row in text.splitlines() if row and not row.startswith("#")]))
-        subprocess.run([sys.executable, os.path.join(here, "..", "tools", "pack_archive.py"), boot, f"shell={meow}",
+        with open(os.path.join(work, "root.masm"), "w") as f: f.write(root)
+        subprocess.run(["sh", os.path.join(here, "curiosity.sh"), meow, os.path.join(work, "root.masm"), work, *sources], check=True, cwd=os.path.join(here, ".."))
+        broken = fragile(open(os.path.join(here, "..", "MEOW", "shell.masm")).read())
+        with open(os.path.join(work, "fragile.masm"), "w") as f: f.write(broken)
+        with open(os.path.join(work, "shell.meow"), "w") as f:
+            subprocess.run([meow, "-a", os.path.join(work, "fragile.masm")], check=True, stdout=f)
+        lines = recipe(broken)
+        at = next(n for n, row in enumerate(lines) if row[1:] == ("label", "13"))
+        drops = [(n, line) for n, (line, op, _) in enumerate(lines) if op == "drop"]
+        broken_lines = [drops[1][1], next(line for n, line in drops if n > at)]
+        subprocess.run([sys.executable, os.path.join(here, "..", "tools", "pack_archive.py"), boot,
+                        f"curiosity={os.path.join(work, 'curiosity.meow')}", f"shell={os.path.join(work, 'shell.meow')}",
                         *(f"{name}={os.path.join(work, name)}" for name in sources)], check=True, stdout=subprocess.DEVNULL)
-        edges = evening(shell, library, EVERYTHING)[0].seen
+        edges = evening(shell, library, broken_lines, EVERYTHING)[0].seen
         assert all(edges[name] for name in RARE), edges
         @settings(max_examples=int(os.environ.get("SHELL_EXAMPLES", 120)), deadline=None, database=None,
                   derandomize="SHELL_RANDOM" not in os.environ,
@@ -281,7 +344,7 @@ def main(kitchen, masm, meow, failure=None):
         # Nobody types for 100 minutes: fifteen lives wear out, and no old record may be left over.
         @example([*((0, f"start {cat}", 1, None, None) for cat in CATS), (6000, "pet mochi", 1, None, None)])
         def the_screen_says_what_the_model_says(steps):
-            model, words = evening(shell, library, steps)
+            model, words = evening(shell, library, broken_lines, steps)
             with open(keys, "wb") as f: f.write(model.keys)
             try:
                 ran = subprocess.run([kitchen, boot, keys], capture_output=True, timeout=20)

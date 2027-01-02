@@ -1,0 +1,13 @@
+# nap: a job that only naps. Each turn she yields, 500 times, and then she is
+# done: about 8 minutes of one turn a second. Each nap costs 7 instructions,
+# so 500 fit in her 4096 and she ends on her own instead of running out of fuel.
+num 500
+label 1
+yield
+num 1
+sub
+dup
+unless 2
+jump 1
+label 2
+ret

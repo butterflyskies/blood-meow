@@ -1,0 +1,301 @@
+# The console: keys between the UART, root and whoever holds the keyboard.
+# adopt "console". RV64 root only (wait_key, focus).
+#
+# Root keeps the keys the shell hasn't taken yet in a queue of 16, one
+# collection. While it is full, root reads nothing, and keys wait in the UART.
+# The shell takes them one at a time through root, so a new shell gets the
+# ones an old one left.
+#
+# An app in front may be given the keyboard (focus, sys44). Then root reads
+# nothing, and the app reads the UART with key herself. When she ends, root
+# takes the keyboard back and throws away what is waiting in the UART at that
+# moment, up to the first read that finds nothing: it was typed for her. Keys
+# already in the queue were typed for the shell before the app started, and
+# stay hers.
+#
+# If a shell is restarted part way through a line, the rest of that line,
+# up to and including its Enter, is dropped as it comes, so it never runs as a
+# command of its own.
+#
+# A library keeps no globals, so the caller holds the state from console.new
+# and passes it to every call: [queue, the last key taken (-1 for none yet this
+# life: 0 is a real byte, NUL), dropping a line, 1 while an app holds the keyboard]. The flag is not
+# her handle: unless takes only integers.
+
+# → a new console: an empty queue, and the keyboard with root
+label console.new
+vector
+store 0
+load 0
+vector
+append
+load 0
+num 0
+num 1
+sub
+append
+load 0
+num 0
+append
+load 0
+num 0
+append
+load 0
+ret
+
+# console → how many keys are waiting for the shell
+label console.waiting
+num 0
+get
+size
+ret
+
+# console deadline → 1 if a key landed in an empty queue, else 0.
+# Read keys while root has the keyboard and the queue has room: the first
+# waits until the deadline (pass ticks for no wait), the rest only if typed.
+label console.poll
+store 1
+store 0
+load 0
+num 3
+get
+unless poll_start
+num 0
+ret
+label poll_start
+load 0
+num 0
+get
+store 4
+load 4
+size
+num 0
+eq
+store 2
+label poll_more
+load 4
+size
+num 16
+lt
+unless poll_done
+load 1
+wait_key
+dup
+num 1
+add
+unless poll_empty
+store 3
+ticks
+store 1
+# While a line is being dropped a key goes nowhere, and its Enter ends the dropping.
+load 0
+num 2
+get
+unless poll_keep
+load 3
+call enter
+unless poll_more
+load 0
+num 2
+num 0
+put
+jump poll_more
+label poll_keep
+load 4
+load 3
+append
+jump poll_more
+label poll_empty
+drop
+label poll_done
+load 2
+load 4
+size
+num 0
+eq
+num 0
+eq
+eq
+ret
+
+# console → the next key for the shell, or -1 if none is waiting
+label console.take
+store 0
+load 0
+num 0
+get
+store 2
+load 2
+size
+unless take_none
+load 2
+shift
+store 1
+load 0
+num 1
+load 1
+put
+load 1
+ret
+label take_none
+num 0
+num 1
+sub
+ret
+
+# console → 1 if this shell has taken a key
+label console.taken
+num 1
+get
+num 0
+num 1
+sub
+eq
+num 0
+eq
+ret
+
+# console → 1 if the shell took part of a line and not its Enter
+label console.midline
+num 1
+get
+store 0
+load 0
+num 1
+add
+unless midline_no
+load 0
+call enter
+num 0
+eq
+ret
+label midline_no
+num 0
+ret
+
+# console → nothing: a new shell. Drop the rest of a line an old one began,
+# however many lives ago if it hasn't come yet,
+# up to and including its Enter, from the queue now or as it is typed.
+label console.restart_shell
+store 0
+load 0
+num 2
+load 0
+num 2
+get
+load 0
+call console.midline
+add
+num 0
+eq
+num 0
+eq
+put
+load 0
+num 1
+num 0
+num 1
+sub
+put
+label restart_next
+load 0
+num 2
+get
+unless restart_done
+load 0
+call console.waiting
+unless restart_done
+load 0
+load 0
+num 0
+get
+shift
+call put
+drop
+jump restart_next
+label restart_done
+ret
+
+# console app → nothing: give her the keyboard for as long as she runs
+label console.handoff_to
+store 1
+store 0
+load 1
+focus
+unless handoff_refused
+load 0
+num 3
+num 1
+put
+label handoff_refused
+ret
+
+# console → nothing: take the keyboard back from an app that has ended, and
+# drop what was typed for her, up to the first read that finds nothing.
+label console.handoff_back
+store 0
+load 0
+num 3
+get
+unless back_done
+num 0
+focus
+drop
+load 0
+num 3
+num 0
+put
+label back_next
+ticks
+wait_key
+num 1
+add
+unless back_done
+jump back_next
+label back_done
+ret
+
+# console key → 1 if it landed in an empty queue, else 0. While a line is
+# being dropped a key goes nowhere, and its Enter ends the dropping.
+label put
+store 1
+store 0
+load 0
+num 2
+get
+unless put_keep
+load 1
+call enter
+unless put_dropped
+load 0
+num 2
+num 0
+put
+label put_dropped
+num 0
+ret
+label put_keep
+load 0
+call console.waiting
+num 0
+eq
+store 2
+load 0
+num 0
+get
+load 1
+append
+load 2
+ret
+
+# key → 1 for Enter, 10 or 13
+label enter
+store 0
+load 0
+num 10
+eq
+load 0
+num 13
+eq
+add
+ret

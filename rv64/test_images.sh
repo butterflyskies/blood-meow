@@ -30,14 +30,19 @@ for variant in pair swapped; do
     echo "PASS archive $variant: $(head -1 "$expected")"
 done
 
-# The same swap, typed at the prompt. Same kitchen, shell and keys both times.
+# The same swap, typed at the prompt. Same kitchen, Curiosity and keys both times.
 # A cat is awake throughout, and the shell is still there after a crash.
+# Curiosity is two images, root and the shell; the programs it may run are the
+# manifest's and the ones these tests bring.
+sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/c" foreground:counter foreground:crash hello2 \
+    foreground:abcdefghijkl job:nap
+curiosity="curiosity=$work/c/curiosity.meow shell=$work/c/shell.meow"
 printf '%s\n' ls 'run hello' ls 'start mochi' 'run crash' 'run  counter ' 'run hell' 'run hellos' \
     'run shell' run report 'pet mochi' quit > "$work/keys"
 for greeting in butterfly moon; do
     hello=hello
     if [ "$greeting" = moon ]; then hello=hello-alt; fi
-    python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow \
+    python3 tools/pack_archive.py "$work/boot" $curiosity \
         hello="$work/$hello.meow" counter="$work/counter.meow" crash="$work/crash.meow"
     timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" < "$work/keys" > "$work/raw"
     sed '/^@clock/,$d' "$work/raw" > "$work/out"
@@ -46,7 +51,7 @@ for greeting in butterfly moon; do
 done
 
 # A name the prompt can't type must not launch a program whose name it can.
-python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow hello="$work/hello.meow" \
+python3 tools/pack_archive.py "$work/boot" $curiosity hello="$work/hello.meow" \
     hello2="$work/counter.meow" hello_="$work/crash.meow" Hello="$work/crash.meow" \
     abcdefghijkl="$work/counter.meow" abcdefghijklm="$work/crash.meow"
 for name in hello3 hello_ Hello abcdefghijklm 'hello 2' hell; do
@@ -63,18 +68,19 @@ echo 'PASS near names launch nothing'
 # Background jobs, typed as the guest's own clock goes by.
 printf 'label 1\nyield\njump 1\n' > "$work/nap.masm"
 "$work/meow" -a "$work/nap.masm" > "$work/nap.meow"
-python3 tools/pack_archive.py "$work/boot" shell=MEOW/curiosity.meow hello="$work/hello.meow" \
+python3 tools/pack_archive.py "$work/boot" $curiosity hello="$work/hello.meow" \
     hello2="$work/counter.meow" nap="$work/nap.meow"
 timeout 60 python3 -B rv64/type_jobs.py "$work/kitchen.bin" "$work/boot"
 
-# The last number a job can have is the last one kill can read.
-sed '/^# The last job number/{n;s/^num 0$/num 999999998/;}' MEOW/curiosity.masm > "$work/late.masm"
-"$work/meow" -a "$work/late.masm" > "$work/late.meow"
-python3 tools/pack_archive.py "$work/boot" shell="$work/late.meow" hello="$work/hello.meow"
-printf '%s\n' 'spawn hello' 'kill 999999999' 'spawn hello' ps 'run hello' quit |
+# The last job ID root gives, 2^24 - 1, still reads back through kill.
+sed '/^# The next job ID/{n;s/^num 1$/num 16777215/;}' MEOW/curiosity.masm > "$work/late.masm"
+sh rv64/curiosity.sh "$work/meow" "$work/late.masm" "$work/late"
+python3 tools/pack_archive.py "$work/boot" curiosity="$work/late/curiosity.meow" \
+    shell="$work/late/shell.meow" hello="$work/hello.meow"
+printf '%s\n' 'spawn hello' 'kill 16777215' 'spawn hello' ps 'run hello' quit |
     timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" | tr '\r' '\n' |
     sed '/^@clock/,$d; /^ *$/d; /^curiosity> $/d; /^curiosity> /d; 1d' > "$work/out"
-printf '%s\n' 'job 999999999, hello' 'job 999999999, hello stopped' 'that was the last job number' \
+printf '%s\n' 'job 16777215, hello' 'job 16777215, hello stopped' 'that was the last job number' \
     'Hello, butterfly!' 'hello done' 'goodnight!' | diff -u - "$work/out"
 echo 'PASS last job number'
 

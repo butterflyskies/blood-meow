@@ -1,0 +1,31 @@
+# The keyboard belongs to one life: a new life in the same slot doesn't have it.
+num 1
+num 0
+launch
+save 1
+global 1
+focus
+say
+global 1
+kill
+drop
+num 1
+num 0
+launch
+save 2
+global 1
+focus
+say
+global 2
+resume
+say
+global 2
+focus
+say
+global 2
+resume
+say
+num 0
+focus
+say
+ret

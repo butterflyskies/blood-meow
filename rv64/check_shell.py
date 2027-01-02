@@ -1,0 +1,666 @@
+"""Curiosity's shell outside root, on the host build of the kitchen.
+
+The shell is an isolated worker that asks root for every key. These boots check what
+root promises her and what it does when she breaks a promise: keys wait for her
+across a restart, a key that comes just before she sleeps still wakes her, a
+full mailbox can't hold a key back, and the watchdog stops a shell that owes
+root a key but never one that is busy or waiting for an app.
+
+Some boots use the real shell with one line changed to make her crash, and some
+use small shells written here. A small shell's first life does what the test is
+about; every later life takes the keys still waiting, says them and quits, so
+what is left in the queue shows. Some boots use root with a line or two added:
+one says each turn the watchdog counts, as `@turn T STATUS` (2 a request, 3 a
+cut), and `@idle` for a cut while no key waits. The shell's first life is in
+task slot 1, generation 1, so a note about her names generation 1.
+
+usage: check_shell.py HOST_KITCHEN MEOW
+"""
+import os, re, subprocess, sys, tempfile
+here = os.path.dirname(os.path.abspath(__file__))
+top = os.path.join(here, "..")
+TAKE, SLEEP, UPTIME, REPORT, QUIT = 3 << 24, 4 << 24, 7 << 24, 11 << 24, 13 << 24
+ROOT = open(os.path.join(top, "MEOW", "curiosity.masm")).read()
+MANIFEST = open(os.path.join(top, "MEOW", "curiosity-split.toml")).read()
+SHELL = open(os.path.join(top, "MEOW", "shell.masm")).read()
+GREETING = "the kitchen is warm. type help\n"
+
+def edit(text, old, new):
+    assert text.count(old) == 1, f"expected one {old!r}"
+    return text.replace(old, new)
+
+# Root, saying each turn the watchdog counts before it counts it.
+COUNTED = edit(ROOT, "label 20\nstore 3\n", """label 20
+store 3
+global 1
+num 3
+get
+unless 204
+text "@turn "
+show
+global 1
+num 5
+get
+num 1
+add
+show
+text " "
+show
+load 3
+say
+jump 205
+label 204
+load 3
+num 3
+eq
+unless 205
+text "@idle"
+say
+label 205
+""")
+# Root that fills each new shell's mailbox with a 7 before her first turn.
+MAIL = edit(ROOT, "call admit.role_shell\ncall 229\nstore 1\n",
+            "call admit.role_shell\ncall 229\nstore 1\nnum 0\nnum 1\nload 1\nendpoint\ngrant\nnum 1\nnum 7\npost\ndrop\n")
+
+# Root that says the cats' naps, added up, at each new second, and ends the boot after 12.
+NAPS = edit(ROOT, "label 123\n", """label 123
+text "@naps "
+show
+global 0
+num 0
+get
+num 2
+get
+global 0
+num 1
+get
+num 2
+get
+add
+global 0
+num 2
+get
+num 2
+get
+add
+say
+global 6
+num 12
+eq
+unless 227
+ret
+label 227
+""")
+def parked(n, reserved=0):
+    """Root that starts n isolated workers at boot and never runs them, in the places the keeper
+    and the file server will have, and counts them as root will count those two, with reserved
+    more: a slot held for a file server that isn't running."""
+    return edit(ROOT, "images\nnum 2\nlt\nunless 7\n",
+                "num 3\nnum 0\nlaunch\ndrop\n" * n + f"global 3\nnum 6\nnum {n+reserved}\nput\n" + "images\nnum 2\nlt\nunless 7\n")
+# 1 is an empty read for the host kitchen: the next read that doesn't wait finds no key.
+# Root's read of a typed line ends at one, and its last read before it starts an app at
+# another, so the app's own keys come after START.
+EMPTY = b"\1"
+START = b"run alleycat\n" + EMPTY * 2
+# An app with the keyboard who reads one key, says it, and ends.
+ONE_KEY = "drop\nlabel 1\nkey\ndup\nnum 1\nadd\nunless 2\nsay\nret\nlabel 2\ndrop\njump 1\n"
+# An app with the keyboard who crashes before she reads anything.
+FALLS = "drop\ndrop\nret\n"
+
+HELP = 'text "uptime       how long'
+def help_crashes(): return edit(SHELL, HELP, "drop\n" + HELP)   # help on an empty stack
+def key_crashes(byte):
+    """The real shell, crashing as she takes that key, before she shows it."""
+    return edit(SHELL, "label 13\n", f"label 13\nload 0\nnum {byte+1}\neq\nunless 14\ndrop\nlabel 14\n")
+def second_life_falls(shell):
+    """That shell, except that a life after the first wakes mochi if she is asleep and then
+    crashes at once, before she takes a key. So the second life falls and the third goes on."""
+    return edit(shell, "drop\nstore 3\nvector\nstore 6\n", f"""drop
+store 3
+load 3
+unless early_go
+num {6 << 24}
+yield_value
+unless early_fall
+jump early_go
+label early_fall
+num {(6 << 24) + 1}
+yield_value
+drop
+drop
+label early_go
+vector
+store 6
+""")
+def tweak(manifest, role, field, value):
+    """The manifest with one field of one role changed."""
+    stanza = re.search(rf"\[role\.{role}\]\n.*?(?=\n\n|\Z)", manifest, re.S)[0]
+    assert re.search(rf"^{field} = ", stanza, re.M), (role, field)
+    changed = re.sub(rf"^{field} = .*$", f"{field} = {value}", stanza, count=1, flags=re.M)
+    return manifest.replace(stanza, changed)
+# Root's turns between real waits: it checks its count before every turn it gives.
+PEAK = 64
+# Root that says the status of each turn an app in front has.
+FRONT = edit(ROOT, "load 5\nresume\n# 1 she yielded", 'load 5\nresume\ndup\ntext "@front "\nshow\nsay\n# 1 she yielded')
+def swapped(manifest):
+    """The manifest with its job and foreground roles in the other order."""
+    job = re.search(r"\[role\.job\]\n.*?\n\n", manifest, re.S)[0]
+    front = re.search(r"\[role\.foreground\]\n.*?\n\n", manifest, re.S)[0]
+    return manifest.replace(job, "\0").replace(front, job).replace("\0", front)
+def first_life_spins():
+    """The real shell, except that her first life finds no key and then never asks again."""
+    return edit(SHELL, "store 3\nvector\nstore 6\n",
+                f"store 3\nload 3\nunless 15\njump 16\nlabel 15\nnum {TAKE}\nyield_value\ndrop\nlabel 17\njump 17\nlabel 16\nvector\nstore 6\n")
+
+def small(first):
+    return "\n".join(["drop", "store 7", "load 7", "unless first",
+                      "label drain", f"num {TAKE}", "yield_value", "dup", "num 1", "add", "unless done", "say", "jump drain",
+                      "label done", "drop", 'text "drained"', "say", f"num {QUIT}", "yield_value", "ret",
+                      "label first", *first, "ret"]) + "\n"
+def spin(n, name):
+    """n times round, at 8 instructions a time, labels and jumps included."""
+    return [f"num {n}", "store 0", f"label {name}", "load 0", "num 1", "sub", "dup", "store 0",
+            f"unless {name}_end", f"jump {name}", f"label {name}_end"]
+# Her first take comes before root has read any key, so it finds none.
+NOTHING_YET = [f"num {TAKE}", "yield_value", "drop"]
+# 600 times round is about 4,800 instructions: one cut, and root reads the keys then.
+CUT_ONCE = NOTHING_YET + spin(600, "once")
+
+class Kitchen:
+    def __init__(self, kitchen, meow, work):
+        self.kitchen, self.meow, self.work, self.built = kitchen, meow, work, {}
+        self.hello = self.assemble("hello", open(os.path.join(top, "tests", "archive", "hello.masm")).read())
+        self.nap = self.assemble("nap", "label 1\nyield\njump 1\n")
+        # A background job that tries to read two keys on her first turn.
+        self.thief = self.assemble("thief", "drop\nkey\nsay\nkey\nsay\nlabel 1\nyield\njump 1\n")
+
+    def assemble(self, name, text):
+        path = os.path.join(self.work, name)
+        with open(path + ".masm", "w") as f: f.write(text)
+        with open(path + ".meow", "wb") as f: subprocess.run([self.meow, "-a", path + ".masm"], stdout=f, check=True)
+        return path + ".meow"
+
+    def root(self, text, manifest=None):
+        """Root from that source, with the admit table from that manifest (text, by default the real
+        one), as rv64/curiosity.sh builds it."""
+        if (text, manifest) not in self.built:
+            out = os.path.join(self.work, f"root{len(self.built)}")
+            with open(out + ".masm", "w") as f: f.write(text)
+            env = dict(os.environ)
+            if manifest is not None:
+                with open(out + ".toml", "w") as f: f.write(manifest)
+                env["MANIFEST"] = out + ".toml"
+            subprocess.run(["sh", "rv64/curiosity.sh", self.meow, out + ".masm", out, "nap", "job:thief", "foreground:short"], check=True, cwd=top, env=env)
+            self.built[text, manifest] = os.path.join(out, "curiosity.meow")
+        return self.built[text, manifest]
+
+    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n", env=None, nap=None):
+        """-> (what the screen says, root's instructions), or None if it never ends. The archive is
+        root, the shell, hello, nap, thief (a job that reads keys), alleycat, the one program
+        the manifest gives the keyboard, and short, a program in front without it: those two
+        are whatever the test needs."""
+        name = f"boot{len(os.listdir(self.work))}"
+        shell = self.assemble(name + "-shell", shell)
+        boot, typed = os.path.join(self.work, name), os.path.join(self.work, name + ".keys")
+        with open(typed, "wb") as f: f.write(keys)
+        subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={self.root(root, manifest)}", f"shell={shell}",
+                        f"hello={self.hello}", f"nap={nap or self.nap}", f"thief={self.thief}",
+                        f"alleycat={self.assemble(name + '-alleycat', alleycat)}",
+                        f"short={self.assemble(name + '-short', short)}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+        try:
+            ran = subprocess.run([self.kitchen, boot, typed], capture_output=True, timeout=timeout,
+                                 env={**os.environ, "HOST_KITCHEN_ROOT": "1", **(env or {})})
+        except subprocess.TimeoutExpired: return None
+        assert ran.returncode == 0, f"exit {ran.returncode}: {ran.stdout.decode(errors='replace')[-400:]!r}"
+        # The most turns root gave between two real waits, for tests that bound it.
+        self.peak = int(re.search(r"@turns:(\d+)", ran.stderr.decode())[1])
+        return ran.stdout.decode(), int(re.search(r"@root:(\d+)", ran.stderr.decode())[1])
+
+def turns(screen):
+    """[(T, status)] for each turn the watchdog counted. Root may say one in the middle of a line."""
+    return [(int(t), int(s)) for t, s in re.findall(r"@turn (\d+) (\d)\n", screen)]
+def without_turns(screen): return re.sub(r"@turn \d+ \d\n", "", screen)
+STOPPED = "watchdog stopped shell, generation 1\n"
+KEPT = "97\n98\n10\n99\ndrained\n"
+def stopped(screen):
+    """The turns counted before the watchdog's note, and the screen after it."""
+    if STOPPED not in screen: return None, ""
+    before, after = screen.split(STOPPED, 1)
+    return turns(before), without_turns(after)
+
+def check(what, ok, screen):
+    if not ok: raise AssertionError(f"{what}; the screen says:\n{screen[-1500:]}")
+    print(f"PASS shell: {what}")
+
+def crashed(screen): return re.search(r"shell crashed! shell:line \d+ \(drop\): pop from empty list\n"
+                                      r"everyone else is fine\. crash report \d+\n", screen)
+
+def sizes(meow, work):
+    """Instructions and text bytes as the loader counts them: a line each, a text's bytes and its end."""
+    def count(path):
+        code = text = 0
+        for line in subprocess.run([meow, "-d", path], capture_output=True, text=True, check=True).stdout.splitlines():
+            if not line.strip(): continue
+            code += 1
+            if line.startswith("text "): text += len(__import__("json").loads(line[5:]).encode()) + 1
+        assert code <= 2048 and text <= 4096, (path, code, text)
+        return f"{code} / 2048 instructions, {text} / 4096 text bytes"
+    plain = os.path.join(work, "plain")
+    subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", plain], check=True, cwd=top)
+    for what in "curiosity", "shell":
+        print(f"SIZE {'root' if what == 'curiosity' else what}: {count(os.path.join(plain, what + '.meow'))}")
+    # The archive holds every image, and pack_archive refuses one past 65,536 bytes: what root and
+    # the shell leave is all the programs get.
+    boot = os.path.join(plain, "boot")
+    subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={plain}/curiosity.meow",
+                    f"shell={plain}/shell.meow"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+    used = os.path.getsize(boot)
+    assert used <= 65536, used
+    print(f"SIZE archive of root and shell: {used} / 65536 bytes, {65536-used} free for programs")
+
+def main(kitchen, meow):
+    with tempfile.TemporaryDirectory() as work:
+        k = Kitchen(kitchen, meow, work)
+        sizes(meow, work)
+
+        # The same evening as rv64/test.sh, on the host kitchen.
+        with open(os.path.join(top, "tests", "curiosity.keys"), "rb") as f: keys = f.read()
+        screen, _ = k.boot(SHELL, keys)
+        with open(os.path.join(top, "tests", "curiosity.expected")) as f: want = f.read()
+        check("tests/curiosity.keys says curiosity.expected", re.sub(r"(naps|up) \d+", r"\1 N", screen) == want, screen)
+
+        # A crash is kept in Fond and in the report, a new shell comes, and the cats nap on.
+        screen, _ = k.boot(help_crashes(), b"start mochi\n\0\0cats\nhelp\n\0\0cats\nreport\nquit\n")
+        naps = [int(n) for n in re.findall(r"mochi is awake, naps (\d+)", screen)]
+        line = re.search(r"shell crashed! (shell:line \d+ \(drop\): pop from empty list)\n"
+                         r"everyone else is fine\. crash report 1\ncuriosity> cats\n", screen)
+        check("a crashed shell is kept, a new one starts, and the cats nap on",
+              line and len(naps) == 2 and naps[1] > naps[0] and f"\n1 shell: {line[1]}\n" in screen
+              and screen.count(GREETING) == 1 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+
+        # Lost wakeup: she finds no key, is cut before she asks to sleep, and the key
+        # comes in that gap. Asking to sleep then wakes her at once: no second passes,
+        # and there is no second key to wait for.
+        lost = small(CUT_ONCE + [f"num {UPTIME}", "yield_value", "store 1", f"num {SLEEP+1}", "yield_value", "drop",
+                                 f"num {UPTIME}", "yield_value", "load 1", "sub", "say",
+                                 f"num {TAKE}", "yield_value", "say", f"num {QUIT}", "yield_value"])
+        screen, _ = k.boot(lost, b"k")
+        check("a key that comes between finding none and asking to sleep wakes her at once", screen == "0\n107\n", screen)
+
+        # Two keys before she asks to sleep: one wakeup, both keys, in order, once each.
+        pair = small(CUT_ONCE + [f"num {SLEEP+1}", "yield_value", "drop", *[f"num {TAKE}", "yield_value", "say"] * 3,
+                                 f"num {QUIT}", "yield_value"])
+        screen, _ = k.boot(pair, b"ab")
+        check("two keys behind one wakeup, in order, once each, and no third", screen == "97\n98\n-1\n", screen)
+
+        # A full mailbox: root put a 7 in it. One key comes, and then nobody types
+        # for a long time. The key is delivered, the 7 is still there, and what root
+        # does while it waits grows only with the seconds, exactly as with the mailbox empty.
+        mail = small([f"num {TAKE}", "yield_value", "drop", f"num {SLEEP+1}", "yield_value", "drop",
+                      f"num {TAKE}", "yield_value", "say", "take", "unless nomail", "say", "label nomail",
+                      "label more", f"num {TAKE}", "yield_value", "dup", "num 1", "add", "unless asleep", "say",
+                      f"num {QUIT}", "yield_value", "label asleep", "drop", f"num {SLEEP+1}", "yield_value", "drop", "jump more"])
+        per = {}
+        for root, said in (MAIL, "107\n7\n113\n"), (ROOT, "107\n113\n"):
+            counts = []
+            for quiet in 10, 1010:
+                screen, count = k.boot(mail, b"k" + b"\0" * quiet + b"q", root=root)
+                check(f"the key comes, {'with her mailbox full' if root == MAIL else 'with it empty'}, {quiet} s before the next",
+                      screen == said, screen)
+                counts.append(count)
+            per[root] = (counts[1] - counts[0]) / 1000
+        check(f"root doesn't spin on a full mailbox: {per[MAIL]:g} instructions a quiet second, as with it empty",
+              per[MAIL] == per[ROOT], "")
+
+        # The watchdog. (a) A report of six records with a key already waiting is well
+        # inside 64 turns, and the key is taken after.
+        screen, _ = k.boot(SHELL, b"start mochi\ncrash mochi\n" * 6 + b"\0report\ncats\nquit\n", root=COUNTED)
+        most, clean = max(t for t, _ in turns(screen)), without_turns(screen)
+        check(f"(a) a six-record report with a key waiting: the key is taken at turn {most}",
+              "watchdog" not in screen and most < 64 and len(re.findall(r"^\d+ mochi: line", clean, re.M)) == 6
+              and "curiosity> report\n1 mochi" in clean and "curiosity> cats\nmiso is asleep\n" in clean, screen)
+
+        # (b, c) A shell that never asks again. Cuts before a key don't count; with
+        # one waiting she is stopped after exactly 8 cuts, and the keys go to the next shell in order.
+        spinner = small(NOTHING_YET + ["label forever", "jump forever"])
+        for quiet in 5, 0:
+            screen, _ = k.boot(spinner, b"\0" * quiet + b"ab\nc", root=COUNTED)
+            seen, after = stopped(screen)
+            check(f"({'b' if quiet else 'c'}) {screen.count('@idle')} cuts with no key, then stopped after 8 with one, "
+                  "the keys kept for the next shell",
+                  screen.count("@idle") > quiet and seen == [(t, 3) for t in range(1, 9)] and after == KEPT, screen)
+
+        # Healthy: seven cuts with the key waiting, then she takes it. Not stopped.
+        healthy = small(CUT_ONCE + spin(3520, "busy") + [f"num {TAKE}", "yield_value", "say", f"num {QUIT}", "yield_value"])
+        screen, _ = k.boot(healthy, b"k", root=COUNTED)
+        check("seven cuts with a key waiting, then a take: not stopped",
+              turns(screen) == [(t, 3) for t in range(1, 8)] + [(8, 2)] and screen.endswith("107\n"), screen)
+
+        # (d) Asking for report line 1 forever is stopped at her 64th turn without a take.
+        asker = small(NOTHING_YET + ["label ask", f"num {REPORT+1}", "yield_value", "drop", "jump ask"])
+        screen, _ = k.boot(asker, b"ab\nc", root=COUNTED)
+        seen, after = stopped(screen)
+        check("(d) report 1 forever: stopped at turn 64, and the note names her generation",
+              seen == [(t, 2) for t in range(1, 65)] and after == KEPT, screen)
+
+        # (e) Seven cuts and a request, over and over: never 8 cuts in a row, and
+        # stopped at turn 64 anyway, not at 512. The key lands at her first cut, so
+        # her first request is turn 7, and then every eighth.
+        cutter = small(NOTHING_YET + ["label again", *spin(3800, "cuts"), f"num {UPTIME}", "yield_value", "drop", "jump again"])
+        screen, _ = k.boot(cutter, b"ab\nc", root=COUNTED)
+        (seen, after), row, longest = stopped(screen), 0, 0
+        for _, status in seen or []:
+            row = row + 1 if status == 3 else 0
+            longest = max(longest, row)
+        check(f"(e) seven cuts and a request: stopped at turn {seen[-1][0]}, at most {longest} cuts in a row",
+              [t for t, _ in seen] == list(range(1, 65)) and longest == 7 and seen.count((15, 2)) == 1 and after == KEPT, screen)
+
+        # (f) A plain yield can't be answered. Root stays up, notes it, and the next shell gets the keys.
+        yielder = small(CUT_ONCE + ["yield"])
+        screen, _ = k.boot(yielder, b"ab\nc")
+        check("(f) a plain yield is a protocol error: noted, restarted, keys kept",
+              screen.endswith("shell protocol error, generation 1\n" + KEPT), screen)
+
+        # A crash keeps the queue too.
+        screen, _ = k.boot(small(CUT_ONCE + ["drop"]), b"ab\nc")
+        check("a crash keeps the keys for the next shell, in order", crashed(screen) and screen.endswith(KEPT), screen)
+
+        # Hung: the real shell, whose first life never asks again. Root stops her, the note
+        # names the life it stopped, and hello still gets job 1.
+        screen, _ = k.boot(first_life_spins(), b"spawn hello\nps\nreport\nquit\n")
+        check("a hung shell is restarted; the note names generation 1, and hello is still job 1",
+              screen == "watchdog stopped shell, generation 1\ncuriosity> spawn hello\njob 1, hello\n"
+                        "curiosity> ps\njob 1, hello\ncuriosity> report\nnote: watchdog stopped shell, generation 1\n"
+                        "curiosity> quit\ngoodnight!\n", screen)
+
+        # Not hung: while an app runs in front, root never resumes her, so no turn counts.
+        # Her request to run it is turn 1 with `cats` waiting, and taking the c is turn 2.
+        screen, _ = k.boot(SHELL, b"run nap\ncats\nquit\n", root=COUNTED)
+        check("waiting for an app in front is never hung, however long it runs",
+              "watchdog" not in screen and "\n@turn 1 2\nnap crashed!" in screen
+              and "crash report 1\ncuriosity> @turn 2 2\n" in screen and re.search(r"nap crashed! nap:line \d+ \(\w+\): worker out of fuel\n.*\ncuriosity> cats\n", without_turns(screen)), screen)
+
+        # The split is live: a job runs on through a shell crash, and the new shell
+        # still sees it by the same ID and can stop it.
+        screen, _ = k.boot(help_crashes(), b"spawn nap\n\0help\n\0\0ps\nkill 1\nps\nquit\n")
+        check("a job outlives a shell crash: the new shell's ps lists job 1, and kill 1 stops it",
+              crashed(screen) and "curiosity> ps\njob 1, nap\ncuriosity> kill 1\njob 1, nap stopped\ncuriosity> ps\ncuriosity> quit\n"
+              in screen.replace("\r           \r", "").replace("curiosity> curiosity> ", "curiosity> "), screen)
+
+        # Root's room for jobs comes from the manifest. A copy of it in a scratch directory goes
+        # 3, 2, 3, built the usual way into the same directory each time: with two a third is
+        # refused though slots are free, and the refusal says two.
+        manifest, out = os.path.join(work, "split.toml"), os.path.join(work, "incremental")
+        def spawn3(count):
+            with open(manifest, "w") as f: f.write(edit(MANIFEST, "[role.job]\ncount = 3\n", f"[role.job]\ncount = {count}\n"))
+            subprocess.run(["sh", "rv64/curiosity.sh", k.meow, "MEOW/curiosity.masm", out, "nap"], check=True, cwd=top,
+                           env={**os.environ, "MANIFEST": manifest})
+            boot = os.path.join(work, f"jobs{count}")
+            subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={out}/curiosity.meow",
+                            f"shell={out}/shell.meow", f"nap={k.nap}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+            with open(boot + ".keys", "wb") as f: f.write(b"spawn nap\n" * 4 + b"quit\n")
+            return subprocess.run([k.kitchen, boot, boot + ".keys"], capture_output=True, timeout=20).stdout.decode()
+        counts = [spawn3(n) for n in (3, 2, 3)]
+        check("job count 3, 2, 3 in one build directory: the third spawn is refused only at 2, and the refusal says how many",
+              counts[0] == counts[2] and "job 3, nap\ncuriosity> spawn nap\nthree jobs is all i can watch\n" in counts[0]
+              and "job 2, nap\ncuriosity> spawn nap\ntwo jobs is all i can watch\n" in counts[1] and "job 3" not in counts[1],
+              "\n".join(counts))
+
+        # The keyboard. (1) `a` is typed for an app that has it, then `b` after she ends:
+        # she sees only a, and the shell only b. (c) The same with help at the new prompt.
+        screen, _ = k.boot(SHELL, START + b"a" + EMPTY + b"b\nquit\n", alleycat=ONE_KEY)
+        check("(1) a key typed for the app is hers, and the next is the shell's",
+              screen == GREETING + "curiosity> run alleycat\n97\ncuriosity> b\ni don't know that one. try help\n"
+                        "curiosity> quit\ngoodnight!\n", screen)
+        screen, _ = k.boot(SHELL, START + b"a" + EMPTY + b"help\nquit\n", alleycat=ONE_KEY)
+        check("(c) she takes a and ends with nothing waiting: help at the new prompt runs",
+              screen.startswith(GREETING + "curiosity> run alleycat\n97\ncuriosity> help\nuptime       how long")
+              and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+        # (a, a2) What was typed for her and is still waiting when she crashes is dropped,
+        # up to the first read that finds nothing. (b) What was typed before she started is the shell's.
+        falls = "alleycat crashed! alleycat:line 2 (drop): pop from empty list\neveryone else is fine. crash report 1\n"
+        for name, typed in ("a", b"quit\n"), ("a2", b"quit\nquit\n"):
+            screen, _ = k.boot(SHELL, START + typed + EMPTY + b"uptime\nquit\n", alleycat=FALLS)
+            check(f"({name}) {typed!r} typed for an app that crashes is dropped, and Curiosity doesn't quit",
+                  screen == GREETING + "curiosity> run alleycat\n" + falls + "curiosity> uptime\nup 0 seconds\n"
+                            "curiosity> quit\ngoodnight!\n", screen)
+        screen, _ = k.boot(SHELL, b"run alleycat\nquit\n" + EMPTY + b"uptime\n", alleycat=FALLS)
+        check("(b) quit typed before the app started is the shell's, and Curiosity quits",
+              screen == GREETING + "curiosity> run alleycat\n" + falls + "curiosity> quit\ngoodnight!\n", screen)
+        # A program without the keyboard: root reads on for the shell while it runs, more than
+        # the queue holds, and the lines run after it, in order, none lost.
+        screen, _ = k.boot(SHELL, b"run hello\nhelp\nuptime\nquit\n")
+        check("a burst past a program without the keyboard runs after it, in order",
+              screen.startswith(GREETING + "curiosity> run hello\nHello, butterfly!\nhello done\ncuriosity> help\nuptime       how long")
+              and screen.endswith("curiosity> uptime\nup 0 seconds\ncuriosity> quit\ngoodnight!\n") and screen.count("curiosity> ") == 4, screen)
+        # (3) A job without the keyboard reads nothing, and the shell still gets a and b. Root
+        # wipes the prompt around the job's turn, as for any job.
+        thief = small([f"num {(1 << 24) + 4}", "yield_value", "drop", f"num {SLEEP+1}", "yield_value", "drop",
+                       *[f"num {TAKE}", "yield_value", "say"] * 2, f"num {QUIT}", "yield_value"])
+        screen, _ = k.boot(thief, b"\0ab")
+        check("(3) a job without the keyboard gets no key, and takes none from the shell",
+              screen == "\r           \r-1\n-1\ncuriosity> 97\n98\n", screen)
+
+        # The shell keeps crashing before she takes a key. After 3 lives root stops starting
+        # her, says so, and the cats nap on without her. Each life asks for mochi first.
+        early = f"drop\ndrop\nnum {(6 << 24) + 1}\nyield_value\ndrop\ndrop\ndrop\ndrop\nret\n"
+        screen, _ = k.boot(early, b"", root=NAPS)
+        naps = [int(n) for n in re.findall(r"^@naps (\d+)$", screen, re.M)]
+        check("three early crashes, then no more shells; the cats nap on",
+              screen.count("shell crashed!") == 3 and screen.count("shell gave up after 3 early crashes\n") == 1
+              and screen.index("shell gave up") > screen.rindex("shell crashed!") and len(naps) == 12
+              and naps == sorted(naps) and naps[-1] > naps[0], screen)
+
+        # Room for a new shell. Two parked workers stand for the keeper and the file server, so with
+        # three cats, three jobs, the shell and seven kept reports all 16 crash records are in use.
+        # Her crash keeps an eighth; root lets the oldest report go before it starts her again.
+        fill = b"start miso\nstart tofu\nspawn nap\nspawn nap\nspawn nap\n" + b"start mochi\ncrash mochi\n" * 7 + b"start mochi\n"
+        screen, _ = k.boot(help_crashes(), fill + b"help\nreport\nquit\n", root=parked(2))
+        kept = re.findall(r"^(\d+) (\w+): ", screen.split("curiosity> report\n")[-1], re.M)
+        check("at 16 of 16 records, the oldest report makes way for the new shell",
+              crashed(screen) and "no room" not in screen
+              and kept == [(str(n), "mochi") for n in range(2, 8)] + [("8", "shell")], screen)
+        # Eight reports, then the watchdog stops two shells and a third crashes. Each new shell
+        # first takes an Enter, so none dies early. The last note names the second stop, and the
+        # crash list moves from 1-8 to 2-9 only on the crash.
+        hangs_and_falls = edit(edit(SHELL, HELP, "label hang\njump hang\n" + HELP), 'text "up "\n', 'text "boom"\nfail\n')
+        screen, _ = k.boot(hangs_and_falls, b"start mochi\ncrash mochi\n" * 8
+                           + b"help\n\nhelp\n\nreport\nuptime\n\nreport\nquit\n")
+        first, last = (re.sub(r"(?m)^(\d+ \w+: ).*$", r"\1", part.split("curiosity> ", 1)[0])
+                       for part in screen.split("curiosity> report\n")[1:3])
+        check("at 8 reports: two watchdog stops keep 1-8 and the note names the second; a crash moves them to 2-9",
+              len(re.findall(r"^watchdog stopped shell, generation ", screen, re.M)) == 2 and "shell crashed! shell:line" in screen
+              and first == "".join(f"{n} mochi: \n" for n in range(1, 9)) + "note: watchdog stopped shell, generation 2\n"
+              and last == "".join(f"{n} mochi: \n" for n in range(2, 9)) + "9 shell: \nnote: watchdog stopped shell, generation 2\n",
+              screen)
+        # No slot for her: three cats, three jobs, four parked workers and a slot held for the file
+        # server fill the eleven once she is gone. Root doesn't launch (the runtime would fault
+        # root), says so once, and starts her again the second a job wears out and frees a slot.
+        screen, _ = k.boot(help_crashes(), b"start miso\nstart tofu\nstart mochi\n" + b"spawn nap\n" * 3 + b"help\nps\nquit\n",
+                           root=parked(4, 1))
+        after = screen.split("no room to restart shell\n", 1)[-1]
+        check("no slot for her: noted once, a different note, and she comes back when a job frees one",
+              screen.count("no room to restart shell\n") == 1 and "gave up" not in screen
+              and "nap crashed! nap:line" in after and "curiosity> ps\nmiso is napping\ntofu is napping\nmochi is napping\n" in after
+              and after.endswith("curiosity> quit\ngoodnight!\n"), screen)
+
+        # (4) The keyboard belongs to a life, not a slot: tests/focus.masm gives it to one life,
+        # ends her, and starts another in her slot, who reads nothing until it is hers.
+        reader = k.assemble("reader", "drop\nkey\nsay\nyield\nkey\nsay\nret\n")
+        focus, boot = k.assemble("focus-root", open(os.path.join(top, "tests", "focus.masm")).read()), os.path.join(work, "focus")
+        subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"root={focus}", f"reader={reader}"],
+                       check=True, cwd=top, stdout=subprocess.DEVNULL)
+        with open(boot + ".keys", "wb") as f: f.write(b"x")
+        screen = subprocess.run([kitchen, boot, boot + ".keys"], capture_output=True, timeout=20).stdout.decode()
+        check("(4) the next life in a slot has no keyboard until root gives it to her", screen == "1\n0\n-1\n1\n1\n120\n0\n1\n", screen)
+
+        # Role numbers come from the manifest: with job and foreground the other way round,
+        # Curiosity behaves the same.
+        keys = b"spawn hello\nrun hello\nps\nspawn nap\nspawn nap\nspawn nap\nquit\n"
+        same, _ = k.boot(SHELL, keys)
+        other = swapped(MANIFEST)
+        assert other != MANIFEST and other.index("[role.foreground]") < other.index("[role.job]")
+        screen, _ = k.boot(SHELL, keys, manifest=other)
+        check("job and foreground swapped in the manifest: the same screen", screen == same and "job 1, hello\n" in same, screen)
+        # Every child gets her role's limits: a life of 1 ends hello at once, as a job and in front.
+        short = MANIFEST.replace("[role.job]\ncount = 3\nlifetime = 4096", "[role.job]\ncount = 3\nlifetime = 1")
+        short = short.replace("[role.foreground]\ncount = 1\nlifetime = 4096", "[role.foreground]\ncount = 1\nlifetime = 1")
+        assert short.count("lifetime = 1\n") == 2
+        screen, _ = k.boot(SHELL, b"spawn hello\n\0\0run hello\nquit\n", manifest=short)
+        check("a lifetime of 1 from the manifest ends hello at once, spawned and run",
+              len(re.findall(r"hello crashed! hello:line \d+ \(\w+\): worker out of fuel\n", screen)) == 2
+              and "Hello, butterfly" not in screen, screen)
+
+        # A take on her last allowed turn is the progress the watchdog waits for.
+        for asks, want in (62, "107\n"), (63, "107\n"), (64, STOPPED):
+            screen, _ = k.boot(small(CUT_ONCE + [f"num {UPTIME}", "yield_value", "drop"] * asks
+                                     + [f"num {TAKE}", "yield_value", "say", f"num {QUIT}", "yield_value"]), b"k")
+            check(f"{asks} requests with a key waiting, then a take: {'stopped' if want == STOPPED else 'she gets it'}",
+                  screen.startswith(want), screen)
+
+        # 600 pats typed with a gap every 8 bytes, as keys come from a person: every one answered.
+        pats = b"pet mochi\n" * 600
+        screen, _ = k.boot(SHELL, b"start mochi\n" + EMPTY.join(pats[n:n+8] for n in range(0, len(pats), 8)) + b"cats\nquit\n")
+        check(f"600 pats with a gap every 8 bytes: 600 answers, at most {k.peak} turns between root's waits",
+              k.peak <= PEAK and
+              screen.count("curiosity> pet mochi\nmochi: prrr\n") + screen.count("pet her now\n") == 600
+              and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
+        # 200 run nap typed ahead: each runs her whole life in front, and root's loop there
+        # reaches a real wait often enough that the kitchen keeps refilling it.
+        screen, _ = k.boot(SHELL, b"run nap\n" * 200 + b"quit\n", timeout=120)
+        check("200 run nap typed ahead: all 200 run to the end, and the prompt is still there",
+              screen.count("nap crashed! nap:line") == 200 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
+        # Short apps in front, each ending at her 63rd turn, typed ahead: root's count of turns
+        # since it last waited belongs to root and goes on from one app to the next.
+        short = "drop\nnum 62\nstore 0\nlabel 1\nload 0\nunless 2\nload 0\nnum 1\nsub\nstore 0\nyield\njump 1\nlabel 2\nret\n"
+        screen, _ = k.boot(SHELL, b"run short\n" * 300 + b"quit\n", short=short, timeout=120)
+        check(f"300 apps of 63 turns typed ahead: root never runs out, at most {k.peak} turns between its waits",
+              k.peak <= PEAK and screen.count("curiosity> run short\n") == 300 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
+        # A cut at her quantum is not a fault. At the defaults, a quantum and a life of 4096,
+        # a spinning app is cut once, and her next resume is out of fuel: no instruction of hers
+        # runs between. Then the prompt goes on.
+        screen, _ = k.boot(SHELL, b"run short\nhelp\nquit\n", root=FRONT, short="label loop\njump loop\n")
+        check("a spinning app in front: one cut, then out of fuel, then help works",
+              re.findall(r"@front (-?\d+)\n", screen) == ["3", "-1"]
+              and re.search(r"short crashed! short:line \d+ \(\w+\): worker out of fuel\n", screen)
+              and "curiosity> help\nuptime       how long" in screen and screen.endswith("goodnight!\n"), screen)
+        # A quantum of 1 cuts every instruction: hello still finishes, in front, and as a job (a job has
+        # one turn a second, so hers take twenty seconds), and a cat naps.
+        for role, keys, want in (("foreground", b"run hello\nquit\n", "Hello, butterfly!\nhello done\n"),
+                                 ("job", b"spawn hello\n" + b"\0" * 20 + b"quit\n", "job 1, hello is done\n"),
+                                 ("cat", b"start mochi\n\0\0pet mochi\ncats\nquit\n", "mochi: prrr\n")):
+            screen, _ = k.boot(SHELL, keys, manifest=tweak(MANIFEST, role, "quantum", 1))
+            check(f"{role} with a quantum of 1: cut at every instruction, and no fault",
+                  want in screen and "crashed!" not in screen and screen.endswith("goodnight!\n"), screen)
+        # A cat cut at every instruction: each pat takes many turns, and root still waits at 64.
+        screen, _ = k.boot(SHELL, b"start mochi\n" + b"pet mochi\n" * 6 + b"quit\n", manifest=tweak(MANIFEST, "cat", "quantum", 1))
+        check(f"six pats for a cat with a quantum of 1: at most {k.peak} turns between root's waits",
+              k.peak <= PEAK and screen.count("mochi: prrr\n") == 6, screen)
+        # Miso asked to crash, with a quantum of 1 or 2: her turn runs on through its cuts to her
+        # crash, so it's in the report at once, pause or no pause, and root still waits at 64.
+        for quantum in 1, 2:
+            for pause in b"", b"\0":
+                screen, _ = k.boot(SHELL, b"start miso\ncrash miso\n" + pause + b"pet miso\ncats\nreport\nquit\n",
+                                   manifest=tweak(MANIFEST, "cat", "quantum", quantum))
+                check(f"crash miso at quantum {quantum}{' after a pause' if pause else ''}: the crash is reported, "
+                      f"pet finds her asleep, at most {k.peak} turns between root's waits",
+                      k.peak <= PEAK and "curiosity> crash miso\nmiso crashed! line " in screen
+                      and "curiosity> pet miso\nfast asleep. start it first\n" in screen and "miso is asleep\n" in screen
+                      and re.search(r"curiosity> report\n1 miso: line ", screen) and "wakes up again" not in screen, screen)
+        # Start and crash, 25 times, at the stock limits: root still waits at 64.
+        screen, _ = k.boot(SHELL, b"start miso\ncrash miso\n" * 25 + b"quit\n")
+        check(f"start and crash miso 25 times: at most {k.peak} turns between root's waits",
+              k.peak <= PEAK and screen.count("miso crashed!") == 25, screen[-400:])
+        # Work takes time: with the clock moving at each turn root gives, a second can pass
+        # between root's check and the cats' turns the clock gives, just before an app's turn.
+        # Root checks after the clock, right before hers. Which step lines them up depends on the
+        # archive, so try 61 of them, 40,000 to 100,000 ticks (4 to 10 ms at 10 MHz); with the
+        # check before the clock, 46,000 to 94,000 gave 65.
+        worst = 0
+        for ticks in range(40000, 100001, 1000):
+            screen, _ = k.boot(SHELL, b"start mochi\nrun nap\nquit\n", env={"HOST_KITCHEN_TURN_TICKS": str(ticks)})
+            assert "nap crashed!" in screen and screen.endswith("goodnight!\n"), screen[-400:]
+            worst = max(worst, k.peak)
+        check(f"an app in front while the clock gives cats turns: at most {worst} turns between root's waits",
+              worst <= PEAK, screen[-400:])
+        # The README's nap ends on her own: 500 naps, then gone from ps, and nothing in the report.
+        with open(os.path.join(top, "MEOW/nap.masm")) as f: readme_nap = k.assemble("readme-nap", f.read())
+        screen, _ = k.boot(SHELL, b"spawn nap\nps\n" + b"\0" * 620 + b"ps\nreport\nquit\n", nap=readme_nap, timeout=60)
+        check("the README's nap ends on her own before her fuel does, and leaves no crash",
+              "curiosity> ps\njob 1, nap\n" in screen and "curiosity> ps\ncuriosity> report\nno crashes yet\n" in screen, screen[-400:])
+        # A cat whose life ends before her first nap can never nap: root keeps what happened and
+        # leaves her asleep, and doesn't start her again and again. Neither start nor a pet says
+        # she woke.
+        screen, _ = k.boot(SHELL, b"start mochi\npet mochi\ncats\nreport\nhelp\nquit\n", manifest=tweak(MANIFEST, "cat", "lifetime", 1))
+        check("a cat with a life of 1: one crash kept, no wake line, she stays asleep, and the prompt goes on",
+              len(re.findall(r"mochi crashed! line \d+ \(\w+\): worker out of fuel\n", screen)) == 1
+              and "wakes up" not in screen and "curiosity> pet mochi\nfast asleep. start it first\n" in screen
+              and "mochi is asleep\n" in screen and re.search(r"curiosity> report\n1 mochi: line ", screen)
+              and "curiosity> help\nuptime" in screen and screen.endswith("goodnight!\n"), screen)
+        # Curiosity has three cats, so a manifest with fewer is refused when root is built.
+        for count in 1, 2:
+            with open(os.path.join(work, "cats.toml"), "w") as f: f.write(tweak(MANIFEST, "cat", "count", count))
+            built = subprocess.run(["sh", "rv64/curiosity.sh", k.meow, "MEOW/curiosity.masm", os.path.join(work, "cats")], cwd=top,
+                                   env={**os.environ, "MANIFEST": os.path.join(work, "cats.toml")}, capture_output=True, text=True)
+            check(f"a manifest with {count} cats is refused at build time",
+                  built.returncode and f"role cat has a count of {count}, and Curiosity has three cats" in built.stderr, built.stderr)
+        # The refusal names how many jobs: one, two or three.
+        for count, words in (1, "one job"), (2, "two jobs"), (3, "three jobs"):
+            screen, _ = k.boot(SHELL, b"spawn nap\n" * (count+1) + b"quit\n", manifest=tweak(MANIFEST, "job", "count", count))
+            check(f"job count {count}: the next spawn is refused, and says {words}",
+                  f"curiosity> spawn nap\n{words} is all i can watch\n" in screen, screen)
+        # One long app in front: every turn she has counts toward root's idle.
+        screen, _ = k.boot(SHELL, b"run nap\nquit\n", manifest=tweak(MANIFEST, "foreground", "lifetime", 60000), timeout=60)
+        check(f"one app in front for a life of 60,000: she runs to the end, at most {k.peak} turns between root's waits",
+              "nap crashed! nap:line" in screen and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
+        # CI's evening (shell_lives): 1015 s quiet, then 578 run nap typed ahead.
+        screen, _ = k.boot(SHELL, b"\0" * 1015 + b"run nap\n" * 578 + b"quit\n", timeout=120)
+        check(f"1015 s quiet, then 578 run nap: all of them run, at most {k.peak} turns between root's waits",
+              screen.count("nap crashed! nap:line") == 578 and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
+
+        # crash shell, the README's demo: the shell falls over on purpose, root keeps the crash and
+        # starts a new one, and the job spawned before is there for both ps, by the same number.
+        screen, _ = k.boot(SHELL, b"spawn nap\nps\ncrash shell\nps\nreport\nquit\n")
+        screen = screen.replace("\r           \r", "").replace("curiosity> curiosity> ", "curiosity> ")
+        listed = re.findall(r"curiosity> ps\n(job \d+, nap)\n", screen)
+        check("crash shell: kept, a new shell comes, and ps shows the same job before and after",
+              re.search(r"shell crashed! shell:line \d+ \(drop\): pop from empty list\n", screen)
+              and listed == ["job 1, nap"] * 2 and re.search(r"curiosity> report\n1 shell: shell:line ", screen)
+              and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+
+        # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
+        crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"
+        def line_of(screen): return re.search(r"shell:line (\d+)", screen)[1]
+        screen, _ = k.boot(key_crashes(32), b"help hello\nuptime\nquit\n")
+        check("(g) the rest of a line she began is dropped, and the next line works",
+              screen == GREETING + "curiosity> help\n" + crash.format(line_of(screen)) +
+              "curiosity> uptime\nup 0 seconds\ncuriosity> quit\ngoodnight!\n", screen)
+        # (h) Nothing waiting yet: what is typed next, up to its Enter, is dropped as well.
+        screen, _ = k.boot(key_crashes(32), b"help \0hello\nuptime\nquit\n")
+        check("(h) a line typed after the restart is dropped up to its Enter",
+              screen == GREETING + "curiosity> help\n" + crash.format(line_of(screen)) +
+              "curiosity> uptime\nup 1 seconds\ncuriosity> quit\ngoodnight!\n", screen)
+        # (i) She had finished her line: the next one carries over and runs.
+        screen, _ = k.boot(help_crashes(), b"help\nrun hello\nquit\n")
+        check("(i) after a whole line, the next one carries over and runs",
+              screen == GREETING + "curiosity> help\n" + crash.format(line_of(screen)) +
+              "curiosity> run hello\nHello, butterfly!\nhello done\ncuriosity> quit\ngoodnight!\n", screen)
+        # (j) `s` taken, `x` waiting, then `quit\nhelp\n`: x and quit are dropped, help runs.
+        # (k) `s` taken, `qu` waiting, then `it\nhelp\n`: the same, split differently.
+        # (j2) The same, but the new shell falls too, before she takes a key: the line is still
+        # dropped through its Enter by the third.
+        screen, _ = k.boot(second_life_falls(key_crashes(ord("s"))), b"sx\0quit\nhelp\n\0quit\n")
+        check("(j2) two restarts in a row: quit is still dropped, help runs, and Curiosity quits only after",
+              screen.count("shell crashed!") == 2 and "curiosity> help\nuptime       how long" in screen
+              and screen.count("goodnight!") == 1 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+        for name, keys in ("j", b"sx\0quit\nhelp\n\0quit\n"), ("k", b"squ\0it\nhelp\n\0quit\n"):
+            screen, _ = k.boot(key_crashes(ord("s")), keys)
+            check(f"({name}) {keys!r}: the quit she didn't finish is dropped, help runs, and Curiosity quits only after",
+                  screen.startswith(GREETING + "curiosity> \n" + crash.format(line_of(screen)) +
+                                    "curiosity> help\nuptime       how long i've been awake\n")
+                  and screen.count("goodnight!") == 1 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+
+if __name__ == "__main__": main(*map(os.path.abspath, sys.argv[1:]))

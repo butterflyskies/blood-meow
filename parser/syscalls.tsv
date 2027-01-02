@@ -33,6 +33,7 @@
 41	give	-
 42	image_grant	-
 43	limit	-
+44	focus	-
 224	sectors	-
 225	scratch_get	-
 226	scratch_put	-

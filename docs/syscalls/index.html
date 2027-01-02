@@ -72,6 +72,7 @@ Read a returned status first; it tells you what else to pop.</p>
 <a href="#sys17">sys17 take</a>
 <strong>Console and data</strong>
 <a href="#sys14">sys14 key</a>
+<a href="#sys44">sys44 focus</a>
 <a href="#sys35">sys35 text_byte</a>
 <a href="#sys38">sys38 emit</a>
 <a href="#sys39">sys39 lt</a>
@@ -258,7 +259,12 @@ ret</pre>
 <article id="sys14">
 <h3><a href="#sys14">sys14 · key</a> <small>Any</small></h3>
 <p><code>— → byte or −1</code></p>
-<p>Poll the UART. Returns the next input byte (0–255), or −1 immediately if none is ready. For a blocking read with a deadline use <a href="#sys4">wait_key</a>.</p>
+<p>Poll the UART. Returns the next input byte (0–255), or −1 immediately if none is ready. For a blocking read with a deadline use <a href="#sys4">wait_key</a>. An isolated worker gets a key only while her life holds the keyboard (<a href="#sys44">focus</a>); otherwise she gets −1 and nothing is taken. The root and ordinary fibers always read.</p>
+</article>
+<article id="sys44">
+<h3><a href="#sys44">sys44 · focus</a> <small>Root</small></h3>
+<p><code>fiber or 0 → bit</code></p>
+<p>Give the keyboard to one isolated worker’s life, or back to the root with 0. Returns 1 when given. Returns 0 and changes nothing for an earlier life or a fiber that isn’t an isolated worker. The focus belongs to that life: a new life in the same slot doesn’t have it. A child calling it faults.</p>
 </article>
 <article id="sys35">
 <h3><a href="#sys35">sys35 · text_byte</a> <small>Any</small></h3>

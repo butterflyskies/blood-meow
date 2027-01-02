@@ -1,5 +1,11 @@
 """Observe privilege at the real Curiosity prompt, not in a special supervisor.
 
+Curiosity's shell is an app too, so her calls from U mix with the app's, and how
+many she makes depends on how the keys happen to arrive. Each app's own calls
+are counted exactly under the one-image prompt (MEOW/curiosity-alone.masm),
+whose root edits the line in M. The two-image prompt runs the same apps, with
+the same screen, only U calls, and at least the app's own.
+
 Run from the repository root: python3 -B rv64/protection/test_apps.py
 """
 from pathlib import Path
@@ -30,15 +36,26 @@ def fault(name, detail):
                   b"\neveryone else is fine. crash report 1\n")
 
 
-def boot(work, turns, ecalls, *, disk=False):
+def boot(work, turns, ecalls, *, disk=False, least=False):
     keys = b"".join(b"run " + name + b"\n" for name, _ in turns) + b"quit\n"
     expected = b"the kitchen is warm. type help\n" + b"".join(
         b"curiosity> run " + name + b"\n" + answer for name, answer in turns
     ) + b"curiosity> quit\ngoodnight!\n@clock:mtime:10000000\n"
-    run(work, keys, expected, ecalls, disk=disk)
+    run(work, keys, expected, ecalls, disk=disk, least=least)
 
 
-def run(work, keys, expected, ecalls, *, disk=False):
+def both(work, apps, turns, ecalls):
+    """Exactly the app's calls under the one-image prompt, then the same apps
+    under Curiosity's two images, where the shell adds calls of her own."""
+    used = {name: apps[name] for name in sorted({name.decode() for name, _ in turns} - {"hello"})}
+    pack(work, ["shell=MEOW/curiosity-alone.meow", f"hello={work}/hello.meow"], used)
+    boot(work, turns, ecalls)
+    pack(work, [f"curiosity={work}/split/curiosity.meow", f"shell={work}/split/shell.meow",
+                f"hello={work}/hello.meow"], used)
+    boot(work, turns, ecalls, least=True)
+
+
+def run(work, keys, expected, ecalls, *, disk=False, least=False):
     args = [
         "qemu-system-riscv64", "-machine", "virt", "-smp", "1", "-m", "128M",
         "-bios", "none", "-display", "none", "-monitor", "none", "-serial", "stdio",
@@ -59,15 +76,16 @@ def run(work, keys, expected, ecalls, *, disk=False):
     causes = [int(c, 16) for c in re.findall(r"async:0, cause:([0-9a-f]+)", log)]
     if any(c != 8 for c in causes):
         raise SystemExit(f"{keys!r}: unexpected synchronous causes: {causes}")
-    if len(causes) != ecalls:
-        raise SystemExit(f"{keys!r}: expected {ecalls} U ecalls, saw {len(causes)}")
-    print(f"PASS {keys!r}: {len(causes)} U ecalls")
+    if len(causes) < ecalls if least else len(causes) != ecalls:
+        raise SystemExit(f"{keys!r}: expected {'at least ' if least else ''}{ecalls} U ecalls, saw {len(causes)}")
+    print(f"PASS {keys!r}: {len(causes)} U ecalls{' with the shell' if least else ''}")
 
 
 with TemporaryDirectory() as tmp:
     work = Path(tmp)
-    # Reuse the production disk shell, archive and assembler. The only app
-    # here requests its granted bytes, resumes with a private copy and prints it.
+    # Reuse the production disk shell, archive and assembler: still the
+    # one-image prompt until step 5 of #100. The only app here requests its
+    # granted bytes, resumes with a private copy and prints it.
     subprocess.run(["sh", "rv64/disk/build_memories.sh", work], check=True)
     image = keepsake.blank(work)
     image[keepsake.DATA:keepsake.DATA + len(keepsake.NOTE)] = keepsake.NOTE
@@ -85,9 +103,11 @@ with TemporaryDirectory() as tmp:
         "empty": "load 0\nret\n",
         "overflow": "num 2147483647\nnum 1\nadd\nret\n",
     }
-    pack(work, ["shell=MEOW/curiosity.meow", f"hello={work}/hello.meow"],
-         {"counter": Path("tests/archive/counter.masm"),
-          "crash": Path("tests/archive/crash.masm"), **extra})
+    apps = {"counter": Path("tests/archive/counter.masm"),
+            "crash": Path("tests/archive/crash.masm"), **extra}
+    subprocess.run(["sh", "rv64/curiosity.sh", work / "meow", "MEOW/curiosity.masm", work / "split",
+                    *(f"foreground:{name}" for name in apps)],
+                   check=True)
     hello = (b"hello", b"Hello, butterfly!\nhello done\n")
     counter = (b"counter", b"counter\n1\n")
     crash = fault(b"crash", b"3 (drop): pop from empty list")
@@ -95,15 +115,15 @@ with TemporaryDirectory() as tmp:
     # isolate each app. Both normal returns cross a yield inside a nested call.
     # Count every service, not just entry: counter has three before the
     # yield returns to root (call, text, yield) and four after it resumes.
-    boot(work, [], 0)
-    boot(work, [hello], 8)
-    boot(work, [counter], 7)
-    boot(work, [crash], 1)
-    boot(work, [counter, crash, hello, counter], 23)
-    boot(work, [(b"across", b"42\n")], 3)
-    boot(work, [fault(b"short", b"1 (add): pop from empty list")], 1)
-    boot(work, [fault(b"empty", b"1 (load): slot is empty")], 1)
-    boot(work, [fault(b"overflow", b"3 (add): integer out of range")], 1)
+    both(work, apps, [], 0)
+    both(work, apps, [hello], 8)
+    both(work, apps, [counter], 7)
+    both(work, apps, [crash], 1)
+    both(work, apps, [counter, crash, hello, counter], 23)
+    both(work, apps, [(b"across", b"42\n")], 3)
+    both(work, apps, [fault(b"short", b"1 (add): pop from empty list")], 1)
+    both(work, apps, [fault(b"empty", b"1 (load): slot is empty")], 1)
+    both(work, apps, [fault(b"overflow", b"3 (add): integer out of range")], 1)
 
     # Curiosity uses plain resume. Exercise sys37 on the same launch path:
     # cut in the loop, print 42 on instruction 4096, cut again *before*

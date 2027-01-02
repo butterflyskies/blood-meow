@@ -48,7 +48,7 @@ supervisor, different `hello`.”*
 ## Who’s in charge here?
 
 **Curiosity, n.** Our experimental operating system. Runs on bare-metal
-RISC-V in QEMU. Has a [shell](../MEOW/curiosity.masm) with a `crash` command.
+RISC-V in QEMU. Has a [shell](../MEOW/shell.masm) with a `crash` command.
 
 **Root, n.** The first task, in slot zero. The supervisor runs here and
 decides who gets a turn, who gets another life and who’s had quite enough.

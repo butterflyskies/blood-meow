@@ -1,7 +1,10 @@
-# DRAFT: Curiosity after the split in #100. tools/manifest.py checks that it
-# fits the runtime. MEOW/curiosity.toml explains the fields.
+# Curiosity after the split in #100. tools/manifest.py checks that it fits the
+# runtime. MEOW/curiosity.toml explains the fields. The shell is out of root
+# (MEOW/shell.masm); the keeper and the file server are still to come, and until
+# the keeper takes the cats' reports root keeps eight. Root's admit table and
+# the shell's limits come from here (rv64/curiosity.sh).
 
-keep_reports = 6        # eight would need two more crash records
+keep_reports = 6        # with the keeper and files; eight would need two more crash records
 
 [role.root]
 count = 1
@@ -31,7 +34,7 @@ quantum = 4096
 count = 3
 lifetime = 4096
 quantum = 4096
-images = ["hello"]      # archive images that may run as one; nothing else can
+images = ["hello", "nap"]      # archive images that may run as one; nothing else can
 
 [role.foreground]
 count = 1
@@ -40,10 +43,11 @@ quantum = 4096
 images = ["hello", "memories", "alleycat"]
 console_input = ["alleycat"]        # of those, who gets the keyboard; for the rest it stays with the shell
 
+# Her request to sleep is answered when a key comes, so root posts her nothing.
 [[asks]]
 from = "shell"
 to = "root"
-for = "the next key, to launch an image, or to stop a job"
+for = "the next key, to be woken for one, to launch an image, or to stop a job"
 waits = true
 
 [[asks]]
@@ -71,13 +75,6 @@ from = "files"
 to = "root"
 for = "a sector, then to hand over the answer"
 waits = true
-
-[[asks]]
-from = "root"
-to = "shell"
-for = "come and fetch a key"
-waits = false
-if_full = "kept"
 
 [[asks]]
 from = "root"
