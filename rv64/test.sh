@@ -195,6 +195,21 @@ timed_boot "$work/kitchen.bin" -initrd "$work/rest.meow"
 head -n 5 "$work/serial" > "$work/rest.said"
 printf '0\n0\n1\n0\n0\n' | cmp - "$work/rest.said"
 echo "PASS rest: answers 0 0 1 0 0 around two real waits"
+
+# With the stock share and no test hooks: one real rest, then 130,000 rests
+# that can't wait (deadline now). Only the first may refill, so root runs
+# out before it counts down; a flag left set would carry it through (Ari).
+printf '%s\n' clock 'label 1' ticks 'num 500000' add rest 'unless 1' \
+    'num 1' say 'num 130000' 'label 2' ticks rest drop 'num 1' sub dup \
+    'unless 3' 'jump 2' 'label 3' drop 'num 2' say ret > "$work/dry.masm"
+"$work/meow" -a "$work/dry.masm" > "$work/dry.meow"
+rc=0
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/dry.meow" < /dev/null > "$work/serial" || rc=$?
+test "$rc" = 1
+head -n 3 "$work/serial" > "$work/dry.said"
+printf '1\n!\n@fond:runtime\n' | cmp - "$work/dry.said"
+echo "PASS rest: rests that can't wait don't refill the share"
+
 for opt in -O0 -O2; do
     sh rv64/build.sh MEOW/clock.meow "$work/clock.elf" "$opt"
     timed_boot "$work/clock.elf"
