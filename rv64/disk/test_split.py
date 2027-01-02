@@ -5,6 +5,7 @@ failed lookup never launches her. Each boot runs `run memories`, then `run hello
 to show the shell still works, then quits.
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -56,6 +57,12 @@ def boot(name, image, answer, *, turns=None, **packing):
         raise SystemExit(f"{name}: expected {expected!r}, got {out!r}")
     if image is not None and (work / "test.img").read_bytes() != image:
         raise SystemExit(f"{name}: the disk changed")
+    # The kitchen counts the children root really entered between two of its
+    # rests, the file server and the app's give included. Whether a rest
+    # refilled is #134's question; this is root's own count.
+    peak = re.search(rb"^@turns:(\d+)$", out, re.M)
+    if not peak or int(peak[1]) > 64:
+        raise SystemExit(f"{name}: root gave {peak and int(peak[1])} turns between two rests, more than 64")
     print(f"PASS split: {name}")
 
 
@@ -74,7 +81,7 @@ def asks(count, then):
 with TemporaryDirectory() as tmp:
     work = Path(tmp)
     env = {**os.environ, "MEOW_DISK": "1"}
-    subprocess.run(["sh", "rv64/kitchen.sh", work / "kitchen.bin"], env=env, check=True)
+    subprocess.run(["sh", "rv64/kitchen.sh", work / "kitchen.bin"], env={**env, "MEOW_TEST_TURNS": "1"}, check=True)
     subprocess.run(["./build.sh", work / "meow"], check=True)
     subprocess.run(["sh", "rv64/curiosity.sh", work / "meow", "MEOW/curiosity.masm", work / "built"], env=env, check=True)
     assemble("tests/archive/hello.masm", work / "hello.meow")
