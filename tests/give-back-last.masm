@@ -37,7 +37,7 @@ num 6
 bytes
 size
 say
-# The worker's own places are another pool.
+# The worker's own places are another pool. She uses up the first and gets the second.
 num 11
 num 0
 worker
@@ -57,6 +57,15 @@ bytes
 ret
 label 11
 drop
+num 1
+bytes
+give_back
+num 1
+bytes
+give_back
+num 1
+bytes
+give_back
 num 4
 bytes
 size
