@@ -233,6 +233,12 @@ says whether root keeps the server's report (`"keep"`) or retires it
 unavailable. The one-image prompt keeps the n < 0 refusals above until the
 disk boot moves to the split.
 
+[evenings.py](evenings.py) types random evenings at that build, each slowly, all
+at once and in little bursts, and checks that nothing is lost and no note is torn.
+When one fails it saves what was typed, pauses and all: `python3
+rv64/disk/evenings.py --replay evening.json` types it again. `evenings.py 50 1000`
+tries 50 new ones, from seed 1000.
+
 An app packed without `--file-app` or `--grant` runs the stock way, with
 integer 0, and the shell never reads a file for her. A stock app that asks
 with `yield_value` gets no buffer: the shell reports a failed run as for
