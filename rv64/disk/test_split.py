@@ -167,12 +167,15 @@ with TemporaryDirectory() as tmp:
         boot(f"two rests miss, {how}", at(1, note), None, full=True, kitchen=f"miss{site}.bin",
              turns=[(b"run memories", note)] * 40)
     # Miss, miss, refill, miss (bits 0, 1 and 3): the miss after a refill
-    # catches a success that lingers from the rest before (Syne).
-    subprocess.run(["sh", "rv64/kitchen.sh", work / "again.bin"],
-                   env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": "3", "MEOW_TEST_REST_MISSES": "11"},
-                   check=True)
-    boot("miss, miss, refill, miss", at(1, note), None, full=True, kitchen="again.bin",
-         turns=[(b"run memories", note)] * 40)
+    # catches a success that lingers from the rest before (Syne). With the
+    # deadline not ahead, the runtime never reaches the board at all, so a
+    # flag cleared only there would linger too (Ari).
+    for site, how in ((3, "timer already due"), (1, "deadline not ahead")):
+        subprocess.run(["sh", "rv64/kitchen.sh", work / f"again{site}.bin"],
+                       env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": str(site), "MEOW_TEST_REST_MISSES": "11"},
+                       check=True)
+        boot(f"miss, miss, refill, miss, {how}", at(1, note), None, full=True, kitchen=f"again{site}.bin",
+             turns=[(b"run memories", note)] * 40)
     # Every rest misses: root never refills, so it runs out of its share with
     # no 65th turn given, rather than going on without waiting.
     subprocess.run(["sh", "rv64/kitchen.sh", work / "never.bin"],
