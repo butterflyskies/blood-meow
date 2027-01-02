@@ -132,6 +132,16 @@ label early_go
 vector
 store 6
 """)
+def tweak(manifest, role, field, value):
+    """The manifest with one field of one role changed."""
+    stanza = re.search(rf"\[role\.{role}\]\n.*?(?=\n\n|\Z)", manifest, re.S)[0]
+    assert re.search(rf"^{field} = ", stanza, re.M), (role, field)
+    changed = re.sub(rf"^{field} = .*$", f"{field} = {value}", stanza, count=1, flags=re.M)
+    return manifest.replace(stanza, changed)
+# Root's turns between real waits: 64, and the few more one request can bring (her turn and a cat's).
+PEAK = 66
+# Root that says the status of each turn an app in front has.
+FRONT = edit(ROOT, "load 5\nresume\n# 1 she yielded", 'load 5\nresume\ndup\ntext "@front "\nshow\nsay\n# 1 she yielded')
 def swapped(manifest):
     """The manifest with its job and foreground roles in the other order."""
     job = re.search(r"\[role\.job\]\n.*?\n\n", manifest, re.S)[0]
@@ -180,7 +190,7 @@ class Kitchen:
             if manifest is not None:
                 with open(out + ".toml", "w") as f: f.write(manifest)
                 env["MANIFEST"] = out + ".toml"
-            subprocess.run(["sh", "rv64/curiosity.sh", self.meow, out + ".masm", out, "nap", "thief", "short"], check=True, cwd=top, env=env)
+            subprocess.run(["sh", "rv64/curiosity.sh", self.meow, out + ".masm", out, "nap", "job:thief", "foreground:short"], check=True, cwd=top, env=env)
             self.built[text, manifest] = os.path.join(out, "curiosity.meow")
         return self.built[text, manifest]
 
@@ -202,6 +212,8 @@ class Kitchen:
                                  env={**os.environ, "HOST_KITCHEN_ROOT": "1"})
         except subprocess.TimeoutExpired: return None
         assert ran.returncode == 0, f"exit {ran.returncode}: {ran.stdout.decode(errors='replace')[-400:]!r}"
+        # The most turns root gave between two real waits, for tests that bound it.
+        self.peak = int(re.search(r"@turns:(\d+)", ran.stderr.decode())[1])
         return ran.stdout.decode(), int(re.search(r"@root:(\d+)", ran.stderr.decode())[1])
 
 def turns(screen):
@@ -358,7 +370,7 @@ def main(kitchen, meow):
         screen, _ = k.boot(first_life_spins(), b"spawn hello\nps\nreport\nquit\n")
         check("a hung shell is restarted; the note names generation 1, and hello is still job 1",
               screen == "watchdog stopped shell, generation 1\ncuriosity> spawn hello\njob 1, hello\n"
-                        "curiosity> ps\njob 1, hello\ncuriosity> report\n- shell: watchdog stopped shell, generation 1\n"
+                        "curiosity> ps\njob 1, hello\ncuriosity> report\nnote: watchdog stopped shell, generation 1\n"
                         "curiosity> quit\ngoodnight!\n", screen)
 
         # Not hung: while an app runs in front, root never resumes her, so no turn counts.
@@ -448,6 +460,19 @@ def main(kitchen, meow):
         check("at 16 of 16 records, the oldest report makes way for the new shell",
               crashed(screen) and "no room" not in screen
               and kept == [(str(n), "mochi") for n in range(2, 8)] + [("8", "shell")], screen)
+        # Eight reports, then the watchdog stops two shells and a third crashes. Each new shell
+        # first takes an Enter, so none dies early. The last note names the second stop, and the
+        # crash list moves from 1-8 to 2-9 only on the crash.
+        hangs_and_falls = edit(edit(SHELL, HELP, "label hang\njump hang\n" + HELP), 'text "up "\n', 'text "boom"\nfail\n')
+        screen, _ = k.boot(hangs_and_falls, b"start mochi\ncrash mochi\n" * 8
+                           + b"help\n\nhelp\n\nreport\nuptime\n\nreport\nquit\n")
+        first, last = (re.sub(r"(?m)^(\d+ \w+: ).*$", r"\1", part.split("curiosity> ", 1)[0])
+                       for part in screen.split("curiosity> report\n")[1:3])
+        check("at 8 reports: two watchdog stops keep 1-8 and the note names the second; a crash moves them to 2-9",
+              len(re.findall(r"^watchdog stopped shell, generation ", screen, re.M)) == 2 and "shell crashed! shell:line" in screen
+              and first == "".join(f"{n} mochi: \n" for n in range(1, 9)) + "note: watchdog stopped shell, generation 2\n"
+              and last == "".join(f"{n} mochi: \n" for n in range(2, 9)) + "9 shell: \nnote: watchdog stopped shell, generation 2\n",
+              screen)
         # No slot for her: three cats, three jobs, four parked workers and a slot held for the file
         # server fill the eleven once she is gone. Root doesn't launch (the runtime would fault
         # root), says so once, and starts her again the second a job wears out and frees a slot.
@@ -496,7 +521,8 @@ def main(kitchen, meow):
         # 600 pats typed with a gap every 8 bytes, as keys come from a person: every one answered.
         pats = b"pet mochi\n" * 600
         screen, _ = k.boot(SHELL, b"start mochi\n" + EMPTY.join(pats[n:n+8] for n in range(0, len(pats), 8)) + b"cats\nquit\n")
-        check("600 pats with a gap every 8 bytes: 600 answers, and the prompt is still there",
+        check(f"600 pats with a gap every 8 bytes: 600 answers, at most {k.peak} turns between root's waits",
+              k.peak <= PEAK and
               screen.count("curiosity> pet mochi\nmochi: prrr\n") + screen.count("pet her now\n") == 600
               and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
 
@@ -510,8 +536,51 @@ def main(kitchen, meow):
         # since it last waited belongs to root and goes on from one app to the next.
         short = "drop\nnum 62\nstore 0\nlabel 1\nload 0\nunless 2\nload 0\nnum 1\nsub\nstore 0\nyield\njump 1\nlabel 2\nret\n"
         screen, _ = k.boot(SHELL, b"run short\n" * 300 + b"quit\n", short=short, timeout=120)
-        check("300 apps of 63 turns typed ahead: root never runs out, and the prompt is still there",
-              screen.count("curiosity> run short\n") == 300 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+        check(f"300 apps of 63 turns typed ahead: root never runs out, at most {k.peak} turns between its waits",
+              k.peak <= PEAK and screen.count("curiosity> run short\n") == 300 and screen.endswith("curiosity> quit\ngoodnight!\n"), screen[-400:])
+
+        # A cut at her quantum is not a fault. At the defaults, a quantum and a life of 4096,
+        # a spinning app is cut once, and her next resume is out of fuel: no instruction of hers
+        # runs between. Then the prompt goes on.
+        screen, _ = k.boot(SHELL, b"run short\nhelp\nquit\n", root=FRONT, short="label loop\njump loop\n")
+        check("a spinning app in front: one cut, then out of fuel, then help works",
+              re.findall(r"@front (-?\d+)\n", screen) == ["3", "-1"]
+              and re.search(r"short crashed! short:line \d+ \(\w+\): worker out of fuel\n", screen)
+              and "curiosity> help\nuptime       how long" in screen and screen.endswith("goodnight!\n"), screen)
+        # A quantum of 1 cuts every instruction: hello still finishes, in front, and as a job (a job has
+        # one turn a second, so hers take twenty seconds), and a cat naps.
+        for role, keys, want in (("foreground", b"run hello\nquit\n", "Hello, butterfly!\nhello done\n"),
+                                 ("job", b"spawn hello\n" + b"\0" * 20 + b"quit\n", "job 1, hello is done\n"),
+                                 ("cat", b"start mochi\n\0\0pet mochi\ncats\nquit\n", "mochi: prrr\n")):
+            screen, _ = k.boot(SHELL, keys, manifest=tweak(MANIFEST, role, "quantum", 1))
+            check(f"{role} with a quantum of 1: cut at every instruction, and no fault",
+                  want in screen and "crashed!" not in screen and screen.endswith("goodnight!\n"), screen)
+        # A cat whose life ends before her first nap can never nap: root keeps what happened and
+        # leaves her asleep, and doesn't start her again and again.
+        screen, _ = k.boot(SHELL, b"start mochi\ncats\nhelp\nquit\n", manifest=tweak(MANIFEST, "cat", "lifetime", 1))
+        check("a cat with a life of 1: one crash kept, she stays asleep, and the prompt goes on",
+              len(re.findall(r"mochi crashed! line \d+ \(\w+\): worker out of fuel\n", screen)) == 1
+              and "mochi is asleep\n" in screen and "curiosity> help\nuptime" in screen and screen.endswith("goodnight!\n"), screen)
+        # Curiosity has three cats, so a manifest with fewer is refused when root is built.
+        for count in 1, 2:
+            with open(os.path.join(work, "cats.toml"), "w") as f: f.write(tweak(MANIFEST, "cat", "count", count))
+            built = subprocess.run(["sh", "rv64/curiosity.sh", k.meow, "MEOW/curiosity.masm", os.path.join(work, "cats")], cwd=top,
+                                   env={**os.environ, "MANIFEST": os.path.join(work, "cats.toml")}, capture_output=True, text=True)
+            check(f"a manifest with {count} cats is refused at build time",
+                  built.returncode and f"role cat has a count of {count}, and Curiosity has three cats" in built.stderr, built.stderr)
+        # The refusal names how many jobs: one, two or three.
+        for count, words in (1, "one job"), (2, "two jobs"), (3, "three jobs"):
+            screen, _ = k.boot(SHELL, b"spawn nap\n" * (count+1) + b"quit\n", manifest=tweak(MANIFEST, "job", "count", count))
+            check(f"job count {count}: the next spawn is refused, and says {words}",
+                  f"curiosity> spawn nap\n{words} is all i can watch\n" in screen, screen)
+        # One long app in front: every turn she has counts toward root's idle.
+        screen, _ = k.boot(SHELL, b"run nap\nquit\n", manifest=tweak(MANIFEST, "foreground", "lifetime", 60000), timeout=60)
+        check(f"one app in front for a life of 60,000: she runs to the end, at most {k.peak} turns between root's waits",
+              "nap crashed! nap:line" in screen and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
+        # CI's evening (shell_lives): 1015 s quiet, then 578 run nap typed ahead.
+        screen, _ = k.boot(SHELL, b"\0" * 1015 + b"run nap\n" * 578 + b"quit\n", timeout=120)
+        check(f"1015 s quiet, then 578 run nap: all of them run, at most {k.peak} turns between root's waits",
+              screen.count("nap crashed! nap:line") == 578 and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
 
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"

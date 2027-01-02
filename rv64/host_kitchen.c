@@ -5,7 +5,8 @@
 // KEYS is what gets typed, all of it ready at once. A zero byte is a pause: one
 // wait finds no key and lasts to its deadline. A byte 1 is for tests only: the
 // next read that doesn't wait finds no key, once, and a wait skips it. With
-// HOST_KITCHEN_ROOT set, it
+// HOST_KITCHEN_ROOT set, it says the most turns root gave between two real waits
+// as @turns:N, and
 // says how many instructions the root ran, as @root:N on stderr, when it ends.
 #include <setjmp.h>
 #include <stdio.h>
@@ -15,12 +16,17 @@
 #undef begin_instruction
 enum { MAX_KEYS=65536 };
 
-static unsigned long root_instructions;
+// Root's instructions, and the most turns it gave children (resume, resume_with,
+// give) between two real waits: the ones that refill its share.
+static unsigned long root_instructions, turns, peak;
 void begin_instruction(word line, word opcode, word *shared_fuel, word here) {
-    if (!current) ++root_instructions;
+    if (!current) {
+        ++root_instructions;
+        if ((opcode==28 || opcode==52 || opcode==72) && ++turns>peak) peak=turns;
+    }
     runtime_begin_instruction(line,opcode,shared_fuel,here);
 }
-static void count_root(void) { fprintf(stderr,"@root:%lu\n",root_instructions); }
+static void count_root(void) { fprintf(stderr,"@root:%lu\n@turns:%lu\n",root_instructions,peak); }
 
 static jmp_buf caught;
 // loader.c declares kitchen_catch(void) and calls kitchen_catch(); setjmp has
@@ -54,6 +60,7 @@ void kitchen_idle(word deadline) {
     if (deadline<=now) return;
     now=deadline;
     kitchen_waited=1;
+    turns=0;
 }
 enum { EMPTY_READ=1 };
 word key(void) {

@@ -2,7 +2,7 @@
 
 usage: admit.py MEOW HOST_KITCHEN
 """
-import os, subprocess, sys, tempfile
+import os, re, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, "..")
 sys.path.insert(0, os.path.join(root, "tools"))
@@ -66,11 +66,22 @@ allowed, want = expected(crowd, images)
 assert allowed == 6*6*7 and answers(crowd, images) == want
 # Root asks each role's number by name, so the numbers follow the manifest's order, whatever it is.
 def numbered(m):
-    names = [name for name in m["role"] if name != "root"]
-    ask = ['adopt "admit"', *(f"call admit.role_{name}\nsay" for name in ["root", *names]), "ret"]
-    return answers(m, ask=ask) == "".join(f"{n}\n" for n in range(len(names)+1))
+    names = ["root", *(name for name in m["role"] if name != "root")]
+    # Only names that are already labels get one, as themselves: two role names can't meet in one.
+    asked = [(n, name) for n, name in enumerate(names) if re.fullmatch(r"[a-z_][a-z0-9_]*", name)]
+    ask = ['adopt "admit"', *(f"call admit.role_{name}\nsay" for _, name in asked), "ret"]
+    return answers(m, ask=ask) == "".join(f"{n}\n" for n, _ in asked)
 swapped = dict(split, role=dict(reversed(list(split["role"].items()))))
-assert numbered(split) and numbered(swapped)
+def renamed(new): return dict(split, role={(new if name == "keeper" else name): role for name, role in split["role"].items()})
+assert numbered(split) and numbered(swapped) and numbered(renamed("cat-keeper")) and numbered(renamed("NiceCat"))
+# The runtime's capacities, as rv64/runtime.c has them today.
+from manifest import limits as runtime
+room = runtime()
+assert answers(split, ask=['adopt "admit"', "call admit.tasks", "say", "call admit.fonds", "say", "ret"]) == f"{room['TASKS']}\n{room['FONDS']}\n"
+# Names that a lossy mapping would make one, side by side in one manifest.
+pairs = dict(split, role={**split["role"], **{name: dict(count=1, lifetime=4096, quantum=0)
+                                             for name in ("cat-keeper", "cat_keeper", "NiceCat", "nicecat")}})
+assert numbered(pairs) and admit(pairs).count("label admit.role_cat_keeper\n") == 1 and "admit.role_nicecat\n" in admit(pairs)
 # The manifest's own name can't add a line.
 assert admit(split, "two\nlines").count("\n") == admit(split).count("\n")
 print("PASS admit: root's table agrees with the manifest on every asker, role and image")

@@ -1,12 +1,14 @@
 #!/bin/sh
 # Build Curiosity's two images from the repository root: OUT/curiosity.meow, the
 # root from ROOT.masm with the admit table from MEOW/curiosity-split.toml (root
-# asks admit.room only about jobs, so it answers for no other role), and
+# asks admit.room only about jobs, and admit.limits and admit.role_NAME only about
+# the shell, cats, jobs and apps in front, so the table holds no more), and
 # OUT/shell.meow. Pack them first and second, then the programs:
 #   python3 tools/pack_archive.py boot curiosity=OUT/curiosity.meow shell=OUT/shell.meow hello=...
 # Each ALLOW is a program name admitted as a job and in front as well as the
 # manifest's, for tests that bring programs of their own; foreground:NAME admits
-# it in front only, and keys:NAME in front with the keyboard. Each name costs
+# it in front only, job:NAME as a job only, and keys:NAME in front with the
+# keyboard. Each name costs
 # root instructions.
 # usage: sh rv64/curiosity.sh MEOW ROOT.masm OUT [ALLOW...]
 # MANIFEST names another manifest than MEOW/curiosity-split.toml, for tests.
@@ -21,12 +23,15 @@ import sys
 sys.path.insert(0, "tools")
 from manifest import admit, load
 m = load(sys.argv[1])
+# This root wakes three cats by name, mochi, tofu and miso, and keeps a place for each.
+cats = m["role"].get("cat", {}).get("count", 0)
+if cats < 3: sys.exit(f"{sys.argv[1]}: role cat has a count of {cats}, and Curiosity has three cats")
 for name in sys.argv[2:]:
     roles, _, name = name.rpartition(":")
     for role in ["foreground"] if roles == "keys" else [roles] if roles else ["job", "foreground"]:
         if name not in m["role"][role]["images"]: m["role"][role]["images"].append(name)
     if roles == "keys": m["role"]["foreground"]["console_input"].append(name)
-print(admit(m, "curiosity-split.toml", room=["job"]), end="")' "$manifest" "$@" > "$out/root/admit.masm"
+print(admit(m, "curiosity-split.toml", room=["job"], asks=["shell", "cat", "job", "foreground"]), end="")' "$manifest" "$@" > "$out/root/admit.masm"
 "$meow" -a "$out/root/curiosity.masm" MEOW/lib > "$out/curiosity.meow"
 "$meow" -a MEOW/shell.masm > "$out/shell.meow"
 # The loader refuses a root past its limits without a word, so say it here.

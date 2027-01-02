@@ -221,6 +221,13 @@ unless 148
 drop
 load 5
 call 69
+load 5
+num 1
+eq
+unless 79
+text " job is all i can watch"
+jump 9
+label 79
 text " jobs is all i can watch"
 jump 9
 label 148

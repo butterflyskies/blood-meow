@@ -298,15 +298,29 @@ before her first turn: the shell, the cats, jobs and apps in front. Root says th
 messages and report lines, and wipes and redraws the prompt around a job's
 turn, as before the split.
 
-**Keys.** Root keeps up to 16 keys in a queue until the shell takes them. It
-reads keys only when she sleeps or was cut, so while the queue is full, keys
-wait in the UART. She takes with op 3 until she gets -1, then asks to sleep
-with op 4. Root looks at the queue as it takes that request, so a key that
-came after her -1 still wakes her at once. Nothing is posted to her, so a
-full mailbox can't hold a key back. While an app runs in front, root reads no
-keys and doesn't resume the shell. If she asks for 64 turns in a row with
-no key waiting, root sleeps until the next second or key before it answers,
-so a shell that only asks can't use up root's instruction budget.
+**Keys.** Root keeps up to 16 keys in a queue until the shell takes them.
+While the queue is full, keys wait in the UART. She takes with op 3 until she
+gets -1, then asks to sleep with op 4. Root looks at the queue as it takes that
+request, so a key that came after her -1 still wakes her at once. Nothing is
+posted to her, so a full mailbox can't hold a key back. A NUL is a key like
+any other.
+
+**In front, and the keyboard.** While an app runs in front (op 8), root
+doesn't resume the shell. Being in front doesn't give her the keyboard: only
+an app `admit.keys` names (the manifest's `console_input`) gets it, with
+`focus`. While she has it, root reads no keys and she reads them with `key`;
+when she ends, root takes it back and drops whatever is waiting in the UART
+up to the first read that finds nothing, because it was typed for her. Any
+other app in front runs while root goes on reading keys into the shell's
+queue, as do jobs, which never get the keyboard.
+
+**Root's own instructions.** The kitchen refills root's share only at a real
+wait, when the hart sleeps. Keys typed ahead or a long app in front could
+keep root from ever sleeping, so root counts every turn it gives the shell,
+an app in front, a job or a cat. At 64 since it last idled, it idles for a
+tenth of a millisecond, which refills its share, and then reads what was
+typed. A cut at a child's quantum (status 3) is a turn like any other, never
+a fault: root resumes her where she was cut.
 
 **Watchdog.** From the moment a key lands in an empty queue until her next
 take, root stops the shell after 8 turns in a row cut at her quantum (any
@@ -315,7 +329,9 @@ of eight records is 9 requests. A turn she ends with a plain `yield`, or by
 returning, is a protocol error: root can't answer either without faulting.
 Root keeps a note of a stop or protocol error in the report list, with the
 generation from her endpoint, before it ends her with `sys36`: `report` shows
-`- shell: watchdog stopped shell, generation 1`. A crash is kept in Fond and
+`note: watchdog stopped shell, generation 1`, after the crash reports. Root
+keeps only the last note, apart from the crash reports: a note holds no crash
+record, so it never pushes a report out. A crash is kept in Fond and
 the report like any other. Either way a new shell starts with the same
 limits and prints a fresh prompt, and the cats and jobs carry on.
 

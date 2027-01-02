@@ -124,10 +124,11 @@ def keys(m, role, image):
     """Does that image get the keyboard when it runs as that role?"""
     return role in m["role"] and image in m["role"][role].get("console_input", [])
 
-def admit(m, source="a manifest", room=True):
+def admit(m, source="a manifest", room=True, asks=True):
     """may() for root, in MEOW, and each role's count and limits. Roles are numbered as they appear, and root is 0.
-    room can name the roles admit.room answers for, and it says 0 for the rest: a root that asks about only
-    those saves the instructions."""
+    room can name the roles admit.room answers for, and it says 0 for the rest; asks can name the roles
+    admit.limits answers for and admit.role_NAME is made for. A root that asks about only those saves the
+    instructions."""
     roles = ["root", *(name for name in m["role"] if name != "root")]
     out = [f"# Made by tools/manifest.py --admit from {source!r}. Change that, not this.",
            "# "+", ".join(f"{n} {name}" for n, name in enumerate(roles)), "",
@@ -159,13 +160,20 @@ def admit(m, source="a manifest", room=True):
     out += ["# role -> quantum lifetime, in the order limit takes them, with 0 for an unlimited life.",
             "# -1 -1 for root or no such role, and limit refuses that.", "label admit.limits", "store 0"]
     for r, role in enumerate(roles):
-        if role == "root": continue
+        if role == "root" or (asks is not True and role not in asks): continue
         life = m["role"][role]["lifetime"]
         out += ["load 0", f"num {r}", "eq", f"unless free_{r}", f"num {m['role'][role]['quantum']}", f"num {0 if life == 'unlimited' else life}", "ret", f"label free_{r}"]
     out += ["num 0", "num 1", "sub", "dup", "ret", ""]
     # Roles are numbered here, so a root asks for a role's number by name and never counts them herself.
+    # A label is lowercase letters, digits and _, so a role whose name can't be one (cat-keeper, Shell)
+    # gets no accessor: no root asks for it by name, and no two names can meet in one label.
     for r, role in enumerate(roles):
-        out += [f"# -> {role}'s number", f"label admit.role_{role}", f"num {r}", "ret"]
+        if re.fullmatch(r"[a-z_][a-z0-9_]*", role) and (asks is True or role in asks):
+            out += [f"# -> {role}'s number", f"label admit.role_{role}", f"num {r}", "ret"]
+    # The runtime's capacities, read from rv64/runtime.c, so a root can count room for a child it starts.
+    runtime = limits()
+    out += ["", "# -> task slots, root's included", "label admit.tasks", f"num {runtime['TASKS']}", "ret",
+            "# -> crash records, for live children and kept reports together", "label admit.fonds", f"num {runtime['FONDS']}", "ret"]
     out += ["", "# role image -> 1 if the image gets the keyboard while it runs as that role, else 0",
             "label admit.keys", "store 1", "store 0", "num 0", "load 1", "lt", "unless never", "load 1", "images", "lt", "unless never"]
     for r, role in enumerate(roles):
