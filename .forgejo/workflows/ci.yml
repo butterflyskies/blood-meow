@@ -51,3 +51,4 @@ jobs:
           python3 rv64/disk/test_scenic.py
           python3 rv64/disk/test_memories.py
           python3 rv64/disk/test_files.py
+          python3 rv64/disk/test_split.py

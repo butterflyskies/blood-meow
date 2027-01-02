@@ -33,6 +33,7 @@ global 0
 call files.lookup
 store 1
 say
+drop
 load 1
 say
 num 0

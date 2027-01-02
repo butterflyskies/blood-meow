@@ -2,7 +2,7 @@
 # (MEOW/files/files.masm). The caller starts her with launch, the server's
 # image and the app's, and sets her limits. Nothing else may run her.
 
-# server buffer (root's 512 bytes) -> requests n
+# server buffer (root's 512 bytes) -> fault requests n
 #   n 0..512   found; for n > 0 the buffer holds the file's sector
 #   -1 / -2 / -3 the server's refusal: not found, bad volume, too large
 #   -2 also when root can't read a sector she asks for, or has no disk
@@ -10,6 +10,7 @@
 #   -6 root stopped her: a 36th sector request, a sector request after
 #      the file's own sector, 8 cuts in a row without a word, a wrong
 #      answer or any other exchange
+# fault is her diagnostic after -5, for root to file or retire, or 0.
 # requests is how many sectors she asked for, at most 35: the boot sector,
 # the FAT header, 32 directory sectors and a FAT entry. Root's own read of
 # the file's sector doesn't count. Her life is over when this returns.
@@ -23,6 +24,8 @@ num 0
 store 3
 num 0
 store 4
+num 0
+store 7
 sectors
 dup
 unless offline
@@ -31,7 +34,7 @@ load 0
 load 5
 resume_with
 # Locals: 0 server, 1 buffer, 2 requests, 3 cuts in a row, 4 the file's
-# sector read, 5 status, 6 her word.
+# sector read, 5 status, 6 her word, 7 her fault.
 label turn
 store 5
 load 5
@@ -153,7 +156,7 @@ unless fault
 jump stop
 # A fault leaves its diagnostic under -1.
 label fault
-drop
+store 7
 num 0
 num 5
 sub
@@ -169,12 +172,13 @@ label stop
 num 0
 num 6
 sub
-# n -> requests n, with her life ended.
+# n -> fault requests n, with her life ended.
 label finish
 store 6
 load 0
 kill
 drop
+load 7
 load 2
 load 6
 ret

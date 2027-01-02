@@ -12,12 +12,21 @@
 # root instructions.
 # usage: sh rv64/curiosity.sh MEOW ROOT.masm OUT [ALLOW...]
 # MANIFEST names another manifest than MEOW/curiosity-split.toml, for tests.
+# MEOW_DISK=1 builds for the opt-in disk kitchen: it turns on root's #disk lines
+# (a file app's lookup, MEOW/lib/files.masm) and adds OUT/files.meow, the file
+# server (MEOW/files/files.masm). Pack it fourth, after the keeper. Only that
+# kitchen decodes the disk calls, so the stock build leaves them out.
 set -eu
 meow=$1 root=$2 out=$3
 manifest=${MANIFEST:-MEOW/curiosity-split.toml}
+disk=${MEOW_DISK:-}
 shift 3
 mkdir -p "$out/root"
-cp "$root" "$out/root/curiosity.masm"
+if [ -n "$disk" ]; then
+    sed -e 's/^#disk //' "$root" > "$out/root/curiosity.masm"
+else
+    cp "$root" "$out/root/curiosity.masm"
+fi
 python3 -c '
 import sys
 sys.path.insert(0, "tools")
@@ -33,17 +42,24 @@ if not 1 <= m["keep_reports"] <= limits()["WIDTH"]:
     sys.exit(f"{sys.argv[1]}: keep_reports is {m['"'"'keep_reports'"'"']}, and root keeps 1 to {limits()['"'"'WIDTH'"'"']} crash reports")
 # And she posts to all three cats herself, whatever the keeper does.
 if rights(m).get("root", {}).get("cat", 0) < 3: sys.exit(f"{sys.argv[1]}: root has no send right for each cat, and she posts their notes")
-for name in sys.argv[2:]:
+# sys.argv[2] is MEOW_DISK, and the names to allow follow it.
+for name in sys.argv[3:]:
     roles, _, name = name.rpartition(":")
     for role in ["foreground"] if roles == "keys" else [roles] if roles else ["job", "foreground"]:
         if name not in m["role"][role]["images"]: m["role"][role]["images"].append(name)
     if roles == "keys": m["role"]["foreground"]["console_input"].append(name)
-print(admit(m, "curiosity-split.toml", room=["job"], asks=["shell", "keeper", "cat", "job", "foreground"]), end="")' "$manifest" "$@" > "$out/root/admit.masm"
+asks = ["shell", "keeper", "cat", "job", "foreground"] + (["files"] if sys.argv[2] else [])
+print(admit(m, "curiosity-split.toml", room=["job"], asks=asks), end="")' "$manifest" "$disk" "$@" > "$out/root/admit.masm"
 "$meow" -a "$out/root/curiosity.masm" MEOW/lib > "$out/curiosity.meow"
 "$meow" -a MEOW/shell.masm > "$out/shell.meow"
 "$meow" -a MEOW/keeper.masm > "$out/keeper.meow"
+images="curiosity shell keeper"
+if [ -n "$disk" ]; then
+    "$meow" -a MEOW/files/files.masm MEOW/lib > "$out/files.meow"
+    images="$images files"
+fi
 # The loader refuses an image past its limits only at boot (#121), so say it here, at build time.
-for image in curiosity shell keeper; do
+for image in $images; do
     "$meow" -d "$out/$image.meow" | python3 -c '
 import sys
 sys.path.insert(0, "tools")

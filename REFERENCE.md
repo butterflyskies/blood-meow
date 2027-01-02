@@ -255,7 +255,7 @@ is an isolated worker that can't read the disk, so her
 [`sector.masm`](MEOW/files/sector.masm) asks root for each sector with
 `yield_value`, giving the last one back first. Root starts her with `launch`
 (the server's image, the app's image), sets her limits, and calls
-[`files.lookup`](MEOW/lib/files.masm) (server buffer → requests n). Root
+[`files.lookup`](MEOW/lib/files.masm) (server buffer → fault requests n). Root
 sends her the sector count, then answers her words:
 
 | Her word | Root |
@@ -266,7 +266,8 @@ sends her the sector count, then answers her words:
 | -1, -2, -3 | her refusal: not found, bad volume or name, too large |
 
 `files.lookup` answers n, or -1 to -3 as she did. -2 also covers a sector
-root can't read, or no disk. -5 means she faulted, and -6 that root stopped
+root can't read, or no disk. -5 means she faulted, and `fault` is then her
+diagnostic, for root to keep or retire (otherwise it is 0). -6 means root stopped
 her: a 36th sector, a sector after the file's own, 8 cuts in a row without
 a word, or anything else. Her life is over when it returns. `requests` is
 how many sectors she asked for.
@@ -313,9 +314,12 @@ before her first turn: no end to her life, and 4,096 instructions a turn.
 [The keeper](MEOW/keeper.masm) is image 2, started the same way with the
 `keeper` role's limits: she decides when each cat has a turn and what the
 shell's cat commands do. [`rv64/curiosity.sh`](rv64/curiosity.sh) builds all
-three; pack root first, the shell second and the keeper third. The opt-in disk boot ([rv64/disk](rv64/disk/README.md)) is still the
-one-image prompt, `MEOW/curiosity-alone.masm`, until step 5 of #100 moves its
-file reading into a file server.
+three; pack root first, the shell second and the keeper third. With
+`MEOW_DISK=1` it builds for the disk kitchen instead: root's `#disk` lines
+look a file app's file up through the file server before `run` launches her,
+and `files.meow` goes fourth ([rv64/disk](rv64/disk/README.md), "File apps").
+The opt-in disk boot itself is still the one-image prompt,
+`MEOW/curiosity-alone.masm`, until the last part of step 5 of #100.
 
 The shell asks root with one word, `op × 2^24 + argument`, through
 `yield_value`, and root's answer is the word she goes on with:

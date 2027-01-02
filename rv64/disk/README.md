@@ -218,6 +218,21 @@ pushes one word above n: drop it first. Then:
   missing. -2: no disk, a disk or volume error, or an unreadable file.
   -3: the file is larger than 512 bytes. -4: she has no grant.
 
+**In the split build** (`MEOW_DISK=1 sh rv64/curiosity.sh`, tested by
+[test_split.py](test_split.py)), root has the file looked up by the
+[file server](../../MEOW/files/files.masm) before the app gets a slot. Only a
+file that is found launches her, so she always starts with n ≥ 0 and the
+n = 0 and n > 0 rules above apply unchanged. A refusal never reaches her:
+root says why itself, as `memories: file not found`, `memories: disk read
+failed`, `memories: file too large`, `memories: no file granted` or
+`memories: service unavailable`. The last one means the server crashed, was
+stopped, or answered wrongly. After a crash, `crash_report` in
+`[role.files]` of the [split manifest](../../MEOW/curiosity-split.toml)
+says whether root keeps the server's report (`"keep"`) or retires it
+(`"retire"`). Either way the one who ran the app hears that the service is
+unavailable. The one-image prompt keeps the n < 0 refusals above until the
+disk boot moves to the split.
+
 An app packed without `--file-app` or `--grant` runs the stock way, with
 integer 0, and the shell never reads a file for her. A stock app that asks
 with `yield_value` gets no buffer: the shell reports a failed run as for

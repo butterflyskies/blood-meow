@@ -10,7 +10,7 @@ from manifest import check, limits, load, needs
 from pack_archive import IMAGE_LIMIT, LIMIT, pack
 meow, host, board = map(os.path.abspath, sys.argv[1:])
 split, room = load(os.path.join(root, "MEOW", "curiosity-split.toml")), limits()
-assert needs(split) == {"TASKS": 11, "FONDS": 18, "GRANTS": 4}, needs(split)
+assert needs(split) == {"TASKS": 11, "FONDS": 18, "GRANTS": 3}, needs(split)
 
 def sized(tasks=2, fonds=1, grants=1):
     """A system that needs exactly that many: one big role, and one who may write to some of it."""

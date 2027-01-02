@@ -32,11 +32,12 @@ assert check(split, limits())[0] == []
 no(split, "task slots: needs 11, has 8", FONDS=18)
 no(split, TASKS=12, FONDS=18)
 # A runtime without sys43 gives every life 4096 and one quantum, so the split's
-# endless shell and keeper don't fit it, nor do differing quanta.
+# endless shell, keeper and file server don't fit it, nor do differing quanta.
 no(split, "shell: wants a lifetime of unlimited; the runtime gives every life 4096",
-   "keeper: wants a lifetime of unlimited; the runtime gives every life 4096", TASKS=12, FONDS=18, PER_LIFE=False)
+   "keeper: wants a lifetime of unlimited; the runtime gives every life 4096",
+   "files: wants a lifetime of unlimited; the runtime gives every life 4096", TASKS=12, FONDS=18, PER_LIFE=False)
 no(but(role__cat__quantum=7), "quantum: the runtime has one for everybody, and these differ", PER_LIFE=False)
-no(split, "crash records: needs 18, has 17", "send rights for root: needs 4, has 3", TASKS=12, FONDS=17, GRANTS=3)
+no(split, "crash records: needs 18, has 17", "send rights for root: needs 3, has 2", TASKS=12, FONDS=17, GRANTS=2)
 no(asking(("root", "cat", "x", False, "lost"), ("job", "cat", "y", True)), "send rights for root: needs 3, has 2", "send rights for job: needs 3, has 2", GRANTS=2)
 # A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
 no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
@@ -105,6 +106,11 @@ no(asking(("cat", "job", " ", True)), "from, to and for are words")
 no(asking((["cat"], "job", "x", True)), "from, to and for are words")
 for asks in {}, ["abc"], "abc": no(but(asks=asks), "asks: needs an [[asks]] table")
 for role in [], {"root": 1}, "abc": no(but(role=role), "role: needs a [role.NAME] table")
+# Only the file server's crash report may be retired, and only by name.
+files_role = dict(count=1, lifetime="unlimited", quantum=4096)
+no(but(role__files=dict(files_role, crash_report="retire")), TASKS=9, FONDS=16)
+no(but(role__files=dict(files_role, crash_report="drop")), 'files: crash_report is only for files, and is "keep" or "retire"', TASKS=9)
+no(but(role__cat__crash_report="retire"), 'cat: crash_report is only for files')
 
 # Who may launch what.
 assert may(split, "shell", "job", "hello") and may(split, "shell", "foreground", "memories")
