@@ -12,6 +12,7 @@ import os, re, sys, tomllib
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,30}")    # of an image, as tools/pack_archive.py has it, or of a role
 RUNTIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "runtime.c")
 LOADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "loader.c")
+IMAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "images.h")
 
 def limits(path=RUNTIME):
     source = open(path).read()
@@ -25,6 +26,10 @@ def image_limits(path=LOADER):
     """How much one image may hold, as the loader says: instructions, and text bytes with their ends."""
     source = open(path).read()
     return {name: int(re.search(rf"\b{name}=(\d+)", source)[1]) for name in ("MAX_CODE", "MAX_TEXT")}
+
+def archive_bytes(path=IMAGES):
+    """How long a boot archive may be, as the kitchen next to this file says."""
+    return int(re.search(r"\bARCHIVE_BYTES=(\d+)", open(path).read())[1])
 
 def image_size(disassembly):
     """(instructions, text bytes) as the loader counts them: a line each, a text's bytes and its end."""

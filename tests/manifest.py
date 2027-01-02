@@ -1,5 +1,5 @@
 """What tools/manifest.py must accept, and what it must refuse and why."""
-import copy, os, sys
+import copy, os, re, shutil, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", "tools"))
 from manifest import admit, check, image_size, keys, limits, load, may
@@ -130,4 +130,23 @@ for names in [], "game", True, ["game", "game"]: no(but(role__foreground=dict(ga
 no(but(role__root__images=["hello"]), "root: there is exactly one")
 # Image sizes: only LF ends a disassembly line; a text may hold U+0085, U+2028 and U+2029.
 assert image_size('text "a\u2028b\u0085c\u2029"\nsay\nret\n') == (3, 12), image_size('text "a\u2028b\u0085c\u2029"\nsay\nret\n')
+# Syne: the archive limit follows the packer, not the directory it is run from. A second
+# checkout whose kitchen holds 1,024 bytes, and a 2,000-byte image: each packer, run by path
+# from inside the other checkout, keeps its own limit.
+tools, rv64 = os.path.join(here, "..", "tools"), os.path.join(here, "..", "rv64")
+with tempfile.TemporaryDirectory() as other:
+    os.makedirs(os.path.join(other, "tools")); os.makedirs(os.path.join(other, "rv64"))
+    for name in "manifest.py", "pack_archive.py": shutil.copy(os.path.join(tools, name), os.path.join(other, "tools"))
+    for name in "loader.c", "runtime.c": shutil.copy(os.path.join(rv64, name), os.path.join(other, "rv64"))
+    small, changed = re.subn(r"\bARCHIVE_BYTES=\d+", "ARCHIVE_BYTES=1024", open(os.path.join(rv64, "images.h")).read())
+    assert changed == 1
+    open(os.path.join(other, "rv64", "images.h"), "w").write(small)
+    image = os.path.join(other, "big.meow")
+    open(image, "wb").write(b"MeOw\n" * 400)
+    def pack(kit, cwd):
+        return subprocess.run([sys.executable, os.path.join(kit, "tools", "pack_archive.py"), os.path.join(other, "boot"), f"curiosity={image}"],
+                              cwd=cwd, capture_output=True, text=True)
+    ours, theirs = pack(os.path.join(here, ".."), other), pack(other, os.path.join(here, ".."))
+    assert ours.returncode == 0, ours.stderr
+    assert theirs.returncode != 0 and "archive exceeds 1024 bytes" in theirs.stderr, theirs
 print("PASS manifest")
