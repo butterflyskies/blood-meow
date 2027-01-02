@@ -65,8 +65,8 @@ static void finish(struct image *im) {
     part=0;
     struct instruction *ins=&im->code[im->count];
     unsigned k=ins->opcode;
-    // Workload sys0..14, 16..21 and 32..44.
-    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>75));
+    // Workload sys0..14, 16..21 and 32..45.
+    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>76));
 #ifdef USER_SLICES
     if (k==31+240) unsupported=0;
 #endif

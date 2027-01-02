@@ -373,6 +373,21 @@ printf 'num 0\nnum 0\nnum 0\nnum 0\ngive\nret\n' > "$work/give-host.masm"
 "$work/meow" -a "$work/give-host.masm" > "$work/give-host.meow"
 "$work/meow" "$work/give-host.meow" 2>&1 | grep -q 'unsupported system instruction'
 echo "PASS give: copy, refusals, stale handle and root-only on the kitchen and AOT"
+# give_back: the place is used again, every copy of the old handle faults, and the others stay.
+"$work/meow" -a tests/give-back.masm > "$work/give-back.meow"
+dead='byte buffer was given back'
+printf '%s\n' 0 -1 "line 148 (size): $dead" -1 "line 154 (get): $dead" -1 "line 161 (put): $dead" \
+    -1 "line 166 (give_back): $dead" -1 'line 171 (give_back): invalid object or index' \
+    5 66 6 67 67 -1 "line 176 (size): $dead" -1 'line 190 (bytes): out of byte buffers' \
+    2 70 2 71 2 72 2 73 2 74 2 75 -1 "line 237 (size): $dead" > "$work/give-back.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/give-back.meow" > "$work/serial"
+cmp "$work/give-back.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/give-back.meow" "$work/give-back.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/give-back.elf" > "$work/serial"
+    cmp "$work/give-back.expected" "$work/serial"
+done
+echo "PASS give_back: one place for six gives, and a dead handle stays dead, on the kitchen and AOT"
 # Adopted libraries are ordinary MEOW once assembled. bytes.match needs sys35, so it's tested here.
 "$work/meow" -a tests/adopt/main.masm > "$work/adopt.meow"
 printf '%s\n' 6 30 10 0 > "$work/adopt.expected"

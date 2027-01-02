@@ -77,6 +77,7 @@ Read a returned status first; it tells you what else to pop.</p>
 <a href="#sys38">sys38 emit</a>
 <a href="#sys39">sys39 lt</a>
 <a href="#sys40">sys40 bytes</a>
+<a href="#sys45">sys45 give_back</a>
 <strong>Clock</strong>
 <a href="#sys8">sys8 clock</a>
 <a href="#sys9">sys9 ticks</a>
@@ -284,7 +285,12 @@ ret</pre>
 <article id="sys40">
 <h3><a href="#sys40">sys40 · bytes</a> <small>Any</small></h3>
 <p><code>length → buffer</code></p>
-<p>Allocate a zero-filled byte buffer. Length outside 1–1,024 or a fifth buffer in the pool faults. Use <code>get</code>, <code>put</code> and <code>size</code>; a write outside byte range or any attempt to change the length faults.</p>
+<p>Allocate a zero-filled byte buffer. Length outside 1–1,024 or a fifth buffer in the pool at once faults. Use <code>get</code>, <code>put</code> and <code>size</code>; a write outside byte range or any attempt to change the length faults.</p>
+</article>
+<article id="sys45">
+<h3><a href="#sys45">sys45 · give_back</a> <small>Any</small></h3>
+<p><code>buffer → nothing</code></p>
+<p>Free one of your own byte buffers, so <a href="#sys40">bytes</a> or <a href="#sys41">give</a> can use its place. Every copy of the handle is dead from then on: using one or giving it back twice faults, even after the place is filled again.</p>
 </article>
 <p><a href="#index">↑ Call index</a></p>
 <h2>Clock</h2>

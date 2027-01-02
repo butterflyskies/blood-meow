@@ -85,7 +85,7 @@ take no inline operand: put their arguments on the stack first.
 
 The hosted VM, RV64 cartridge kitchen and RV64 AOT support three named
 workload instructions in the existing four-word encoding (RV64 adds a
-fourth, `give`, below). Numeric aliases
+fourth and a fifth, `give` and `give_back`, below). Numeric aliases
 still assemble; disassembly uses the names. None is a probe helper.
 
 | Instruction | Stack | Example |
@@ -124,7 +124,7 @@ her with its handle as the value of her pending `sys20`. It is `sys21`
 with a fresh buffer in place of an integer: the statuses are the same
 (2, 3, 1, 0, or diagnostic -1). It is a copy: later changes by either
 side are not seen by the other. The buffer belongs to her pool (4 per
-pool) and is freed when she ends.
+pool). It is freed when she gives it back or ends.
 
 It refuses with **-2** (not 0, which already means she finished), resumes
 no one and allocates nothing when: the handle is of an earlier life, she
@@ -135,6 +135,15 @@ full. A worker calling `give` faults. A non-fiber or the root's invalid
 buffer faults the root, as for `sys21`. The hosted VM has no `sys20`, so it
 refuses `give` as an unsupported system instruction. See
 [the test](tests/give.masm).
+
+**Giving a buffer back (RV64 only).** `buffer give_back` (`sys45`) frees
+one of the caller's own buffers, not only the newest. Her next `bytes`, or
+the root's next `give` to her, can use the place, so one life can read any
+number of sectors. Every copy of that handle is dead from then on, even
+after the place is filled again: using one, or giving it back twice, faults
+with `byte buffer was given back`. Her other buffers don't move. Anything
+that isn't a buffer of her own pool faults, as it does for `get`. See
+[the test](tests/give-back.masm).
 
 ## Words for labels, and `adopt`
 
@@ -507,7 +516,8 @@ back. A parent with no room for those two words faults instead, at its own
 runs out of fuel faults like any other child.
 Limits: 32 task slots including main, 8 frames and 32 operands per task,
 8 slots per frame, 16 collections of 16 entries per pool, and 4 byte buffers
-of up to 1024 bytes per pool (a fifth `bytes` faults: `out of byte buffers`).
+of up to 1024 bytes per pool at a time (a fifth `bytes` faults:
+`out of byte buffers`, unless one was given back).
 Ordinary fibers share one pool with the root; those objects last until reboot.
 An isolated worker's pool, buffers included, is private and freed when she ends.
 A child's slot is reused once it finishes or faults, with a new generation
@@ -619,11 +629,12 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 | sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
 | sys37 | n → | Give each isolated worker without her own `sys43` slice at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
-| sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool) |
+| sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool at a time) |
 | sys41 | fiber bytes offset len → status, or -2 | `give`: copy a span into a new buffer in a waiting isolated worker's pool and resume her with it, as `sys21`; -2 on refusal (RV64 root only) |
 | sys42 | index → 0, -1, or grant 1 | `image_grant`: 0 if the image takes no file (or is absent), -1 for a file app with no grant, else its padded 8.3 grant as text under a 1 (RV64; like `sys33`, any task may ask; a native image has no archive and gets 0). See rv64/disk/README.md |
 | sys43 | fiber quantum lifetime → 1 or 0 | `limit`: set one isolated worker's limits before her first turn; see Limits per life (RV64 root only) |
 | sys44 | fiber or 0 → 1 or 0 | `focus`: give the keyboard to that isolated worker's life, or back to the root with 0. 0 with nothing changed for an earlier life or a fiber that isn't an isolated worker. A new life in the same slot doesn't inherit it (RV64 root only) |
+| sys45 | bytes → | `give_back`: free one of your own byte buffers. Its place can be used again and every copy of the handle is dead (RV64; any task) |
 | sys230 / sys231 | bytes sector → 1 or 0 | Read a sector into / write it from a 512-byte buffer; any other size returns 0 (opt-in `MEOW_DISK` kitchen, root only; see rv64/disk) |
 
 **Words through a turn (RV64).** `yield` and `resume` keep their meaning.

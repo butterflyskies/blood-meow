@@ -24,7 +24,7 @@ enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
 const word kitchen_has[]={TASKS,FONDS,GRANTS}; // in the order of images.h's NEED_*
 enum { NEW_BYTES=71, BUFFERS=4, BUFFER_BYTES=1024 }; // sys40
-enum { GIVE=72 }; // sys41
+enum { GIVE=72, GIVE_BACK=76 }; // sys41, sys45
 // How a child last gave up her turn, so the next resume can match it.
 // CUT: her slice ran out before the instruction at dest, which runs next.
 enum { FRESH, PLAIN, VALUED, CUT };
@@ -56,8 +56,9 @@ typedef struct { word len, kind, key[WIDTH], val[WIDTH]; } Object;
 // Arena 0 is shared by the root and ordinary fibers. Each isolated worker
 // owns its slot's arena; its only input is an integer and only status and
 // retained diagnostic strings can cross back to the root.
-typedef struct { word len; byte data[BUFFER_BYTES]; } Buffer;
-typedef struct { word used, buffers; Object pool[OBJECTS]; Buffer bytes[BUFFERS]; } Arena;
+// len is 0 while nobody holds the place. Each buffer made in it has the next generation.
+typedef struct { word len, generation; byte data[BUFFER_BYTES]; } Buffer;
+typedef struct { word used; Object pool[OBJECTS]; Buffer bytes[BUFFERS]; } Arena;
 static Task tasks[TASKS];
 static Arena arenas[TASKS];
 static Frame globals;
@@ -139,6 +140,7 @@ static void describe_fault(const char *why) {
     else if (kitchen_op==LT) parts[3]="lt";
     else if (kitchen_op==NEW_BYTES) parts[3]="bytes";
     else if (kitchen_op==GIVE) parts[3]="give";
+    else if (kitchen_op==GIVE_BACK) parts[3]="give_back";
     else {
         char *q=sys;
         for (const char *s="sys"; *s;) *q++=*s++;
@@ -293,24 +295,37 @@ static Object *object(word id) {
         trip("invalid object or index");
     return &a->pool[n];
 }
-// Byte buffers have their own small pool per arena, checked like objects.
+// Byte buffers have their own small pool per arena, checked like objects. A handle is
+// BYTES | generation<<8 | place, so once a buffer is given back every copy of its handle is dead,
+// whatever fills the place next.
+_Static_assert(TASKS*BUFFERS<=256, "a byte buffer's place is 8 bits");
 static Buffer *byte_buffer(word id) {
     word slot=arena_slot();
     Arena *a=&arenas[slot];
-    word n=(id ^ BYTES) - slot*BUFFERS;
-    if (KIND(id)!=BYTES || n>=a->buffers) trip("invalid object or index");
-    return &a->bytes[n];
+    word n=(id & 255) - slot*BUFFERS;
+    if (KIND(id)!=BYTES || n>=BUFFERS) trip("invalid object or index");
+    Buffer *b=&a->bytes[n];
+    if (!b->len || b->generation!=(id ^ BYTES)>>8) trip("byte buffer was given back");
+    return b;
+}
+// The handle of a new buffer in that arena's first free place, or 0. The caller fills it.
+static word make_buffer(word slot, word len) {
+    for (word i=0; i<BUFFERS; i++) {
+        Buffer *b=&arenas[slot].bytes[i];
+        if (b->len) continue;
+        b->len=len;
+        return BYTES | ++b->generation<<8 | (slot*BUFFERS+i);
+    }
+    return 0;
 }
 static void new_bytes(void) {
     word n=integer(pop());
     if (!n || n>BUFFER_BYTES) trip("expected size in 1..1024");
-    word slot=arena_slot();
-    Arena *a=&arenas[slot];
-    if (a->buffers>=BUFFERS) trip("out of byte buffers");
-    Buffer *b=&a->bytes[a->buffers];
-    b->len=n;
-    for (word i=0; i<n; i++) b->data[i]=0; // storage may be a released worker's
-    push(BYTES | (slot*BUFFERS + a->buffers++));
+    word id=make_buffer(arena_slot(),n);
+    if (!id) trip("out of byte buffers");
+    Buffer *b=byte_buffer(id);
+    for (word i=0; i<n; i++) b->data[i]=0; // the place may have held something before
+    push(id);
 }
 // get, put and size follow hosted vector indexing, negative indices included.
 static void bytes_op(word opcode, word id, word key, word value) {
@@ -411,7 +426,10 @@ static word admit(void) {
 // A finished child (done, or faulted and already kept) gives back its slot,
 // its reservation and, if isolated, its private collections.
 static void release(word slot) {
-    if (tasks[slot].isolated) arenas[slot].used=arenas[slot].buffers=0;
+    if (tasks[slot].isolated) {
+        arenas[slot].used=0;
+        for (word i=0; i<BUFFERS; i++) arenas[slot].bytes[i].len=0;
+    }
     tasks[slot].in_use=0;
     live--;
 }
@@ -693,6 +711,7 @@ void op(word opcode, word arg, word line) {
         return;
     }
     if (opcode==NEW_BYTES) { new_bytes(); return; }
+    if (opcode==GIVE_BACK) { byte_buffer(pop())->len=0; return; }
     if (opcode > 30) trip("unsupported system instruction");
     if (opcode==18 || opcode==19) {
         word slot=arena_slot();
@@ -826,18 +845,16 @@ word give_at(word next) {
     word handle=pop();
     int finished;
     word child=inactive_child(handle,&finished);
-    Arena *a=&arenas[child];
+    word copy=0;
     // Negative integers are huge words here, so each test also catches them.
     if (finished || !tasks[child].isolated || tasks[child].waits!=VALUED
         || !len || len>BUFFER_BYTES || offset>from->len || len>from->len-offset
-        || a->buffers>=BUFFERS) {
+        || !(copy=make_buffer(child,len))) {
         push(-2UL);
         return next;
     }
-    Buffer *to=&a->bytes[a->buffers];
-    to->len=len;
+    Buffer *to=&arenas[child].bytes[(copy & 255)-child*BUFFERS];
     for (word i=0; i<len; i++) to->data[i]=from->data[offset+i];
-    word copy=BYTES | (child*BUFFERS + a->buffers++);
     push(handle);
     return enter(next,1,copy);
 }

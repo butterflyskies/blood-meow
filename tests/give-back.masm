@@ -1,0 +1,248 @@
+# give_back (sys45): a buffer's place is free again and every copy of its handle is dead.
+# RV64 kitchen and AOT. A goes back, C takes A's place, and B never moves.
+num 4
+bytes
+save 0
+num 5
+bytes
+save 1
+global 1
+num 0
+num 66
+put
+global 0
+num 3
+num 65
+put
+global 0
+give_back
+num 6
+bytes
+save 2
+# C is new and zeroed, even where A was written.
+global 2
+num 3
+get
+say
+global 2
+num 0
+num 67
+put
+# Each use of A's saved handle faults in a fiber sharing this pool: size, get, put, give_back.
+num 11
+call 1
+num 12
+call 1
+num 13
+call 1
+num 14
+call 1
+num 15
+call 1
+# None of them touched B or C.
+global 1
+size
+say
+global 1
+num 0
+get
+say
+global 2
+size
+say
+global 2
+num 0
+get
+say
+# B is not the newest. She goes back alone, and C stays.
+global 1
+give_back
+global 2
+num 0
+get
+say
+# Her handle is dead while her place is still empty, too.
+num 17
+call 1
+# Three places are free beside C: three fit, and a fourth faults.
+num 16
+call 1
+# A worker reads six gives through one place. Her saved first handle then faults.
+num 20
+num 0
+worker
+save 3
+global 3
+num 0
+resume_with
+say
+drop
+global 2
+num 0
+num 70
+put
+global 3
+global 2
+num 0
+num 6
+give
+say
+drop
+global 2
+num 0
+num 71
+put
+global 3
+global 2
+num 0
+num 6
+give
+say
+drop
+global 2
+num 0
+num 72
+put
+global 3
+global 2
+num 0
+num 6
+give
+say
+drop
+global 2
+num 0
+num 73
+put
+global 3
+global 2
+num 0
+num 6
+give
+say
+drop
+global 2
+num 0
+num 74
+put
+global 3
+global 2
+num 0
+num 6
+give
+say
+drop
+global 2
+num 0
+num 75
+put
+global 3
+global 2
+num 0
+num 6
+give
+say
+say
+ret
+label 1
+num 0
+fiber
+resume
+say
+say
+ret
+label 11
+drop
+global 0
+size
+ret
+label 12
+drop
+global 0
+num 0
+get
+ret
+label 13
+drop
+global 0
+num 0
+num 1
+put
+ret
+label 14
+drop
+global 0
+give_back
+ret
+label 15
+drop
+num 7
+give_back
+ret
+label 17
+drop
+global 1
+size
+ret
+label 16
+drop
+num 1
+bytes
+drop
+num 1
+bytes
+drop
+num 1
+bytes
+drop
+num 1
+bytes
+ret
+# The worker: say each buffer's first byte, give it back, ask for the next.
+label 20
+drop
+num 0
+yield_value
+store 0
+load 0
+num 0
+get
+say
+load 0
+give_back
+num 0
+yield_value
+dup
+num 0
+get
+say
+give_back
+num 0
+yield_value
+dup
+num 0
+get
+say
+give_back
+num 0
+yield_value
+dup
+num 0
+get
+say
+give_back
+num 0
+yield_value
+dup
+num 0
+get
+say
+give_back
+num 0
+yield_value
+num 0
+get
+say
+load 0
+size
+ret
