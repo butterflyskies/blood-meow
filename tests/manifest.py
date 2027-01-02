@@ -2,7 +2,7 @@
 import copy, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", "tools"))
-from manifest import admit, check, limits, load, may
+from manifest import admit, check, keys, limits, load, may
 
 ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096, PER_LIFE=True)
 today = load(os.path.join(here, "../MEOW/curiosity.toml"))
@@ -99,5 +99,15 @@ for names in [], "job", [1], ["job", "job"], [["job"]]: no(but(role__cat__launch
 for names in [], "hello", [1], ["a", "a"]: no(but(role__cat__images=names), "cat: images is a list of names")
 for name in "", "9lives", 'a"b', "a\n", "x"*32: no(but(role__cat__images=[name]), "can't be an image's name")
 for name in "", "tea\ntimer", "tea timer", "9": no(but(**{f"role__{name}": dict(count=1, lifetime=4096, quantum=0)}), "can't be a role's name", TASKS=9)
+# Who gets the keyboard.
+assert keys(split, "foreground", "alleycat")
+for who in ("foreground", "hello"), ("job", "alleycat"), ("shell", "alleycat"), ("nobody", "alleycat"): assert not keys(split, *who), who
+game = dict(images=["hello", "game"], console_input=["game"], lifetime=4096, quantum=0)
+no(but(role__foreground=dict(game, count=1)))
+no(but(role__foreground=dict(game, count=2)), "foreground: console_input is only for", TASKS=9, FONDS=17)
+no(but(role__job=dict(game, count=1)), "job: console_input is only for")
+no(but(role__foreground=dict(game, count=1, console_input=["hello", "chess"])), "console_input has chess, which isn't one of her images")
+no(but(role__foreground=dict(count=1, lifetime=4096, quantum=0, console_input=["game"])), "console_input has game")
+for names in [], "game", True, ["game", "game"]: no(but(role__foreground=dict(game, count=1, console_input=names)), "foreground: console_input is a list of names")
 no(but(role__root__images=["hello"]), "root: there is exactly one")
 print("PASS manifest")

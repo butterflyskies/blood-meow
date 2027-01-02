@@ -6,20 +6,21 @@ import os, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, "..")
 sys.path.insert(0, os.path.join(root, "tools"))
-from manifest import admit, load, may
+from manifest import admit, keys, load, may
 from pack_archive import pack
 meow, kitchen = map(os.path.abspath, sys.argv[1:])
 split = load(os.path.join(root, "MEOW", "curiosity-split.toml"))
 # Names that share a start or a length with an allowed one.
-images = ["hello", "hell", "hello2", "Hello", "jello", "memories"]
-LOW, HIGH = -1, 8    # every role and image is inside this, with strangers on both sides
+images = ["hello", "hell", "hello2", "Hello", "jello", "memories", "alleycat"]
+LOW, HIGH = -1, 9    # every role and image is inside this, with strangers on both sides
 
 def loop(slot, name, body):
     return ["num 0", f"store {slot}", f"label {name}", f"load {slot}", f"num {HIGH-LOW}", "eq", f"unless {name}_go", f"jump {name}_end",
             f"label {name}_go", *body, f"load {slot}", "num 1", "add", f"store {slot}", f"jump {name}", f"label {name}_end"]
 def value(slot): return [f"load {slot}", f"num {-LOW}", "sub"]
 ask = ['adopt "admit"', *loop(0, "asker", loop(1, "role", loop(2, "image", [*value(0), *value(1), *value(2), "call admit.may", "show"]))),
-       *loop(0, "count", [*value(0), "call admit.room", "say"]), *loop(0, "limits", [*value(0), "call admit.limits", "say", "say"]), "ret"]
+       *loop(0, "count", [*value(0), "call admit.room", "say"]), *loop(0, "limits", [*value(0), "call admit.limits", "say", "say"]),
+       *loop(0, "keys", loop(1, "image_keys", [*value(0), *value(1), "call admit.keys", "show"])), "ret"]
 
 def answers(m, images=images, ask=ask):
     with tempfile.TemporaryDirectory() as work:
@@ -39,7 +40,7 @@ def expected(m, images=images):
     role = lambda n: roles[n] if 0 <= n < len(roles) else None
     image = lambda n: ["root", *images][n] if 0 <= n <= len(images) else None
     yes = [may(m, role(a), role(r), image(i)) for a in span for r in span for i in span]
-    return sum(yes), "".join(str(int(y)) for y in yes)+"".join(f"{m['role'][role(n)]['count'] if role(n) else 0}\n" for n in span)+"".join(limits(m, role(n)) for n in span)
+    return sum(yes), "".join(str(int(y)) for y in yes)+"".join(f"{m['role'][role(n)]['count'] if role(n) else 0}\n" for n in span)+"".join(limits(m, role(n)) for n in span)+"".join(str(int(keys(m, role(r), image(i)))) for r in span for i in span)
 
 def limits(m, role):    # the last one pushed is said first
     if role in (None, "root"): return "-1\n-1\n"
@@ -47,7 +48,7 @@ def limits(m, role):    # the last one pushed is said first
     return f"{0 if life == 'unlimited' else life}\n{quantum}\n"
 
 allowed, want = expected(split)
-assert allowed == 3, allowed    # a job hello, a foreground hello and a foreground memories, all for the shell
+assert allowed == 4, allowed    # a job hello, and a foreground hello, memories and alleycat, all for the shell
 assert answers(split) == want
 # limit itself takes what the table says for every role, and turns down a stranger's.
 kinds = {"brief": (0, 1), "sliced": (50, 4096), "clock": (50, "unlimited"), "longest": (2**31-1, 2**31-1)}
