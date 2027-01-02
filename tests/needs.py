@@ -58,8 +58,13 @@ with tempfile.TemporaryDirectory() as work:
                         ([long[0], padded("e", IMAGE_LIMIT+1)], f"e: an image can be {IMAGE_LIMIT} bytes, and {at('e')} is longer")):
         try: sys.exit(f"packed {len(pack(images))} bytes, and wanted: {why}")
         except ValueError as error: assert str(error) == why, error
+    # Every image is read before root starts, the last one past 64 KiB too. `mEOW meow` jumps to a label that isn't there.
+    good = pack([*long, padded("last", 100)])
+    assert good.rindex(b"MeOw") > 65536 and good[good.rindex(b"MeOw")+4:][:2] == b"\n\n"
+    bad = good[:-95] + b"mEOW meow\n".ljust(95, b"\n")
     newer = bytearray(plain); newer[5] = 4
-    cases = [("no needs", plain, None), ("a full archive", full, None), ("the split", split, None), ("exactly full", sized(T, F, G), None),
+    cases = [("no needs", plain, None), ("a full archive", full, None),
+             ("the last image is fine", good, None), ("the last image is broken", bad, "image last, line 2: no such label\n"), ("the split", split, None), ("exactly full", sized(T, F, G), None),
              ("one slot over", sized(T+1, F+1, G), words(T+1, "task slots", T)),
              ("one record over", sized(T, F+1, G), words(F+1, "crash records", F)),
              ("one right over", sized(T, F, G+1), words(G+1, "send rights in one life", G)),

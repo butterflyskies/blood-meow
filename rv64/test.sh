@@ -137,8 +137,14 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
     rc=0
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/bad.meow" > "$work/serial" || rc=$?
     test "$rc" = 1
+    # The loader says why it refuses the first and third. The others run.
+    case "$bad" in
+        mew) echo 'image main, line 1: not MEOW';;
+        'mEOW meow') echo 'image main, line 1: no such label';;
+    esac > "$work/why"
+    sed '/^!$/,$d' "$work/serial" | cmp "$work/why" -
     # `meow meow` runs (num 0) before falling off the end, so its stack differs.
-    sed -n '1,2p;$p' "$work/serial" > "$work/head"
+    sed -n '/^!$/,$p' "$work/serial" | sed -n '1,2p;$p' > "$work/head"
     printf '!\n@fond:runtime\n@stack:0%s\n' "$(test "$bad" = 'meow meow' && echo :0)" |
         cmp - "$work/head"
     grep -q '^@task\*:0:0:' "$work/serial"
@@ -151,7 +157,8 @@ for call in sys15 sys22; do
     rc=0
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/hole.meow" > "$work/serial" || rc=$?
     test "$rc" = 1
-    test "$(head -n 1 "$work/serial")" = '!'
+    head -n 2 "$work/serial" > "$work/hole.head"
+    printf "image main, line 3: this kitchen doesn't have that syscall\n!\n" | cmp - "$work/hole.head"
     if sh rv64/build.sh "$work/hole.meow" "$work/hole.elf" 2>"$work/hole.err"; then
         echo "AOT accepted $call" >&2; exit 1
     fi

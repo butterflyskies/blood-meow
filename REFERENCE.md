@@ -693,7 +693,9 @@ with fewer stops before the root starts, with a line such as `this archive
 needs 33 task slots, and this kitchen has 32`. It says so too when the archive
 is a version it can't read. Kitchens from before version 3, which has these
 needs, stop without a reason.
-The loader validates all entries before starting the root. Each image has
+The loader validates all entries before starting the root. If it refuses one
+it says which image, which line and why, such as `image alleycat, line 19:
+slots and globals go from 0 to 7`. Each image has
 its own labels and literal pool; all lives of an image reuse its code.
 The kitchen reserves space for eight decoded images even with a raw boot.
 

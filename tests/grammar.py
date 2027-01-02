@@ -51,11 +51,11 @@ for reader in [[MEOW], *([k] for k in KITCHEN)]:
         if end in KEPT:
             assert (ran.returncode, ran.stdout) == (0, b"65\n"), (reader, end, ran)
         else:
-            # The CLI explains on stderr. The kitchen stops before line 1.
+            # The CLI explains on stderr, the kitchen on its console.
             if reader == [MEOW]:
                 assert (ran.returncode, ran.stdout) == (1, b"") and b"malformed input at" in ran.stderr, (end, ran)
             else:
-                assert (ran.returncode, ran.stdout) == (1, b"!\n@line:0\n"), (end, ran)
+                assert (ran.returncode, ran.stdout) == (1, b"image main, line 1: not MEOW\n!\n@line:0\n"), (end, ran)
 for end in [b"\x0b", b"\x0c", "\u2028".encode()]:
     ran = meow(data=b"\n" + FIRST + end + REST)
     assert b"malformed input at 2" in ran.stderr, (end, ran)
@@ -74,8 +74,29 @@ for kitchen in KITCHEN:
             filler = [b"MEOW meow"] * (count - 3)
             SOURCE.write_bytes(b"\n".join([FIRST, b"MeOW", b"MeOw", *filler]) + end)
             ran = subprocess.run([kitchen, SOURCE], capture_output=True, timeout=20)
-            want = (0, b"65\n") if fits else (1, b"!\n@line:0\n")
+            want = (0, b"65\n") if fits else (1, b"image main, line 2049: more instructions than an image can hold\n!\n@line:0\n")
             assert (ran.returncode, ran.stdout) == want, (count, end, ran)
+
+# Whatever else the loader refuses, it names the line and says why. The CLI has its own limits.
+def masm(*rows):
+    nibble = lambda n: bytes(c - 32 * (n >> 3-i & 1) for i, c in enumerate(b"meow"))
+    return b"".join(b" ".join(map(nibble, row)) + b"\n" for row in rows)
+def num(n): return [0, *(int(d, 16) for d in f"{n:x}")]
+def text(b): return [1, *(n for c in b for n in (c >> 4, c & 15))]
+RET, CAN_HOLD = [10], "than an image can hold"
+REASONS = [(masm(num(1), [15, 15, 0xf, 0xf]), 2, "this kitchen doesn't have that syscall"),
+           (masm(num(0x7fffffff), RET), None, None), (masm(RET, num(0x80000000)), 2, "a number past 2147483647"),
+           (masm(RET, [2, 7]), None, None), (masm([2, 8]), 1, "slots and globals go from 0 to 7"), (masm(RET, [5, 8]), 2, "slots and globals go from 0 to 7"),
+           (masm([6, 1], RET, [6, 1]), 3, "that label is already here"), (masm(RET, RET, [7, 1]), 3, "no such label"),
+           (masm(RET, text(b"a\0b")), 2, "a NUL in the text"), (masm(RET, text(b"x" * 4095)), None, None),
+           (masm(RET, text(b"x" * 4096)), 2, "more text " + CAN_HOLD), (masm(RET, text(b"x" * 4095), text(b"")), 3, "more text " + CAN_HOLD),
+           (b"\n\n", 3, "nothing to run"), (masm(RET) + b"MeO", 2, "it stops in the middle of an instruction"), (masm(RET) + b"cat\n", 2, "not MEOW")]
+for kitchen in KITCHEN:
+    for source, line, why in REASONS:
+        SOURCE.write_bytes(source)
+        ran = subprocess.run([kitchen, SOURCE], capture_output=True, timeout=20)
+        want = b"image main, line %d: %s\n!\n@line:0\n" % (line, why.encode()) if why else b""
+        assert (ran.returncode, ran.stdout) == (1 if why else 0, want), (source[-60:], why, ran)
 
 # Swapping two names in a table
 # survives every round trip, so these words are written out by hand.
