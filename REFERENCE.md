@@ -194,8 +194,15 @@ offset or a count below 0.
 | --- | --- |
 | `bytes.u16le` | buffer offset → number, low byte first |
 | `bytes.u32le` | buffer offset → low high: two 16-bit halves, high on top |
+| `bytes.u16be` | buffer offset → number, high byte first (network order) |
+| `bytes.u32be` | buffer offset → low high: high half first in the buffer, high on top of the stack |
 | `bytes.same` | a a_offset b b_offset n → 1 if the n bytes match, else 0 |
 | `bytes.match` | buffer offset text → 1 if the text's bytes are there, else 0 (RV64) |
+
+For example, reading `80 01 FF FF` with `bytes.u32be` and calling `say` twice
+prints 32769 then 65535. Each half fits in a signed 32-bit integer.
+Check that a packet contains the whole field before reading it: these
+helpers fault on a short buffer, just like their little-endian counterparts.
 
 [`fat16`](MEOW/lib/fat16.masm) adopts `bytes`. In the RV64 disk kitchen,
 the root can read a regular file of at most one sector:

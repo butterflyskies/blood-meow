@@ -345,8 +345,8 @@ echo "PASS give: copy, refusals, stale handle and root-only on the kitchen and A
 "$work/meow" -a tests/adopt/main.masm > "$work/adopt.meow"
 printf '%s\n' 6 30 10 0 > "$work/adopt.expected"
 "$work/meow" -a tests/adopt/match.masm MEOW/lib > "$work/match.meow"
-printf '%s\n' 1 0 0 1 65535 65535 -1 'line 235 (fail): below 0' 1 -1 \
-    'line 214 (get): list index out of range' > "$work/match.expected"
+printf '%s\n' 1 0 0 1 65535 65535 32769 32769 65535 -1 'line 253 (fail): below 0' 1 -1 \
+    'line 232 (get): list index out of range' > "$work/match.expected"
 python3 -B tests/queue.py "$work/meow" "$work"
 python3 -B tests/slots.py "$work/meow" "$work"
 for cat in adopt match queue slots slots-record; do
