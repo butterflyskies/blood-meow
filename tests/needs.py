@@ -33,14 +33,14 @@ with tempfile.TemporaryDirectory() as work:
     run = subprocess.run([sys.executable, os.path.join(root, "tools", "pack_archive.py"), at("boot"), f"root={at('root.meow')}",
                           "--needs", at("empty.toml")], capture_output=True, text=True)
     assert run.returncode == 2 and "keep_reports: needs a whole number" in run.stderr and not os.path.exists(at("boot")), run
-    # Root keeps eight reports and pats three cats whatever the manifest says, so one that asks for less room is refused.
+    # Root keeps as many reports as the manifest says and pats three cats whatever it says, so one
+    # whose reports don't fit beside the live children, or that doesn't give root the cats, is refused.
     stock = open(os.path.join(root, "MEOW", "curiosity-split.toml")).read()
     assert stock.count("keep_reports = 8\n") == 1
     last = stock.rindex("[[asks]]")
     assert 'from = "root"\nto = "cat"' in stock[last:]
-    for text, why in ((stock.replace("keep_reports = 8\n", "keep_reports = 5\n"), "keep_reports is 5, and Curiosity keeps 8"),
-                      (stock.replace("keep_reports = 8\n", "keep_reports = 9\n"), "keep_reports is 9, and Curiosity keeps 8"),
-                      (stock[:last], "nobody has more than 1 send rights, and root needs 3 for the cats")):
+    for text, why in ((stock.replace("keep_reports = 8\n", "keep_reports = 1000\n"), "crash records: needs "),
+                      (stock[:last], "root has no send right for each cat, and she posts their notes")):
         open(at("short.toml"), "w").write(text)
         run = subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", at("built")], cwd=root, capture_output=True, text=True,
                              env={**os.environ, "MANIFEST": at("short.toml")})

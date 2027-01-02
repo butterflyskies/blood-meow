@@ -201,7 +201,8 @@ def admit(m, source="a manifest", room=True, asks=True):
     # The runtime's capacities, read from rv64/runtime.c, so a root can count room for a child it starts.
     runtime = limits()
     out += ["", "# -> task slots, root's included", "label admit.tasks", f"num {runtime['TASKS']}", "ret",
-            "# -> crash records, for live children and kept reports together", "label admit.fonds", f"num {runtime['FONDS']}", "ret"]
+            "# -> crash records, for live children and kept reports together", "label admit.fonds", f"num {runtime['FONDS']}", "ret",
+            "# -> how many crash reports the manifest says to keep", "label admit.keep_reports", f"num {m['keep_reports']}", "ret"]
     out += ["", "# role image -> 1 if the image gets the keyboard while it runs as that role, else 0",
             "label admit.keys", "store 1", "store 0", "num 0", "load 1", "lt", "unless never", "load 1", "images", "lt", "unless never"]
     for r, role in enumerate(roles):

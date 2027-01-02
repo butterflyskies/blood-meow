@@ -1,6 +1,7 @@
 the kitchen is warm. type help
 curiosity> ls
 shell
+keeper
 hello
 counter
 crash
@@ -9,6 +10,7 @@ Hello, butterfly!
 hello done
 curiosity> ls
 shell
+keeper
 hello
 counter
 crash

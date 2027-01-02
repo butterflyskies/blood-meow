@@ -123,16 +123,17 @@ The [MEOW scheduler](MEOW/clock.masm) wakes the sleepers in order **2, 3, 1**.
 ```sh
 sh rv64/curiosity.sh ./meow MEOW/curiosity.masm out/curiosity
 python3 tools/pack_archive.py out/curiosity.cat curiosity=out/curiosity/curiosity.meow \
-    shell=out/curiosity/shell.meow --needs MEOW/curiosity-split.toml
+    shell=out/curiosity/shell.meow keeper=out/curiosity/keeper.meow --needs MEOW/curiosity-split.toml
 sh rv64/boot.sh out/kitchen.bin out/curiosity.cat
 ```
 
-The prompt is two recipes. [Root](MEOW/curiosity.masm) reads the keys, keeps
-time, looks after the cats and the jobs, and keeps the crash reports. [The
-shell](MEOW/shell.masm) edits the line and finds the command. She is an
-isolated worker like the cats, and asks root for each key and everything
-else, so if she crashes or hangs, root starts a new shell and nothing else
-stops. `help` lists what she knows. Wake mochi, tofu and miso, pet one, then
+The prompt is three recipes. [Root](MEOW/curiosity.masm) reads the keys, keeps
+time, keeps the cats and the jobs, and keeps the crash reports. [The
+shell](MEOW/shell.masm) edits the line and finds the command. [The
+keeper](MEOW/keeper.masm) decides when each cat naps and what `start`, `pet`
+and `crash` do to her. Both are isolated workers like the cats, and ask root
+for everything, so if one crashes or hangs, root starts a new one and nothing
+else stops. `help` lists what she knows. Wake mochi, tofu and miso, pet one, then
 crash her and watch the others keep napping.
 
 ```text
@@ -167,7 +168,7 @@ For this example, build the Linux CLI above and have Python 3 on your PATH.
 ./meow -a tests/archive/hello.masm > out/hello.meow
 ./meow -a MEOW/nap.masm > out/nap.meow
 python3 tools/pack_archive.py out/boot.cat curiosity=out/curiosity/curiosity.meow \
-    shell=out/curiosity/shell.meow hello=out/hello.meow nap=out/nap.meow \
+    shell=out/curiosity/shell.meow keeper=out/curiosity/keeper.meow hello=out/hello.meow nap=out/nap.meow \
     --needs MEOW/curiosity-split.toml
 sh rv64/boot.sh out/kitchen.bin out/boot.cat
 ```
@@ -175,6 +176,7 @@ sh rv64/boot.sh out/kitchen.bin out/boot.cat
 ```text
 curiosity> ls
 shell
+keeper
 hello
 nap
 curiosity> run hello
@@ -207,15 +209,36 @@ job 1, nap
 curiosity> ps
 job 1, nap
 curiosity> crash shell
-shell crashed! shell:line 463 (drop): pop from empty list
+shell crashed! shell:line 485 (drop): pop from empty list
 everyone else is fine. crash report 1
 curiosity> ps
 job 1, nap
 curiosity> report
-1 shell: shell:line 463 (drop): pop from empty list
+1 shell: shell:line 485 (drop): pop from empty list
 ```
 
 Root keeps the crash, starts a new shell, and the job is still job 1.
+
+**Kill the keeper.** The cats' table is root's, so a new keeper asks root how
+they are and carries on. Nobody is woken again, and the naps are the same:
+
+```text
+curiosity> cats
+miso is asleep
+tofu is asleep
+mochi is awake, naps 3
+curiosity> crash keeper
+keeper crashed! keeper:line 46 (drop): pop from empty list
+everyone else is fine. crash report 1
+curiosity> cats
+miso is asleep
+tofu is asleep
+mochi is awake, naps 3
+curiosity> pet mochi
+mochi: prrr
+```
+
+A second can pass while you type, and then mochi's naps go up by one.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can

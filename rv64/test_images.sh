@@ -36,7 +36,7 @@ done
 # manifest's and the ones these tests bring.
 sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/c" foreground:counter foreground:crash hello2 \
     foreground:abcdefghijkl job:nap
-curiosity="curiosity=$work/c/curiosity.meow shell=$work/c/shell.meow"
+curiosity="curiosity=$work/c/curiosity.meow shell=$work/c/shell.meow keeper=$work/c/keeper.meow"
 printf '%s\n' ls 'run hello' ls 'start mochi' 'run crash' 'run  counter ' 'run hell' 'run hellos' \
     'run shell' run report 'pet mochi' quit > "$work/keys"
 for greeting in butterfly moon; do
@@ -51,8 +51,11 @@ for greeting in butterfly moon; do
 done
 
 # A name the prompt can't type must not launch a program whose name it can.
+# With root, the shell and the keeper, eight images leave room for five more, so
+# the near names come in two archives.
+for near in "hello_=$work/crash.meow" "Hello=$work/crash.meow"; do
 python3 tools/pack_archive.py "$work/boot" $curiosity hello="$work/hello.meow" \
-    hello2="$work/counter.meow" hello_="$work/crash.meow" Hello="$work/crash.meow" \
+    hello2="$work/counter.meow" "$near" \
     abcdefghijkl="$work/counter.meow" abcdefghijklm="$work/crash.meow"
 for name in hello3 hello_ Hello abcdefghijklm 'hello 2' hell; do
     printf 'run %s\nrun abcdefghijkl\nquit\n' "$name" |
@@ -60,6 +63,7 @@ for name in hello3 hello_ Hello abcdefghijklm 'hello 2' hell; do
     sed '/^@clock/,$d; 1,2d' "$work/raw" > "$work/out"
     printf '%s\n' 'no such program. try ls' 'curiosity> run abcdefghijkl' counter 1 \
         'curiosity> quit' 'goodnight!' | diff -u - "$work/out"
+done
 done
 printf 'run hello2\nquit\n' | timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/raw"
 sed -n '3,4p' "$work/raw" | tr '\n' ' ' | grep -Fxq 'counter 1 '
@@ -76,7 +80,7 @@ timeout 60 python3 -B rv64/type_jobs.py "$work/kitchen.bin" "$work/boot"
 sed '/^# The next job ID/{n;s/^num 1$/num 16777215/;}' MEOW/curiosity.masm > "$work/late.masm"
 sh rv64/curiosity.sh "$work/meow" "$work/late.masm" "$work/late"
 python3 tools/pack_archive.py "$work/boot" curiosity="$work/late/curiosity.meow" \
-    shell="$work/late/shell.meow" hello="$work/hello.meow"
+    shell="$work/late/shell.meow" keeper="$work/late/keeper.meow" hello="$work/hello.meow"
 printf '%s\n' 'spawn hello' 'kill 16777215' 'spawn hello' ps 'run hello' quit |
     timeout 30 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" | tr '\r' '\n' |
     sed '/^@clock/,$d; /^ *$/d; /^curiosity> $/d; /^curiosity> /d; 1d' > "$work/out"

@@ -50,7 +50,7 @@ def both(work, apps, turns, ecalls):
     used = {name: apps[name] for name in sorted({name.decode() for name, _ in turns} - {"hello"})}
     pack(work, ["shell=MEOW/curiosity-alone.meow", f"hello={work}/hello.meow"], used)
     boot(work, turns, ecalls)
-    pack(work, [f"curiosity={work}/split/curiosity.meow", f"shell={work}/split/shell.meow",
+    pack(work, [f"curiosity={work}/split/curiosity.meow", f"shell={work}/split/shell.meow", f"keeper={work}/split/keeper.meow",
                 f"hello={work}/hello.meow"], used)
     boot(work, turns, ecalls, least=True)
 

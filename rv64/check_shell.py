@@ -25,6 +25,7 @@ TAKE, SLEEP, UPTIME, REPORT, QUIT = 3 << 24, 4 << 24, 7 << 24, 11 << 24, 13 << 2
 ROOT = open(os.path.join(top, "MEOW", "curiosity.masm")).read()
 MANIFEST = open(os.path.join(top, "MEOW", "curiosity-split.toml")).read()
 SHELL = open(os.path.join(top, "MEOW", "shell.masm")).read()
+KEEPER = open(os.path.join(top, "MEOW", "keeper.masm")).read()
 GREETING = "the kitchen is warm. type help\n"
 
 def edit(text, old, new):
@@ -61,8 +62,8 @@ say
 label 205
 """)
 # Root that fills each new shell's mailbox with a 7 before her first turn.
-MAIL = edit(ROOT, "call admit.role_shell\ncall 229\nstore 1\n",
-            "call admit.role_shell\ncall 229\nstore 1\nnum 0\nnum 1\nload 1\nendpoint\ngrant\nnum 1\nnum 7\npost\ndrop\n")
+MAIL = edit(ROOT, "label 352\ncall 229\nstore 2\n", "label 352\ncall 229\nstore 2\nload 0\ncall 331\nnum 1\neq\nunless 9100\n"
+            "num 0\nnum 1\nload 2\nendpoint\ngrant\nnum 1\nnum 7\npost\ndrop\nlabel 9100\n")
 
 # Root that says the cats' naps, added up, at each new second, and ends the boot after 12.
 NAPS = edit(ROOT, "label 123\n", """label 123
@@ -94,12 +95,12 @@ ret
 label 227
 """)
 def parked(n, reserved=0):
-    """Root that starts n isolated workers at boot and never runs them, in the places the keeper
-    and the file server will have, and counts them as root will count those two, with reserved
-    more: a slot held for a file server that isn't running."""
+    """Root that starts n isolated workers at boot and never runs them, in the place the file
+    server will have, and counts them as root will count it, with reserved more: a slot held for
+    a file server that isn't running."""
     return edit(ROOT, "images\nnum 2\nlt\nunless 7\n",
                 f"num {n}\nlabel 9001\ndup\nunless 9002\nnum 3\nnum 0\nlaunch\ndrop\nnum 1\nsub\njump 9001\nlabel 9002\ndrop\n"
-                f"global 3\nnum 6\nnum {n+reserved}\nput\n" + "images\nnum 2\nlt\nunless 7\n")
+                f"global 3\nnum 5\nnum {n+reserved}\nput\n" + "images\nnum 2\nlt\nunless 7\n")
 # 1 is an empty read for the host kitchen: the next read that doesn't wait finds no key.
 # Root's read of a typed line ends at one, and its last read before it starts an app at
 # another, so the app's own keys come after START.
@@ -176,6 +177,7 @@ class Kitchen:
         self.nap = self.assemble("nap", "label 1\nyield\njump 1\n")
         # A background job that tries to read two keys on her first turn.
         self.thief = self.assemble("thief", "drop\nkey\nsay\nkey\nsay\nlabel 1\nyield\njump 1\n")
+        self.keeper = self.assemble("keeper", KEEPER)
 
     def assemble(self, name, text):
         path = os.path.join(self.work, name)
@@ -197,7 +199,7 @@ class Kitchen:
             self.built[text, manifest] = os.path.join(out, "curiosity.meow")
         return self.built[text, manifest]
 
-    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n", env=None, nap=None):
+    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n", env=None, nap=None, keeper=None):
         """-> (what the screen says, root's instructions), or None if it never ends. The archive is
         root, the shell, hello, nap, thief (a job that reads keys), alleycat, the one program
         the manifest gives the keyboard, and short, a program in front without it: those two
@@ -207,6 +209,7 @@ class Kitchen:
         boot, typed = os.path.join(self.work, name), os.path.join(self.work, name + ".keys")
         with open(typed, "wb") as f: f.write(keys)
         subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={self.root(root, manifest)}", f"shell={shell}",
+                        f"keeper={keeper or self.keeper}",
                         f"hello={self.hello}", f"nap={nap or self.nap}", f"thief={self.thief}",
                         f"alleycat={self.assemble(name + '-alleycat', alleycat)}",
                         f"short={self.assemble(name + '-short', short)}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
@@ -249,15 +252,16 @@ def sizes(meow, work):
         return f"{code} / {most['MAX_CODE']} instructions, {text} / {most['MAX_TEXT']} text bytes, {os.path.getsize(path)} bytes packed"
     plain = os.path.join(work, "plain")
     subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", plain], check=True, cwd=top)
-    for what in "curiosity", "shell":
+    for what in "curiosity", "shell", "keeper":
         print(f"SIZE {'root' if what == 'curiosity' else what}: {count(os.path.join(plain, what + '.meow'))}")
-    # The archive holds every image, and pack_archive refuses one past LIMIT bytes: what root and
-    # the shell leave is all the programs get.
+    # The archive holds every image, and pack_archive refuses one past LIMIT bytes: what root, the
+    # shell and the keeper leave is all the programs get.
     boot = os.path.join(plain, "boot")
     subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={plain}/curiosity.meow",
-                    f"shell={plain}/shell.meow", "--needs", "MEOW/curiosity-split.toml"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+                    f"shell={plain}/shell.meow", f"keeper={plain}/keeper.meow", "--needs", "MEOW/curiosity-split.toml"],
+                   check=True, cwd=top, stdout=subprocess.DEVNULL)
     used = os.path.getsize(boot)
-    print(f"SIZE archive of root and shell: {used} / {LIMIT} bytes, {LIMIT-used} free for programs")
+    print(f"SIZE archive of root, shell and keeper: {used} / {LIMIT} bytes, {LIMIT-used} free for programs")
 
 def main(kitchen, meow):
     with tempfile.TemporaryDirectory() as work:
@@ -398,7 +402,7 @@ def main(kitchen, meow):
                            env={**os.environ, "MANIFEST": manifest})
             boot = os.path.join(work, f"jobs{count}")
             subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={out}/curiosity.meow",
-                            f"shell={out}/shell.meow", f"nap={k.nap}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+                            f"shell={out}/shell.meow", f"keeper={out}/keeper.meow", f"nap={k.nap}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
             with open(boot + ".keys", "wb") as f: f.write(b"spawn nap\n" * 4 + b"quit\n")
             return subprocess.run([k.kitchen, boot, boot + ".keys"], capture_output=True, timeout=20).stdout.decode()
         counts = [spawn3(n) for n in (3, 2, 3)]
@@ -436,7 +440,7 @@ def main(kitchen, meow):
               and screen.endswith("curiosity> uptime\nup 0 seconds\ncuriosity> quit\ngoodnight!\n") and screen.count("curiosity> ") == 4, screen)
         # (3) A job without the keyboard reads nothing, and the shell still gets a and b. Root
         # wipes the prompt around the job's turn, as for any job.
-        thief = small([f"num {(1 << 24) + 4}", "yield_value", "drop", f"num {SLEEP+1}", "yield_value", "drop",
+        thief = small([f"num {(1 << 24) + 5}", "yield_value", "drop", f"num {SLEEP+1}", "yield_value", "drop",
                        *[f"num {TAKE}", "yield_value", "say"] * 2, f"num {QUIT}", "yield_value"])
         screen, _ = k.boot(thief, b"\0ab")
         check("(3) a job without the keyboard gets no key, and takes none from the shell",
@@ -452,11 +456,11 @@ def main(kitchen, meow):
               and screen.index("shell gave up") > screen.rindex("shell crashed!") and len(naps) == 12
               and naps == sorted(naps) and naps[-1] > naps[0], screen)
 
-        # Room for a new shell. With 18 parked workers, three cats, three jobs, the shell and seven
+        # Room for a new shell. With 17 parked workers, three cats, three jobs, the shell, the keeper and seven
         # kept reports, all 32 crash records are in use.
         # Her crash keeps an eighth; root lets the oldest report go before it starts her again.
         fill = b"start miso\nstart tofu\nspawn nap\nspawn nap\nspawn nap\n" + b"start mochi\ncrash mochi\n" * 7 + b"start mochi\n"
-        screen, _ = k.boot(help_crashes(), fill + b"help\nreport\nquit\n", root=parked(18))
+        screen, _ = k.boot(help_crashes(), fill + b"help\nreport\nquit\n", root=parked(17))
         kept = re.findall(r"^(\d+) (\w+): ", screen.split("curiosity> report\n")[-1], re.M)
         check("at 32 of 32 records, the oldest report makes way for the new shell",
               crashed(screen) and "no room" not in screen
@@ -474,11 +478,11 @@ def main(kitchen, meow):
               and first == "".join(f"{n} mochi: \n" for n in range(1, 9)) + "note: watchdog stopped shell, generation 2\n"
               and last == "".join(f"{n} mochi: \n" for n in range(2, 9)) + "9 shell: \nnote: watchdog stopped shell, generation 2\n",
               screen)
-        # No slot for her: three cats, three jobs, 24 parked workers and a slot held for the file
+        # No slot for her: three cats, three jobs, the keeper, 23 parked workers and a slot held for the file
         # server fill all 31 once she is gone. Root doesn't launch (the runtime would fault
         # root), says so once, and starts her again the second a job wears out and frees a slot.
         screen, _ = k.boot(help_crashes(), b"start miso\nstart tofu\nstart mochi\n" + b"spawn nap\n" * 3 + b"help\nps\nquit\n",
-                           root=parked(24, 1))
+                           root=parked(23, 1))
         after = screen.split("no room to restart shell\n", 1)[-1]
         check("no slot for her: noted once, a different note, and she comes back when a job frees one",
               screen.count("no room to restart shell\n") == 1 and "gave up" not in screen
@@ -631,6 +635,90 @@ def main(kitchen, meow):
               re.search(r"shell crashed! shell:line \d+ \(drop\): pop from empty list\n", screen)
               and listed == ["job 1, nap"] * 2 and re.search(r"curiosity> report\n1 shell: shell:line ", screen)
               and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+
+        # The keeper (#100 step 4). Keys typed with no pause keep the guest clock still, so no
+        # second passes and the nap counts only change when a cat is patted or a second is given.
+        # Ari's demo: cats, crash keeper, cats, pet mochi. The same lives and naps before and after
+        # show the cats lived through it, and the pat shows the new keeper works.
+        screen, _ = k.boot(SHELL, b"start mochi\nstart miso\ncats\ncrash keeper\ncats\npet mochi\nreport\nquit\n")
+        cats = re.findall(r"curiosity> cats\n((?:\w+ is [^\n]*\n){3})", screen)
+        check("crash keeper: kept, a new keeper comes, the cats are the same before and after, and a pat works",
+              re.search(r"keeper crashed! keeper:line \d+ \(drop\): pop from empty list\n", screen)
+              and len(cats) == 2 and cats[0] == cats[1] and "mochi is awake, naps " in cats[0]
+              and "curiosity> pet mochi\nmochi: prrr\n" in screen and re.search(r"curiosity> report\n1 keeper: keeper:line ", screen)
+              and "wakes up" not in screen.split("crash keeper")[1] and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
+        # Syne's full house: three cats, three jobs, the shell, the keeper and 23 parked workers fill
+        # every task slot. The keeper crashes, and her replacement takes her own slot back: no note
+        # about room, no cat started again, and she answers.
+        screen, _ = k.boot(SHELL, b"start miso\nstart tofu\nstart mochi\n" + b"spawn nap\n" * 3 + b"crash keeper\nstart mochi\n"
+                           b"pet tofu\nps\nquit\n", root=parked(23))
+        check("full house: a crashed keeper comes back in her own slot, and no cat is started again",
+              "keeper crashed!" in screen and "no room" not in screen and screen.count("wakes up") == 3
+              and "curiosity> start mochi\nalready awake\n" in screen and "curiosity> pet tofu\ntofu: prrr\n" in screen
+              and "curiosity> ps\nmiso is napping\ntofu is napping\nmochi is napping\njob 1, nap\njob 2, nap\njob 3, nap\n" in screen, screen)
+        # Syne: the keeper dies after root has posted a pat and given the cat her turn to read it,
+        # before the shell has her answer. Root says each post. The cat gets exactly one pat, the
+        # shell gets an answer, and the next keeper pats her again.
+        mid_pat = edit(edit(KEEPER, "drop\ndrop\nnum 3\nstore 2\n", "drop\nstore 7\nnum 3\nstore 2\n"),
+                       "num 67108864\nload 2\nadd\nyield_value\nstore 4\n",
+                       "num 67108864\nload 2\nadd\nyield_value\nstore 4\nload 7\nunless 9200\njump 9201\nlabel 9200\ndrop\nlabel 9201\n")
+        posts = edit(ROOT, "sub\npost\nunless 261\n", 'sub\ntext "@post"\nsay\npost\nunless 261\n')
+        screen, _ = k.boot(SHELL, b"start mochi\npet mochi\npet mochi\nquit\n", root=posts, keeper=k.assemble("mid-pat", mid_pat))
+        first = screen.split("curiosity> pet mochi\n")[1]
+        check("the keeper dies mid-pat: one post, the shell is told, and the next pat works",
+              first.startswith("@post\nkeeper crashed! keeper:line ") and first.count("@post") == 1
+              and first.endswith("\ninterrupted: the keeper fell over, and a new one is here\n")
+              and screen.split("curiosity> pet mochi\n")[2] == "@post\nmochi: prrr\ncuriosity> quit\ngoodnight!\n", screen)
+        # Callisto: the keeper dies between two cats' turns in the same second, after tofu's. Each
+        # cat still gets exactly one turn for it: the same screen as with a keeper who doesn't fall.
+        # She falls when tofu's answer is her first nap: after the restart tofu is owed nothing.
+        mid_second = edit(KEEPER, "label 33\nnum 16777216\nload 2\nadd\nyield_value\nstore 4\n",
+                          "label 33\nnum 16777216\nload 2\nadd\nyield_value\nstore 4\nload 4\nnum 1\neq\nload 2\nnum 1\neq\nadd\n"
+                          f"num 2\neq\nunless 9301\nnum {(3 << 24) + 1}\nyield_value\nnum 2\neq\nunless 9301\ndrop\nlabel 9301\n")
+        keys = b"start mochi\nstart tofu\nstart miso\n\0cats\n\0cats\nquit\n"
+        plain, _ = k.boot(SHELL, keys)
+        screen, _ = k.boot(SHELL, keys, keeper=k.assemble("mid-second", mid_second))
+        naps = re.findall(r"is awake, naps (\d+)", screen)
+        check("the keeper dies mid-second: no cat gets two turns for it, and none is skipped",
+              screen.count("keeper crashed!") == 1 and naps == ["1"] * 3 + ["2"] * 3
+              and re.sub(r"keeper crashed!.*\neveryone else is fine\. crash report 1\n", "", screen) == plain, screen)
+        # The keeper can only ask about cats. Asking as the shell would to launch hello, run it in
+        # front or quit gets 0, and nothing runs. She says each answer.
+        asker = "drop\ndrop\n" + "".join(f"num {w}\nyield_value\nsay\n" for w in ((1 << 24) + 3, (8 << 24) + 3, (7 << 24) + 3, 13 << 24)) \
+                + f"label 1\nnum {(6 << 24) + 1}\nyield_value\ndrop\njump 1\n"
+        screen, _ = k.boot(SHELL, b"ps\nquit\n", keeper=k.assemble("asker", asker))
+        check("the keeper can't launch, run or quit anything: 0 each time, and nothing runs",
+              screen.startswith("0\n0\n0\n0\n" + GREETING) and "Hello, butterfly" not in screen
+              and "curiosity> ps\ncuriosity> quit\ngoodnight!\n" in screen, screen)
+        # Killing the shell leaves the cats' nap counts running: two seconds pass while she is
+        # gone, and mochi's count has gone up by two.
+        screen, _ = k.boot(SHELL, b"start mochi\n\0cats\ncrash shell\n\0\0cats\nquit\n")
+        naps = [int(n) for n in re.findall(r"mochi is awake, naps (\d+)", screen)]
+        check(f"crash shell: mochi's naps go on, {naps}", "shell crashed!" in screen and len(naps) == 2 and naps[1] == naps[0] + 2, screen)
+        # A keeper who hangs is stopped after 8 cuts in a row; one who keeps crashing before she
+        # first sleeps is given up on after 3, and the cats sleep.
+        spinner = "drop\ndrop\nlabel 1\njump 1\n"
+        screen, _ = k.boot(SHELL, b"report\ncats\nquit\n", keeper=k.assemble("keeper-spins", spinner))
+        check("a hanging keeper: stopped three times, then given up on, and cats says the cats sleep",
+              screen.startswith("".join(f"watchdog stopped keeper, generation {n}\n" for n in (1, 2, 3))
+                                + "keeper gave up after 3 early crashes\n" + GREETING)
+              and "curiosity> report\nnote: keeper gave up after 3 early crashes\n" in screen
+              and "curiosity> cats\nno keeper: the cats sleep\ncuriosity> quit\n" in screen, screen)
+        # 64 turns: keeper turns count too. Three cats patted, a keeper crash and the seconds their
+        # turns come in, with the clock moving at every turn root gives.
+        worst = 0
+        for ticks in range(40000, 100001, 3000):
+            screen, _ = k.boot(SHELL, b"start mochi\nstart tofu\nstart miso\npet tofu\ncrash keeper\n\0pet miso\ncats\nquit\n",
+                               env={"HOST_KITCHEN_TURN_TICKS": str(ticks)})
+            assert "keeper crashed!" in screen and "miso: prrr" in screen and screen.endswith("goodnight!\n"), screen[-400:]
+            worst = max(worst, k.peak)
+        check(f"cats, the keeper and her crash while the clock moves: at most {worst} turns between root's waits", worst <= PEAK, screen[-400:])
+
+        # Root keeps as many reports as the manifest says: with 5, seven crashes leave 3 to 7.
+        screen, _ = k.boot(SHELL, b"start mochi\ncrash mochi\n" * 7 + b"report\nquit\n",
+                           manifest=edit(MANIFEST, "keep_reports = 8\n", "keep_reports = 5\n"))
+        kept = re.findall(r"^(\d+) mochi: ", screen.split("curiosity> report\n")[-1], re.M)
+        check(f"keep_reports = 5: the report keeps {kept}", kept == [str(n) for n in range(3, 8)], screen)
 
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"

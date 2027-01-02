@@ -15,6 +15,10 @@
 #     2 pet: 1 prrr, 2 she was worn out and woke again, 0 asleep, or -1
 #       if she was worn out and her new life crashed before its first nap
 #     3 crash: 1, or 0 asleep. Root says what happened.
+#     The keeper (MEOW/keeper.masm) answers these through root. Any of them
+#     can also answer -2 if she fell over before she answered (root has
+#     started a new one), or -3 if root has given up on her and the cats sleep.
+#     Argument 768: crash keeper. She falls over on purpose.
 #   7 uptime: seconds
 #   8 run image: 1 done, 0 crashed (root said so), -1 not allowed
 #   9 the job at place k, in the order root gives jobs turns: its ID, 0 for an
@@ -315,7 +319,7 @@ load 1
 num 267664
 eq
 unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\ncrash shell  start a new shell\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\ncrash shell  start a new shell\ncrash keeper start a new keeper\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
 jump 9
 
 # uptime
@@ -348,10 +352,17 @@ num 1
 sub
 store 4
 load 4
-call 68
-load 4
 num 0
 call 67
+dup
+num 0
+lt
+unless 49
+drop
+jump 10
+label 49
+load 4
+call 68
 dup
 unless 51
 text " is awake, naps "
@@ -502,6 +513,23 @@ num 3737192
 eq
 add
 unless 47
+# crash keeper: root asks the keeper to fall over, keeps her crash, and starts
+# a new one. The cats nap on.
+load 1
+num 3737192
+eq
+load 2
+num 374522034
+eq
+add
+num 2
+eq
+unless 82
+num 100664064
+yield_value
+drop
+jump 10
+label 82
 # crash shell: fall over on purpose, so root keeps the crash and starts a new
 # shell, and the jobs and cats go on.
 load 1
@@ -893,6 +921,29 @@ add
 load 1
 add
 yield_value
+# -2 or -3: say what happened to the keeper, and answer -1.
+dup
+num 0
+num 1
+sub
+lt
+unless 83
+num 0
+num 2
+sub
+eq
+unless 84
+text "interrupted: the keeper fell over, and a new one is here"
+say
+jump 85
+label 84
+text "no keeper: the cats sleep"
+say
+label 85
+num 0
+num 1
+sub
+label 83
 ret
 
 # Print a cat's name.
