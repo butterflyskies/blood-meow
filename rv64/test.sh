@@ -515,7 +515,7 @@ printf '%s\n' \
 printf '%s\n' \
     -1 'line 25 (resume): only the root may control an isolated worker' \
     -1 'line 31 (sys7): only the root may control an isolated worker' 57 0 > "$work/shed-control.expected"
-# Ten parked siblings force FAULT -> DONE -> FAULT into the same slot.
+# Thirty parked siblings force FAULT -> DONE -> FAULT into the same slot.
 # Each occupant starts empty and fills all 16 private collection slots.
 underflow='line 63 (drop): pop from empty list'
 printf '%s\n' 0 -1 "$underflow" 1 31 1 0 0 0 -1 "$underflow" 3 31 2 > "$work/shed-reuse.expected"
