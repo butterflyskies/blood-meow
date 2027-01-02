@@ -28,11 +28,13 @@ def recipe(name, text):
 
 
 def pack(*, files=None, app=None, grant=True, built="built"):
+    """--needs: the kitchen refuses before the prompt if it lacks the slots the split manifest counts."""
     images = [f"{image}={work / built / (image + '.meow')}" for image in ("curiosity", "shell", "keeper")]
     images += [f"files={files or work / built / 'files.meow'}", f"hello={work / 'hello.meow'}",
                f"memories={app or work / 'memories.meow'}"]
     grants = ["--grant", "memories=2026.TXT"] if grant else ["--file-app", "memories"]
-    subprocess.run([sys.executable, "tools/pack_archive.py", work / "boot", *images, *grants], check=True)
+    subprocess.run([sys.executable, "tools/pack_archive.py", work / "boot", *images, *grants,
+                    "--needs", "MEOW/curiosity-split.toml"], check=True)
 
 
 def boot(name, image, answer, *, turns=None, **packing):
