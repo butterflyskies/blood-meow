@@ -1,4 +1,4 @@
-"""Look files up through the file server (MEOW/files) and root's files.lookup."""
+"""Look files up through the file server (MEOW/files) and root's files.begin and files.step."""
 import os
 import subprocess
 import sys
@@ -30,9 +30,12 @@ num 0
 limit
 drop
 global 0
-num 0
-call files.lookup
-drop
+call files.begin
+label looking
+unless looked
+call files.step
+jump looking
+label looked
 store 1
 say
 drop

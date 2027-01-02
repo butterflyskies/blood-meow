@@ -189,7 +189,7 @@ automated boots. To try it with the image made above:
 
 Try `ls`, `run memories`, `run hello`, then `quit`.
 
-The disk boot is still the one-image prompt ([curiosity-alone](../../MEOW/curiosity-alone.masm)), with root editing the line, until step 5 of #100 moves the file reading out of root into the file server ([`MEOW/files`](../../MEOW/files/files.masm)): the FAT16 reader, its `sector` library, `bytes` and the grant handshake belong in that server and in root's [`files.lookup`](../../MEOW/lib/files.masm), not in root's prompt. The build expands the `#disk` markers before assembly. The ordinary shell
+The disk boot is still the one-image prompt ([curiosity-alone](../../MEOW/curiosity-alone.masm)), with root editing the line, until step 5 of #100 moves the file reading out of root into the file server ([`MEOW/files`](../../MEOW/files/files.masm)): the FAT16 reader, its `sector` library, `bytes` and the grant handshake belong in that server and in root's [`files.begin` and `files.step`](../../MEOW/lib/files.masm), not in root's prompt. The build expands the `#disk` markers before assembly. The ordinary shell
 cartridge is unchanged. The shell names no app and no file: the archive
 does. `build_memories.sh` packs `--grant memories=2026.TXT`. Only the
 foreground command `run` opens a grant; `spawn` of any file app is refused.
