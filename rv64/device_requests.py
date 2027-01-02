@@ -2,7 +2,7 @@
 
 🦋's three lifecycles: what a caller is owed, who may still touch the buffer, and the disk that all
 requests share. There is no driver yet. This is the design, and the referee for one later:
-steps(state) is everything that may happen next, and wrong(state) names a broken promise.
+steps(state) is everything that may happen next, and wrong(before, after) names a broken promise.
 
 A request is (caller, buffer, truth, effect). truth is what the disk is doing, which the driver can't see:
   "-" never handed over, "has" it may still touch the buffer, "posted" or "error" it says it's done, "gone" it was reset.
@@ -15,11 +15,12 @@ from collections import deque
 
 RULES = {
     "mark first": "a request is marked Published before the disk can see it",
-    "joint withdrawal": "withdrawing takes the request off the queue in the same step",
     "freeze": "nothing is published or handed over unless the disk is Online",
     "reset drains": "a reset or a dead disk answers every published request, and drains it",
     "unpublished reclaim": "a buffer that was never published goes back once its caller has any answer",
     "settle first": "Quiescent waits until no buffer is Published or Draining",
+    "still wanted": "nothing is published for a caller who already has an answer",
+    "timer stops": "once a result is recorded, the caller can't time out, even if she gets it later",
     "driver death": "when the driver dies, its replacement starts with a reset",
 }
 ALL = frozenset(RULES)
@@ -39,17 +40,18 @@ def steps(state, rules=ALL):
         rest = truth, effect
         if caller == "Pending":
             request("system", "dies", i, "Abandoned", buffer, *rest)
-            request("system", "times out", i, "TimedOut", buffer, *rest)
+            if buffer != "Completed" or "timer stops" not in rules: request("system", "times out", i, "TimedOut", buffer, *rest)
         if not driver: continue
         # What the caller is owed: one answer.
         if caller == "Pending" and buffer == "Reserved":
-            request("system", "is withdrawn", i, "Withdrawn", "Reclaimed" if "joint withdrawal" in rules else buffer, *rest)
+            request("system", "is withdrawn", i, "Withdrawn", buffer, *rest)
         if caller == "Pending" and buffer == "Published" and disk in ("Quiescent", "Offline"):
             request("system", "is told the outcome is unknown", i, "OutcomeUnknown", buffer, *rest)
         # Who may still touch the buffer.
         if disk == "Online" or "freeze" not in rules:
-            if buffer == "Reserved" and ("mark first" in rules or truth != "-"): request("system", "is marked published", i, caller, "Published", *rest)
-            if truth == "-" and buffer == ("Published" if "mark first" in rules else "Reserved"):
+            wanted = caller == "Pending" or "still wanted" not in rules
+            if buffer == "Reserved" and wanted and ("mark first" in rules or truth != "-"): request("system", "is marked published", i, caller, "Published", *rest)
+            if truth == "-" and (buffer == "Published" if "mark first" in rules else buffer == "Reserved" and wanted):
                 request("system", "is handed to the disk", i, caller, buffer, "has", effect)
         if buffer == "Reserved" and (caller in ("Withdrawn", "Abandoned") or "unpublished reclaim" in rules and caller != "Pending"):
             request("system", "gives back a buffer nobody published", i, caller, "Reclaimed", *rest)
@@ -86,9 +88,14 @@ def steps(state, rules=ALL):
         device("system", "the disk won't start", "Offline")
     return out
 
-def wrong(state):
-    """The promise this state breaks, or None."""
-    requests, disk = state
+def wrong(before, after):
+    """The promise this step breaks, or None."""
+    for (caller, buffer, truth, _), (now, moved, shown, _) in zip(before[0], after[0]):
+        if caller != "Pending" and now != caller: return "a caller got a second answer"
+        if caller != "Pending" and (buffer, truth) == ("Reserved", "-") and (moved == "Published" or shown != "-"):
+            return "work was started for a caller who already had her answer"
+        if buffer == "Completed" and now == "TimedOut" != caller: return "a result was there, and the caller was told she timed out"
+    requests, disk = after
     for caller, buffer, truth, effect in requests:
         if buffer == "Reclaimed" and truth == "has": return "a buffer went back while the disk may still write to it"
         if caller == "Withdrawn" and (truth != "-" or effect): return "a caller was told it never happened, and the disk has it"
@@ -107,9 +114,10 @@ def explore(n, rules=ALL):
         return said[::-1]
     while queue:
         state = queue.popleft()
-        if (why := wrong(state)) and why not in trouble: trouble[why] = story(state)
         for who, what, after in steps(state, rules):
             # With more than two, only count each mix of requests once. The letters in a story then change hands.
+            why = wrong(state, after)
+            if why and why not in trouble: trouble[why] = story(state)+[what]
             if n > 2: after = tuple(sorted(after[0])), after[1]
             if who == "system": before.setdefault(after, []).append(state)
             if after not in came: came[after] = state, what; queue.append(after)
