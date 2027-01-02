@@ -1,0 +1,54 @@
+# A job that asks the root for things. Her first turn brings her ID and a 0.
+adopt "requests"
+drop
+drop
+# Two jobs fill role 2; a third is refused for room though slots are free.
+num 2
+num 2
+call requests.launch_word
+sys20
+say
+num 2
+num 2
+call requests.launch_word
+sys20
+say
+num 2
+num 2
+call requests.launch_word
+sys20
+say
+# The same image in role 3 still starts.
+num 3
+num 2
+call requests.launch_word
+sys20
+say
+# Not on her admit list.
+num 1
+num 1
+call requests.launch_word
+sys20
+say
+# The encoder refuses an image past 65535 and sends nothing.
+num 1
+num 65536
+call requests.launch_word
+say
+# An unknown op, and role 256 packed by hand: it carries into op 2.
+num 83886080
+sys20
+say
+num 33554432
+sys20
+say
+# Is job 2 alive? Job 99?
+num 2
+call requests.alive_word
+sys20
+say
+num 99
+call requests.alive_word
+sys20
+say
+ret

@@ -1,0 +1,26 @@
+# Roles for the requests test, numbered in this order: root 0, client 1,
+# job 2, foreground 3. The client may have root start the job image as a
+# job or in the foreground; two jobs may be alive at once, one foreground.
+keep_reports = 0
+
+[role.root]
+count = 1
+
+[role.client]
+count = 3
+lifetime = 4096
+quantum = 0
+launches = ["job", "foreground"]
+images = ["client"]
+
+[role.job]
+count = 2
+lifetime = 4096
+quantum = 0
+images = ["job"]
+
+[role.foreground]
+count = 1
+lifetime = 4096
+quantum = 0
+images = ["job"]

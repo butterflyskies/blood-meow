@@ -1,0 +1,4 @@
+# A job: one plain yield, then she finishes.
+drop
+yield
+ret

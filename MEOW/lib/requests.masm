@@ -1,0 +1,600 @@
+# Launch requests and job IDs: adopt "requests". RV64 root only (sys32, sys34).
+#
+# A child asks with yield_value (sys20) and the root answers with resume_with
+# (sys21). Both carry one word, op * 2^24 + argument:
+#   op 1, launch: argument = role * 2^16 + image. Answer: a job ID > 0, 0 if the
+#         asker's role may not launch that image in that role, -1 if there is
+#         no such image, -2 if the role is full or there is no room.
+#   op 2, alive?: argument = a job ID. Answer: 1 alive, 0 retired or never issued.
+#   Any other op, or a word below 0, is answered 0. The root never faults on one.
+# The fields can't be out of range once decoded: an encoder that packed role 256
+# would carry into the op. So children build words with requests.launch_word and
+# requests.alive_word, which refuse out-of-range fields by returning 0, a word
+# with op 0 that the root answers 0.
+#
+# Job IDs count up from 1 and are never reused within a boot. The root's own
+# requests come from asker 0, with role 0.
+#
+# The state is a vector the root makes with requests.new and passes to every
+# call: [next ID, capacity, IDs, handles, roles], the last three side by side,
+# with a retired job's ID set to 0 and its entry reused. A library may keep no
+# globals, and its locals last one call, so the caller holds it. A library
+# can't see the runtime's task or crash-record counts: capacity is how many
+# jobs may be live at once. With no other children and no kept Fonds it is 11;
+# lower it by one for each other child or kept fault.
+#
+# Admission comes from two caller-supplied vectors:
+#   admit: pairs [asker role, role * 2^16 + image, ...]. A launch is allowed
+#          when its pair is there. From tools/manifest.py --admit: for every
+#          asker and role, and image 1 up to `images`, where `asker role
+#          image call admit.may` gives 1, append asker then role * 2^16 +
+#          image. Each vector holds 16 entries, so at most 8 pairs.
+#   room:  room[role] = how many jobs of that role may be live, and a role past
+#          the end has none: append `r call admit.room` for r = 0, 1, ...
+#          until it gives 0 after root's 1. tests/requests/root.masm does both.
+# The root starts jobs of her own, such as the first asker, with requests.start.
+#
+# The library learns that a job ended only from requests.ended: call it when
+# her resume returns 0 or -1, or after ending her with kill.
+
+# role image → the launch word, or 0 if role isn't 0..255 or image isn't 0..65535
+label requests.launch_word
+store 1
+store 0
+load 0
+num 256
+call within
+unless bad_word
+load 1
+num 65536
+call within
+unless bad_word
+load 0
+num 16
+store 2
+label shift
+load 2
+unless shifted
+dup
+add
+load 2
+num 1
+sub
+store 2
+jump shift
+label shifted
+num 16777216
+add
+load 1
+add
+ret
+label bad_word
+num 0
+ret
+
+# id → the alive? word, or 0 if id isn't 1..2^24-1
+label requests.alive_word
+store 0
+load 0
+num 1
+sub
+num 16777215
+call within
+unless bad_word
+load 0
+num 33554432
+add
+ret
+
+# capacity → a new state, the next job ID 1
+label requests.new
+store 0
+vector
+store 1
+load 1
+num 1
+append
+load 1
+load 0
+append
+load 1
+vector
+append
+load 1
+vector
+append
+load 1
+vector
+append
+load 1
+ret
+
+# state admit room asker word → answer 1, or 0 if the asker's life has ended
+# (or she was never a job): ignore the request and send her nothing.
+label requests.answer
+store 4
+store 3
+store 2
+store 1
+store 0
+load 0
+load 3
+call role_of
+store 3
+load 3
+num 0
+lt
+unless asker_live
+num 0
+ret
+label asker_live
+load 4
+num 0
+lt
+unless decode
+num 0
+jump reply
+label decode
+load 4
+num 16777216
+call divide
+store 5
+store 6
+load 6
+num 1
+eq
+unless not_launch
+load 0
+load 1
+load 2
+load 3
+load 5
+call start_job
+jump reply
+label not_launch
+load 6
+num 2
+eq
+unless unknown_op
+load 0
+load 5
+call find
+num 0
+lt
+unless yes
+num 0
+jump reply
+label yes
+num 1
+jump reply
+label unknown_op
+num 0
+label reply
+num 1
+ret
+
+# state id → her handle, or 0 if that job isn't live
+label requests.handle
+store 1
+store 0
+load 0
+load 1
+call find
+store 2
+load 2
+num 0
+lt
+unless handle_found
+num 0
+ret
+label handle_found
+load 0
+num 3
+get
+load 2
+get
+ret
+
+# state id → 1 if a live job is now retired, or 0 if it wasn't live
+label requests.ended
+store 1
+store 0
+load 0
+load 1
+call find
+store 2
+load 2
+num 0
+lt
+unless ended_found
+num 0
+ret
+label ended_found
+load 0
+num 2
+get
+load 2
+num 0
+put
+num 1
+ret
+
+# state admit room asker-role argument → answer
+label start_job
+store 4
+store 3
+store 2
+store 1
+store 0
+load 1
+load 3
+load 4
+call admitted
+unless refused
+load 0
+load 2
+load 4
+num 65536
+call divide
+call requests.start
+ret
+label refused
+num 0
+ret
+
+# state room role image → a job ID, -1 no such image, or -2 the role is full
+# or there is no room. No admission check: the root starting a job herself.
+label requests.start
+store 6
+store 5
+store 2
+store 0
+load 6
+unless absent
+load 6
+sys32
+lt
+unless absent
+load 0
+load 5
+call count_role
+load 2
+load 5
+call room_for
+lt
+unless full
+load 0
+num 0
+num 1
+sub
+call count_role
+load 0
+num 1
+get
+lt
+unless full
+load 0
+num 0
+get
+store 7
+load 7
+num 16777216
+lt
+unless full
+load 6
+load 7
+sys34
+store 4
+load 0
+load 7
+load 4
+load 5
+call store_job
+load 0
+num 0
+load 7
+num 1
+add
+put
+load 7
+ret
+label absent
+num 0
+num 1
+sub
+ret
+label full
+num 0
+num 2
+sub
+ret
+
+# state id handle role → nothing. Reuses a retired entry, or appends.
+label store_job
+store 3
+store 2
+store 1
+store 0
+load 0
+num 2
+get
+store 4
+num 0
+store 5
+label store_next
+load 5
+load 4
+size
+lt
+unless store_append
+load 4
+load 5
+get
+unless store_here
+load 5
+num 1
+add
+store 5
+jump store_next
+label store_here
+load 4
+load 5
+load 1
+put
+load 0
+num 3
+get
+load 5
+load 2
+put
+load 0
+num 4
+get
+load 5
+load 3
+put
+ret
+label store_append
+load 4
+load 1
+append
+load 0
+num 3
+get
+load 2
+append
+load 0
+num 4
+get
+load 3
+append
+ret
+
+# state id → her index, or -1 if that job isn't live (IDs below 1 never are)
+label find
+store 1
+store 0
+load 1
+num 1
+lt
+unless find_start
+num 0
+num 1
+sub
+ret
+label find_start
+load 0
+num 2
+get
+store 2
+num 0
+store 3
+label find_next
+load 3
+load 2
+size
+lt
+unless find_none
+load 2
+load 3
+get
+load 1
+eq
+unless find_skip
+load 3
+ret
+label find_skip
+load 3
+num 1
+add
+store 3
+jump find_next
+label find_none
+num 0
+num 1
+sub
+ret
+
+# state asker → her role, 0 for the root (asker 0), or -1 if she isn't live
+label role_of
+store 1
+store 0
+load 1
+unless role_root
+load 0
+load 1
+call find
+store 2
+load 2
+num 0
+lt
+unless role_found
+num 0
+num 1
+sub
+ret
+label role_found
+load 0
+num 4
+get
+load 2
+get
+ret
+label role_root
+num 0
+ret
+
+# admit asker-role argument → 1 if that pair is in admit, else 0
+label admitted
+store 2
+store 1
+store 0
+num 0
+store 3
+label admit_next
+load 3
+num 1
+add
+load 0
+size
+lt
+unless admit_no
+load 0
+load 3
+get
+load 1
+eq
+unless admit_skip
+load 0
+load 3
+num 1
+add
+get
+load 2
+eq
+unless admit_skip
+num 1
+ret
+label admit_skip
+load 3
+num 2
+add
+store 3
+jump admit_next
+label admit_no
+num 0
+ret
+
+# room role → how many of that role may be live, 0 past the end
+label room_for
+store 1
+store 0
+load 1
+load 0
+size
+lt
+unless room_none
+load 0
+load 1
+get
+ret
+label room_none
+num 0
+ret
+
+# state role → live jobs of that role, or of any role for -1
+label count_role
+store 1
+store 0
+load 0
+num 2
+get
+store 2
+load 0
+num 4
+get
+store 3
+num 0
+store 4
+num 0
+store 5
+label count_next
+load 4
+load 2
+size
+lt
+unless count_done
+load 2
+load 4
+get
+unless count_skip
+load 1
+num 0
+lt
+unless count_match
+num 0
+num 1
+sub
+jump count_compare
+label count_match
+load 3
+load 4
+get
+label count_compare
+load 1
+eq
+unless count_skip
+load 5
+num 1
+add
+store 5
+label count_skip
+load 4
+num 1
+add
+store 4
+jump count_next
+label count_done
+load 5
+ret
+
+# x d → x / d, x mod d for x >= 0, d > 0
+label divide
+store 1
+store 0
+num 0
+store 2
+label divide_more
+load 0
+load 1
+lt
+unless divide_step
+load 2
+load 0
+ret
+label divide_step
+load 0
+load 1
+sub
+store 0
+load 2
+num 1
+add
+store 2
+jump divide_more
+
+# x limit → 1 if 0 <= x < limit, else 0
+label within
+store 1
+store 0
+load 0
+num 0
+lt
+unless within_low
+num 0
+ret
+label within_low
+load 0
+load 1
+lt
+ret

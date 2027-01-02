@@ -1,0 +1,63 @@
+# The library without an archive: a native image has one image, so any
+# launch is -1, and unknown or malformed words are 0.
+adopt "requests"
+num 5
+call requests.new
+save 1
+vector
+save 2
+global 2
+num 0
+append
+global 2
+num 131073
+append
+vector
+save 3
+global 3
+num 0
+append
+global 3
+num 1
+append
+global 3
+num 1
+append
+num 2
+num 1
+call requests.launch_word
+call answer
+say
+num 256
+num 0
+call requests.launch_word
+say
+num 0
+num 65536
+call requests.launch_word
+say
+num 0
+num 1
+sub
+call answer
+say
+num 83886080
+call answer
+say
+num 1
+call requests.alive_word
+call answer
+say
+ret
+
+# word → the root's answer
+label answer
+save 4
+global 1
+global 2
+global 3
+num 0
+global 4
+call requests.answer
+drop
+ret
