@@ -44,6 +44,17 @@ word resolve(word label) {
     return END;
 }
 
+// What this kitchen can't run is refused before its root starts, in words.
+extern void uart(word);
+extern const word kitchen_has[NEEDS];
+static void say_text(const char *s) { while (*s) uart((byte)*s++); }
+static void say_number(word n) { if (n>9) say_number(n/10); uart('0'+n%10); }
+static _Noreturn void reject(unsigned line, const char *why) {
+    say_text("image "); say_text((const char *)image_name(selected));
+    say_text(", line "); say_number(line); say_text(": "); say_text(why); uart('\n');
+    panic();
+}
+
 // The table in grammar.h says which bytes may come next and what they mean.
 // These functions only add up what it reports: words into instructions, and
 // pairs of words into text. Limits that belong to this machine are here too.
@@ -62,28 +73,29 @@ static void finish(struct image *im) {
 #ifdef MEOW_DISK
     if (k>=31+224 && k<=31+231) unsupported=0;
 #endif
-    if (unsupported) panic();
+    if (unsupported) reject(ins->line,"this kitchen doesn't have that syscall");
     if (k==1) {
-        if (im->used>=MAX_TEXT) panic();
+        if (im->used>=MAX_TEXT) reject(ins->line,"more text than an image can hold");
         im->strings[im->used++]=0;
     }
-    if (k==6 && resolve(ins->arg)!=END) panic();
-    if (k>=2 && k<=5 && ins->arg>=8) panic();
+    if (k==6 && resolve(ins->arg)!=END) reject(ins->line,"that label is already here");
+    if (k>=2 && k<=5 && ins->arg>=8) reject(ins->line,"slots and globals go from 0 to 7");
     ++im->count;
 }
 
 static void nibble(struct image *im, unsigned line, word n) {
-    if (im->count>=MAX_CODE) panic();
+    if (im->count>=MAX_CODE) reject(line,"more instructions than an image can hold");
     struct instruction *ins=&im->code[im->count];
     word i=part++;
     if (!i) *ins=(struct instruction){n,line,n==1 ? im->used : 0};
     else if (ins->opcode==1) {
         if (i%2) { high=n; return; }
-        if (!(16*high+n) || im->used>=MAX_TEXT-1) panic();
+        if (!(16*high+n)) reject(line,"a NUL in the text");
+        if (im->used>=MAX_TEXT-1) reject(line,"more text than an image can hold");
         im->strings[im->used++]=(char)(16*high+n);
     } else if (ins->opcode<10) {
         ins->arg=ins->arg*16+n;
-        if (ins->arg>0x7fffffffUL) panic();
+        if (ins->arg>0x7fffffffUL) reject(line,"a number past 2147483647");
     } else if (i==1) ins->opcode=15+n;
     else if (i==2) ins->opcode=31+n;
     else ins->opcode=31+16*(ins->opcode-31)+n;
@@ -98,20 +110,20 @@ static void decode(const byte *p, const byte *end) {
         word kind=*p<128 ? grammar_digit(grammar_bytes[*p]) : 0;
         const char *cell=&grammar_cells[3*(at*GRAMMAR_KINDS+kind)];
         at=64*grammar_digit(cell[0])+grammar_digit(cell[1]);
-        if (!at) panic();
+        if (!at) reject(line,"not MEOW");
         if (cell[2]=='L') { finish(im); ++line; }
         else if (cell[2]!='-') {
             bits=2*bits+(cell[2]=='1');
             if (bits>=16) { nibble(im,line,bits-16); bits=1; }
         }
     }
-    if (grammar_accept[at]!='1') panic();
+    if (grammar_accept[at]!='1') reject(line,"it stops in the middle of an instruction");
     finish(im);
-    if (!im->count) panic();
+    if (!im->count) reject(line,"nothing to run");
     for (word i=0;i<im->count;++i) {
         if (im->code[i].opcode<7 || im->code[i].opcode>9) continue;
         word target=resolve(im->code[i].arg);
-        if (target==END) panic();
+        if (target==END) reject(im->code[i].line,"no such label");
         im->code[i].arg=target;
     }
 }
@@ -133,11 +145,6 @@ extern word integer(word x);
 #include "disk/buffer.h"
 #endif
 
-// An archive this kitchen can't run is refused before its root starts, in words.
-extern void uart(word);
-extern const word kitchen_has[NEEDS];
-static void say_text(const char *s) { while (*s) uart((byte)*s++); }
-static void say_number(word n) { if (n>9) say_number(n/10); uart('0'+n%10); }
 static _Noreturn void refuse(const char *needs, word n, const char *what, word has) {
     say_text("this archive "); say_text(needs); say_number(n); say_text(what);
     say_number(has); uart('\n');
@@ -158,11 +165,12 @@ static void check_needs(void) {
 void julia(const void *dtb) {
     const byte *begin=0, *end=0;
     initrd(dtb,&begin,&end);
-    if (!begin || (word)end<=(word)begin || (word)end-(word)begin>ARCHIVE_BYTES) panic();
+    if (!begin || (word)end<=(word)begin) { say_text("there is no archive\n"); panic(); }
+    if ((word)end-(word)begin>ARCHIVE_BYTES) { say_text("this archive is too big for this kitchen\n"); panic(); }
     const byte *starts[MAX_IMAGES], *ends[MAX_IMAGES];
     loaded=unpack_images(begin,end,starts,ends,MAX_IMAGES);
     check_needs();
-    if (!loaded || loaded>MAX_IMAGES) panic();
+    if (!loaded) { say_text("this archive can't be read\n"); panic(); }
     for (selected=0; selected<loaded; ++selected)
         decode(starts[selected],ends[selected]);
     // A contained fault in a child resumes its parent here (see trip()).
