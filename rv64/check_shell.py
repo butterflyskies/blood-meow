@@ -708,6 +708,19 @@ def main(kitchen, meow):
             check(f"{n} status requests, then mochi's owed turn: the keeper is {'stopped' if halted else 'not stopped'}",
                   ("watchdog stopped keeper, generation 1\n" in screen) == halted
                   and (halted or "mochi is awake, naps 1" in screen) and screen.endswith("goodnight!\n"), screen)
+        # Ari: asking for a turn she isn't owed spends nothing, so it is no progress. Here she asks
+        # whenever mochi is awake, so also right after start mochi, when mochi is owed nothing.
+        # Four requests come before mochi's statuses then, so with 59 that turn is request 64 and
+        # she is stopped; with 58 it is request 63.
+        for n, halted in (58, False), (59, True):
+            statuses = "".join(f"num {3 << 24}\nyield_value\ndrop\n" for _ in range(n - 1))
+            asking = edit(edit(KEEPER, "\nlabel 10\ncall 30\n", "\nlabel 10\nnum 1\ncall 30\n"),
+                          "\nlabel 30\n", "\nlabel 30\nstore 5\n")
+            asking = edit(asking, "\nlabel 33\n", f"\nlabel 33\nload 2\nunless 9401\njump 9402\nlabel 9401\nload 5\nunless 9402\n"
+                          f"num {3 << 24}\nyield_value\nunless 9402\n{statuses}label 9402\n")
+            screen, _ = k.boot(SHELL, b"start mochi\nquit\n", keeper=k.assemble(f"asks-unowed-{n}", asking))
+            check(f"{n} status requests, then a turn mochi isn't owed: the keeper is {'stopped' if halted else 'not stopped'}",
+                  ("watchdog stopped keeper, generation 1\n" in screen) == halted and screen.endswith("goodnight!\n"), screen)
         # Ari: seconds can pass while the keeper works. Root counts them when she is done, and owes each
         # cat all of them. With 0.15 s a turn two often pass at once, and mochi still naps through every one.
         screen, _ = k.boot(SHELL, b"uptime\nstart mochi\nuptime\n\0\0\0uptime\ncats\nuptime\nquit\n",
