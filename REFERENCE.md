@@ -255,10 +255,9 @@ is an isolated worker that can't read the disk, so her
 [`sector.masm`](MEOW/files/sector.masm) asks root for each sector with
 `yield_value`, giving the last one back first. Root starts her with `launch`
 (the server's image, the app's image), sets her limits, and calls
-[`files.lookup`](MEOW/lib/files.masm) (server buffer turns → fault requests n
-turns, where turns is root's count of turns since it last idled: each of hers
-counts, and lookup idles at 64 as root does). Root sends her the sector count,
-then answers her words:
+[`files.begin`](MEOW/lib/files.masm) and `files.step` (server buffer → fault
+requests n, one call for each of her turns, so root rests and counts each
+one). Root sends her the sector count, then answers her words:
 
 | Her word | Root |
 | --- | --- |
@@ -267,7 +266,7 @@ then answers her words:
 | 131072 + n, the answer | n bytes, 0..512, and the file's sector was read exactly when n > 0 |
 | -1, -2, -3 | her refusal: not found, bad volume or name, too large |
 
-`files.lookup` answers n, or -1 to -3 as she did. -2 also covers a sector
+The lookup answers n, or -1 to -3 as she did. -2 also covers a sector
 root can't read, or no disk. -5 means she faulted, and `fault` is then her
 diagnostic, for root to keep or retire (otherwise it is 0). -6 means root stopped
 her: a 36th sector, a sector after the file's own, 8 cuts in a row without
