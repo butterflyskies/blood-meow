@@ -1,8 +1,20 @@
 # RV64 disk root only: root's half of a lookup by the file server
 # (MEOW/files/files.masm). The caller starts her with launch, the server's
 # image and the app's, and sets her limits. Nothing else may run her.
-
-# server buffer (root's 512 bytes) turns -> fault requests n turns
+#
+# Root gives every turn itself, so it can rest and count each one as it does
+# for any child. files.begin and files.step leave the lookup's state on the
+# stack with 1 on top while she is owed another turn:
+#
+#   call files.begin        # server buffer -> state 1, or fault requests n 0
+#   label more
+#   unless done
+#   ...                     # rest and count: one turn follows
+#   call files.step         # state -> state 1, or fault requests n 0
+#   jump more
+#   label done
+#
+# The state is seven words. Leave it alone between the calls.
 #   n 0..512   found; for n > 0 the buffer holds the file's sector
 #   -1 / -2 / -3 the server's refusal: not found, bad volume, too large
 #   -2 also when root can't read a sector she asks for, or has no disk
@@ -13,14 +25,9 @@
 # fault is her diagnostic after -5, for root to file or retire, or 0.
 # requests is how many sectors she asked for, at most 35: the boot sector,
 # the FAT header, 32 directory sectors and a FAT entry. Root's own read of
-# the file's sector doesn't count. Her life is over when this returns.
+# the file's sector doesn't count. Her life is over when the last call returns.
 # Root can't check that she picked the right sector.
-# turns is root's count of turns given since it last waited. Each turn she
-# gets (resume, resume_with, give) counts one, and at 64 root first idles a
-# tenth of a millisecond, which refills its share and starts the count again,
-# as root's own rest does. The count comes back last.
-label files.lookup
-store 7
+label files.begin
 store 1
 store 0
 num 0
@@ -32,16 +39,51 @@ store 4
 sectors
 dup
 unless offline
+store 6
+num 2
 store 5
-load 7
-call pace
-store 7
-load 0
-load 5
-resume_with
+jump again
 # Locals: 0 server, 1 buffer, 2 requests, 3 cuts in a row, 4 the file's
-# sector read, 5 status, 6 her word, 7 turns. Every way to finish leaves her
-# fault, or 0, under n.
+# sector read, 5 her next turn (1 give, 2 resume_with 6, 3 resume) and, once
+# she has had it, her status, 6 its value and then her word. Every way to
+# finish leaves her fault, or 0, under n.
+label files.step
+store 6
+store 5
+store 4
+store 3
+store 2
+store 1
+store 0
+load 5
+num 1
+eq
+unless not_give
+load 0
+load 1
+num 0
+num 512
+give
+dup
+num 0
+num 2
+sub
+eq
+unless turn
+drop
+jump stop
+label not_give
+load 5
+num 2
+eq
+unless not_value
+load 0
+load 6
+resume_with
+jump turn
+label not_value
+load 0
+resume
 label turn
 store 5
 load 5
@@ -86,22 +128,9 @@ load 1
 load 6
 read_sector
 unless disk_error
-load 7
-call pace
-store 7
-load 0
-load 1
-num 0
-num 512
-give
-dup
-num 0
-num 2
-sub
-eq
-unless turn
-drop
-jump stop
+num 1
+store 5
+jump again
 label not_sector
 load 6
 num 131072
@@ -119,13 +148,11 @@ num 65536
 sub
 read_sector
 unless disk_error
-load 7
-call pace
-store 7
-load 0
+num 2
+store 5
 num 1
-resume_with
-jump turn
+store 6
+jump again
 # n bytes, and n > 0 exactly when root has read the file's sector.
 label answer
 load 6
@@ -160,12 +187,9 @@ eq
 unless cut
 jump stop
 label cut
-load 7
-call pace
-store 7
-load 0
-resume
-jump turn
+num 3
+store 5
+jump again
 label not_cut
 load 5
 num 1
@@ -191,7 +215,7 @@ num 0
 num 0
 num 6
 sub
-# fault n -> fault requests n turns, with her life ended.
+# fault n -> fault requests n 0, with her life ended.
 label finish
 store 6
 load 0
@@ -199,23 +223,16 @@ kill
 drop
 load 2
 load 6
-load 7
+num 0
 ret
-
-# pace(turns) -> turns, with the turn she is about to get counted.
-label pace
-dup
-num 64
-lt
-unless rest
-num 1
-add
-ret
-label rest
-drop
-ticks
-num 1000
-add
-idle
+# She is owed a turn: the state, then 1.
+label again
+load 0
+load 1
+load 2
+load 3
+load 4
+load 5
+load 6
 num 1
 ret

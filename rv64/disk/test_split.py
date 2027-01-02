@@ -105,7 +105,7 @@ with TemporaryDirectory() as tmp:
     missing = at(1, note)
     missing[ROOT + 32 + 10] = ord("Z")
     boot("missing", missing, b"memories: file not found\n")
-    boot("40 misses in a row", missing, None, turns=[(b"run memories", b"memories: file not found\n")] * 40)
+    boot("40 misses in a row", missing, None, full=True, turns=[(b"run memories", b"memories: file not found\n")] * 40)
     boot("513 bytes", at(1, b"B" * 513, (2, 4)), b"memories: file too large\n")
     boot("no disk", None, b"memories: disk read failed\n")
     empty = at(1, note)
@@ -114,7 +114,7 @@ with TemporaryDirectory() as tmp:
         pack_into("<H", empty, fat + 4, 0)
     boot("empty", empty, b"")
     boot("no grant", at(1, note), b"memories: no file granted\n", grant=False)
-    boot("40 with no grant in a row", at(1, note), None, grant=False,
+    boot("40 with no grant in a row", at(1, note), None, grant=False, full=True,
          turns=[(b"run memories", b"memories: no file granted\n")] * 40)
 
     # The app starts with n and drops the 0 above it. She prints both, top first.
@@ -127,7 +127,9 @@ with TemporaryDirectory() as tmp:
 
     # The app must ask once, for exactly n.
     greedy = recipe("greedy", "drop\nnum 512\nyield_value\nsize\nsay\nret\n")
-    boot("asks for more than n", at(1, note), b"memories: transfer failed\n", app=greedy)
+    # 40 in a row: she crosses 391 and fails after launch each time.
+    boot("asks for more than n, 40 times", at(1, note), None, app=greedy, full=True,
+         turns=[(b"run memories", b"memories: transfer failed\n")] * 40)
     twice = recipe("twice", "drop\ndup\nyield_value\ndrop\nyield_value\nret\n")
     boot("asks twice", at(1, note), b"memories: transfer failed\n", app=twice)
     beggar = recipe("beggar", "drop\ndrop\nnum 1\nyield_value\nret\n")

@@ -627,10 +627,15 @@ unless 158
 #disk put
 #disk num 8
 #disk call 202
-#disk num 7
-#disk call 202
-#disk call files.lookup
-#disk call 404
+#disk call files.begin
+#disk # Each of her turns rests and counts like any other child's.
+#disk label 404
+#disk unless 405
+#disk call 234
+#disk call 330
+#disk call files.step
+#disk jump 404
+#disk label 405
 #disk global 3
 #disk num 5
 #disk num 0
@@ -754,8 +759,7 @@ label 236
 #disk sub
 #disk store 7
 #disk # The give resumes her: a turn like any other.
-#disk call 250
-#disk drop
+#disk call 234
 #disk call 330
 #disk load 5
 #disk num 8
@@ -1779,9 +1783,11 @@ call 206
 label 251
 ret
 
-# rest() -> 1 if root has given 64 turns since it last waited, and now idles a
-# tenth of a millisecond and starts the count again, or 0. Called before every
-# turn root gives, so no more than 64 come between two real waits.
+# rest() -> 1 if root has given 64 turns since it last asked to idle, and now
+# asks to idle a tenth of a millisecond and starts the count again, or 0.
+# Called before every turn root gives, so no more than 64 come between two
+# idle requests. Only a real wait refills root's share; an idle whose timer is
+# already due refills nothing (#134).
 label 250
 num 7
 call 202
@@ -1801,15 +1807,6 @@ num 0
 put
 num 1
 ret
-# counted(turns) -> nothing: root's count of turns since it last idled is now
-# turns. Disk build only: files.lookup counts the file server's turns itself.
-#disk label 404
-#disk store 0
-#disk global 3
-#disk num 7
-#disk load 0
-#disk put
-#disk ret
 
 # state(k) -> the shell's state k
 label 196
