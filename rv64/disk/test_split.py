@@ -191,10 +191,13 @@ with TemporaryDirectory() as tmp:
                           "-drive", "file=test.img,format=raw,if=none,id=hd0", "-device", "virtio-blk-device,drive=hd0"],
                          cwd=work, input=b"run memories\n" * 40 + b"quit\n", capture_output=True, timeout=60).stdout
     # The panic can land mid-line, as root stops wherever its share ran out.
-    if b"!\n@turns:64\n@fond:runtime\n" not in out or b"goodnight" in out:
-        raise SystemExit(f"every rest misses: expected root to run out at 64 turns, got {out[-300:]!r}")
-    never_notes = out.count(note)
-    print("PASS split: every rest misses, root runs out at 64")
+    # Root's own work comes out of the same share, so a heavy boot can run
+    # out before the 64th turn (seen at 52); never after it.
+    ran_out = re.search(rb"@rested:0\n!\n@turns:(\d+)\n@fond:runtime\n", out)
+    if not ran_out or int(ran_out[1]) > 64 or b"goodnight" in out:
+        raise SystemExit(f"every rest misses: expected root to run out within 64 turns, no rest refilling, "
+                         f"got {out[-300:]!r}")
+    print(f"PASS split: every rest misses, root runs out at {int(ran_out[1])}")
     # After one rest really refills, every later one misses at the runtime,
     # which skips the board: root must still run out of its share, so no
     # refill comes from a flag left over from that first wait (Ari, Syne).
@@ -207,11 +210,9 @@ with TemporaryDirectory() as tmp:
                           "-kernel", "once.bin", "-initrd", "boot", "-global", "virtio-mmio.force-legacy=false",
                           "-drive", "file=test.img,format=raw,if=none,id=hd0", "-device", "virtio-blk-device,drive=hd0"],
                          cwd=work, input=b"run memories\n" * 40 + b"quit\n", capture_output=True, timeout=60).stdout
-    ran_out = re.search(rb"!\n@turns:(\d+)\n@fond:runtime\n", out)
+    # Exactly one rest refilled, or this is the case above again (Syne, Ari).
+    ran_out = re.search(rb"@rested:1\n!\n@turns:(\d+)\n@fond:runtime\n", out)
     if not ran_out or int(ran_out[1]) > 64 or b"goodnight" in out:
-        raise SystemExit(f"misses after one refill: expected root to run out within 64 turns, got {out[-300:]!r}")
-    # The one real refill must have happened, or this is the case above again (Syne).
-    if out.count(note) <= never_notes:
-        raise SystemExit(f"misses after one refill: {out.count(note)} notes, no more than the {never_notes} "
-                         "with no refill at all, so the first rest never refilled")
+        raise SystemExit(f"misses after one refill: expected root to run out within 64 turns after one refill, "
+                         f"got {out[-300:]!r}")
     print(f"PASS split: every rest after one refill misses, root runs out at {int(ran_out[1])}")

@@ -70,6 +70,7 @@ static word current, children, live;
 // Tests only: the most children root entered between two refills of its
 // share, which the loader marks by zeroing test_turns. Root promises 64.
 word test_turns, test_peak;
+word test_rested; // rests that really refilled, printed before a panic
 #endif
 #ifndef MEOW_TEST_REST_MISS
 #define MEOW_TEST_REST_MISS 0
@@ -581,6 +582,9 @@ void op(word opcode, word arg, word line) {
 #if MEOW_TEST_REST_MISS
         test_rest_due=0;
         if (kitchen_waited && !test_rest_refilled) test_rest_refilled=1;
+#endif
+#if MEOW_TEST_TURNS
+        if (kitchen_waited) ++test_rested;
 #endif
         push(kitchen_waited ? 1 : 0);
         return;

@@ -50,6 +50,12 @@ static void out(const char *s) { while (*s) uart((unsigned char)*s++); }
 // The fond follows the `!`: what the cat held when it went wrong.
 _Noreturn void panic(void) {
     if (panicking++) stop(0x13333); // a fault while writing the fond
+#if MEOW_TEST_TURNS
+    {
+        extern word test_rested;
+        out("@rested:"); decimal(test_rested); uart('\n');
+    }
+#endif
     uart('!'); uart('\n');
 #if MEOW_TEST_TURNS
     {
