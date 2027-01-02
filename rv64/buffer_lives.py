@@ -11,6 +11,12 @@ import tempfile
 
 from hypothesis import example, given, settings, strategies as st
 from mail_lives import assemble, number
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+from manifest import limits
+
+# Leave one slot free, so a fresh one can't hide a missing release. Each parked child holds a
+# crash record too, so root retires every fault.
+PARKED = limits()["TASKS"] - 2
 
 
 sizes = st.one_of(st.sampled_from([1, 2, 511, 512, 513, 1024]), st.integers(1, 1024))
@@ -30,11 +36,10 @@ def life(draw):
 
 
 def recipe(history):
-    # Occupy six slots so a fresh slot can't hide a missing release.
-    root = ["num 0", "num 0", "fiber", "drop"] * 6
+    root = ["num 0", "num 0", "fiber", "drop"] * PARKED
     root += ["num 1", "sys40", "store 1", "load 1", "num 0", "num 77", "put"]
     workers = ["label 0", "ret"]
-    want = []
+    want, faults = [], 0
     for label, (lengths, actions, end) in enumerate(history, 1):
         root += [f"num {label}", "num 0", "sys2", "store 0", "load 0", "resume", "say"]
         workers += [f"label {label}", "drop"]
@@ -62,7 +67,8 @@ def recipe(history):
             want += [1, 1]
         elif end == "fault":
             workers += ["drop"]  # empty stack: consume the diagnostic after -1
-            root += ["drop"]
+            faults += 1
+            root += ["drop", f"num {faults}", "sys3"]
             want.append(-1)
         else:
             workers += ["ret"]

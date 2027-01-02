@@ -4,7 +4,7 @@
 # the keeper takes the cats' reports root keeps eight. Root's admit table and
 # the shell's limits come from here (rv64/curiosity.sh).
 
-keep_reports = 6        # with the keeper and files; eight would need two more crash records
+keep_reports = 8
 
 [role.root]
 count = 1

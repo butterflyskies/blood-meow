@@ -123,7 +123,7 @@ The [MEOW scheduler](MEOW/clock.masm) wakes the sleepers in order **2, 3, 1**.
 ```sh
 sh rv64/curiosity.sh ./meow MEOW/curiosity.masm out/curiosity
 python3 tools/pack_archive.py out/curiosity.cat curiosity=out/curiosity/curiosity.meow \
-    shell=out/curiosity/shell.meow
+    shell=out/curiosity/shell.meow --needs MEOW/curiosity-split.toml
 sh rv64/boot.sh out/kitchen.bin out/curiosity.cat
 ```
 
@@ -167,7 +167,8 @@ For this example, build the Linux CLI above and have Python 3 on your PATH.
 ./meow -a tests/archive/hello.masm > out/hello.meow
 ./meow -a MEOW/nap.masm > out/nap.meow
 python3 tools/pack_archive.py out/boot.cat curiosity=out/curiosity/curiosity.meow \
-    shell=out/curiosity/shell.meow hello=out/hello.meow nap=out/nap.meow
+    shell=out/curiosity/shell.meow hello=out/hello.meow nap=out/nap.meow \
+    --needs MEOW/curiosity-split.toml
 sh rv64/boot.sh out/kitchen.bin out/boot.cat
 ```
 

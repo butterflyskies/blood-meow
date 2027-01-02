@@ -96,7 +96,8 @@ def parked(n, reserved=0):
     and the file server will have, and counts them as root will count those two, with reserved
     more: a slot held for a file server that isn't running."""
     return edit(ROOT, "images\nnum 2\nlt\nunless 7\n",
-                "num 3\nnum 0\nlaunch\ndrop\n" * n + f"global 3\nnum 6\nnum {n+reserved}\nput\n" + "images\nnum 2\nlt\nunless 7\n")
+                f"num {n}\nlabel 9001\ndup\nunless 9002\nnum 3\nnum 0\nlaunch\ndrop\nnum 1\nsub\njump 9001\nlabel 9002\ndrop\n"
+                f"global 3\nnum 6\nnum {n+reserved}\nput\n" + "images\nnum 2\nlt\nunless 7\n")
 # 1 is an empty read for the host kitchen: the next read that doesn't wait finds no key.
 # Root's read of a typed line ends at one, and its last read before it starts an app at
 # another, so the app's own keys come after START.
@@ -451,13 +452,13 @@ def main(kitchen, meow):
               and screen.index("shell gave up") > screen.rindex("shell crashed!") and len(naps) == 12
               and naps == sorted(naps) and naps[-1] > naps[0], screen)
 
-        # Room for a new shell. Two parked workers stand for the keeper and the file server, so with
-        # three cats, three jobs, the shell and seven kept reports all 16 crash records are in use.
+        # Room for a new shell. With 18 parked workers, three cats, three jobs, the shell and seven
+        # kept reports, all 32 crash records are in use.
         # Her crash keeps an eighth; root lets the oldest report go before it starts her again.
         fill = b"start miso\nstart tofu\nspawn nap\nspawn nap\nspawn nap\n" + b"start mochi\ncrash mochi\n" * 7 + b"start mochi\n"
-        screen, _ = k.boot(help_crashes(), fill + b"help\nreport\nquit\n", root=parked(2))
+        screen, _ = k.boot(help_crashes(), fill + b"help\nreport\nquit\n", root=parked(18))
         kept = re.findall(r"^(\d+) (\w+): ", screen.split("curiosity> report\n")[-1], re.M)
-        check("at 16 of 16 records, the oldest report makes way for the new shell",
+        check("at 32 of 32 records, the oldest report makes way for the new shell",
               crashed(screen) and "no room" not in screen
               and kept == [(str(n), "mochi") for n in range(2, 8)] + [("8", "shell")], screen)
         # Eight reports, then the watchdog stops two shells and a third crashes. Each new shell
@@ -473,11 +474,11 @@ def main(kitchen, meow):
               and first == "".join(f"{n} mochi: \n" for n in range(1, 9)) + "note: watchdog stopped shell, generation 2\n"
               and last == "".join(f"{n} mochi: \n" for n in range(2, 9)) + "9 shell: \nnote: watchdog stopped shell, generation 2\n",
               screen)
-        # No slot for her: three cats, three jobs, four parked workers and a slot held for the file
-        # server fill the eleven once she is gone. Root doesn't launch (the runtime would fault
+        # No slot for her: three cats, three jobs, 24 parked workers and a slot held for the file
+        # server fill all 31 once she is gone. Root doesn't launch (the runtime would fault
         # root), says so once, and starts her again the second a job wears out and frees a slot.
         screen, _ = k.boot(help_crashes(), b"start miso\nstart tofu\nstart mochi\n" + b"spawn nap\n" * 3 + b"help\nps\nquit\n",
-                           root=parked(4, 1))
+                           root=parked(24, 1))
         after = screen.split("no room to restart shell\n", 1)[-1]
         check("no slot for her: noted once, a different note, and she comes back when a job frees one",
               screen.count("no room to restart shell\n") == 1 and "gave up" not in screen

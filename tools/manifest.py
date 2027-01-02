@@ -87,24 +87,32 @@ def circle(asks):
     for who in waits:
         if ring := walk(who, []): return ring
 
+def rights(m):
+    """{role: {role she reaches by mail: how many of them}}"""
+    # Root is asked by yielding. Anyone else is reached by mail, and that takes one send right each.
+    to = {name: {ask["to"] for ask in m.get("asks", []) if ask.get("via", ask["from"]) == name}-{"root"} for name in m["role"]}
+    return {name: {t: m["role"][t]["count"] for t in sorted(others)} for name, others in to.items() if others}
+
+def needs(m):
+    """What the system uses at its fullest, by the runtime's names."""
+    live = sum(role["count"] for name, role in m["role"].items() if name != "root")
+    # Every living child has a crash record set aside, as well as the reports already kept.
+    return {"TASKS": live+1, "FONDS": live+m["keep_reports"], "GRANTS": max([sum(r.values()) for r in rights(m).values()], default=0)}
+
 def check(m, limit):
     """-> (reasons it doesn't fit, what it uses at its fullest)"""
     if bad := shape(m): return bad, []
     roles, asks, bad = m["role"], m.get("asks", []), []
     children = {name: role for name, role in roles.items() if name != "root"}
-    live = sum(role["count"] for role in children.values())
+    need = needs(m)
     who = " + ".join(f"{role['count']} {name}" for name, role in children.items())
     def fits(what, used, room, sum_):
         if used > room: bad.append(f"{what}: needs {used}, has {room} ({sum_})")
         return f"{what}: {used} of {room} ({sum_})"
-    used = [fits("task slots", live+1, limit["TASKS"], f"1 root + {who}"),
-            # Every living child has a crash record set aside, as well as the reports already kept.
-            fits("crash records", live+m["keep_reports"], limit["FONDS"], f"{m['keep_reports']} kept + {who}")]
-    for name in roles:
-        # Root is asked by yielding. Anyone else is reached by mail, and that takes one send right each.
-        to = {ask["to"] for ask in asks if ask.get("via", ask["from"]) == name}-{"root"}
-        if to: used.append(fits(f"send rights for {name}", sum(roles[t]["count"] for t in to), limit["GRANTS"],
-                                " + ".join(f"{roles[t]['count']} {t}" for t in sorted(to))))
+    used = [fits("task slots", need["TASKS"], limit["TASKS"], f"1 root + {who}"),
+            fits("crash records", need["FONDS"], limit["FONDS"], f"{m['keep_reports']} kept + {who}")]
+    for name, to in rights(m).items():
+        used.append(fits(f"send rights for {name}", sum(to.values()), limit["GRANTS"], " + ".join(f"{n} {t}" for t, n in to.items())))
     for name, role in children.items():
         if role["lifetime"] == "unlimited" and not role["quantum"]:
             bad.append(f"{name}: an unlimited life needs a quantum, or one turn can last forever")

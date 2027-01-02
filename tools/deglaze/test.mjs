@@ -56,10 +56,10 @@ test("reject bad frames and bounds; only show prior pairs on truncation", () => 
   assert.equal(parse(DEMO.slice(0,-1)).tasks.length,1);
 });
 
-test("twelve slots, 32 words each; no thirteenth slot", () => {
+test("32 slots, 32 words each, and no more", () => {
   const pair = i => "@task:"+i+":1:32:0:1:0\n@stack:"+i+":18446744073709551615".repeat(32)+"\n";
-  const full = "!\n@fond:runtime\n"+Array.from({length:12},(_,i)=>pair(i)).join("").replace("@task:11","@task*:11");
+  const full = "!\n@fond:runtime\n"+Array.from({length:32},(_,i)=>pair(i)).join("").replace("@task:31","@task*:31");
   assert.equal(parse(full).warning,null);
-  assert.equal(parse(full+pair(12)).tasks.length,12);
-  assert.match(parse(full+pair(12)).warning,/Incomplete/);
+  assert.equal(parse(full+pair(32)).tasks.length,32);
+  assert.match(parse(full+pair(32)).warning,/Incomplete/);
 });

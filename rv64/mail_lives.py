@@ -21,7 +21,7 @@ NAMES = """num text load store global save label jump unless call ret say show d
 drop add sub eq vector map get put delete append shift remove size fiber resume
 yield fail""".split()
 CATS = 7        # worker slots
-LIVES = 12      # a crash keeps one of 16 records, and the address book holds 16
+LIVES = 12      # a crash keeps one of 32 records, and the address book holds 16
 STEPS = 30      # at most 14 instructions each, and a recipe holds 1024
 
 def nibble(n):

@@ -13,15 +13,16 @@ extern _Noreturn void panic(void);
 extern _Noreturn void kitchen_throw(word resume);
 extern word resolve(word label);
 
-enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=12, OBJECTS=16, WIDTH=16 };
+enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=32, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
-enum { FONDS=16, WORKER_FUEL=4096 };
+enum { FONDS=32, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
 enum { BYTE=66, END_LIFE=67, SLICE=68, LIMIT=74, FOCUS=75 }; // sys35, sys36, sys37, sys43, sys44
 enum { EMIT=69, LT=70 }; // sys38, sys39
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
 enum { YIELD_VALUE=51, RESUME_VALUE=52 }; // sys20, sys21
+const word kitchen_has[]={TASKS,FONDS,GRANTS}; // in the order of images.h's NEED_*
 enum { NEW_BYTES=71, BUFFERS=4, BUFFER_BYTES=1024 }; // sys40
 enum { GIVE=72 }; // sys41
 // How a child last gave up her turn, so the next resume can match it.

@@ -81,7 +81,7 @@ printf hi | timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/keys.meow" > "
 cmp "$work/keys.expected" "$work/serial"
 
 # A prompt written in MEOW. Nap counts and uptime depend on the host's typing
-# speed, so only those become N. 20 crashes need more than 16 report slots.
+# speed, so only those become N. Root keeps the last 8 of 20 crashes.
 # The split-shell test: Curiosity's root and her shell, two images in one archive
 # on the kitchen. AOT has no archive, so the one-image prompt in
 # MEOW/curiosity-alone.masm stays as a check of the compiler. Its cats crash at
@@ -90,7 +90,7 @@ cmp "$work/keys.expected" "$work/serial"
 cmp "$work/alone.meow" MEOW/curiosity-alone.meow
 sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/curiosity"
 python3 tools/pack_archive.py "$work/curiosity.boot" curiosity="$work/curiosity/curiosity.meow" \
-    shell="$work/curiosity/shell.meow"
+    shell="$work/curiosity/shell.meow" --needs MEOW/curiosity-split.toml
 # NUL is a byte like any other. The shell takes s, then NUL, and falls: she was part way
 # through a line, so root drops the rest of it, quit and all, and help runs.
 sed '/^label 13$/a load 0\nnum 1\neq\nunless 14\ndrop\nlabel 14' MEOW/shell.masm > "$work/nul-shell.masm"
@@ -451,6 +451,7 @@ printf '%s\n' 107 -1 1 | cmp - "$work/host.out"
 timeout 120 python3 -B tests/grammar.py "$work/meow" "$work/host_kitchen"
 sh furth/test.sh "$work/meow" "$work/host_kitchen"
 timeout 60 python3 -B tests/admit.py "$work/meow" "$work/host_kitchen"
+timeout 120 python3 -B tests/needs.py "$work/meow" "$work/host_kitchen" "$work/kitchen.bin"
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
@@ -483,7 +484,7 @@ for opt in -O0 -O2; do
     timeout 10 sh rv64/boot.sh "$work/retained.elf" > "$work/serial"
     cmp "$work/retained.expected" "$work/serial"
 done
-# Retirement: 40 crashes through 16 records in one boot, keeping fault 1.
+# Retirement: 40 crashes through 32 records in one boot, keeping fault 1.
 # Then the root reads a message it retired, which must stop it at that line.
 "$work/meow" -a tests/retire.masm > "$work/retire.meow"
 printf '%s\n' "line 59 (drop): pop from empty list" 0 \
@@ -514,10 +515,10 @@ printf '%s\n' \
 printf '%s\n' \
     -1 'line 25 (resume): only the root may control an isolated worker' \
     -1 'line 31 (sys7): only the root may control an isolated worker' 57 0 > "$work/shed-control.expected"
-# Ten parked siblings force FAULT -> DONE -> FAULT into the same slot.
+# Thirty parked siblings force FAULT -> DONE -> FAULT into the same slot.
 # Each occupant starts empty and fills all 16 private collection slots.
 underflow='line 63 (drop): pop from empty list'
-printf '%s\n' 0 -1 "$underflow" 1 11 1 0 0 0 -1 "$underflow" 3 11 2 > "$work/shed-reuse.expected"
+printf '%s\n' 0 -1 "$underflow" 1 31 1 0 0 0 -1 "$underflow" 3 31 2 > "$work/shed-reuse.expected"
 printf '%s\n' 0 0 0 -1 'line 32 (sys7): expected inactive live fiber' 57 0 > "$work/shed-stale.expected"
 printf '%s\n' 2048 7 > "$work/endurance.expected"
 for name in shed shed-isolation shed-control shed-reuse shed-stale endurance; do
@@ -577,9 +578,9 @@ printf '%s\n' 0 7 'still here' > "$work/ret.expected"
 printf '%s\n' 0 0 -1 2 1 1 0 0 fresh 0 'still here' > "$work/reuse.expected"
 "$work/meow" -a tests/reserved.masm > "$work/reserved.meow"
 printf '%s\n' -1 'line 46 (fail): parent gives up' 'line 50 (fiber): out of tasks' 'line 46 (fail): parent gives up' 0 > "$work/reserved.expected"
-# Twelve slots, root included: the thirteenth is refused (#100).
+# 32 slots, root included: one more is refused (#100).
 "$work/meow" -a tests/slot-full.masm > "$work/full.meow"
-{ for i in 1 2 3 4 5 6 7 8 9 10; do echo 1; done
+{ for i in $(seq 30); do echo 1; done
   printf '%s\n' -1 'line 34 (fiber): out of tasks' 'still here'; } > "$work/full.expected"
 for name in yield ret nested nestedfail reuse reserved full; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"

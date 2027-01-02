@@ -1,4 +1,4 @@
-# 40 crashes in one boot, in 16 records. Keep fault 1, retire each later one.
+# 40 crashes in one boot, in 32 records. Keep fault 1, retire each later one.
 num 1
 num 10
 num 0

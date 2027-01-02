@@ -1,7 +1,7 @@
-# Crash-record reservations (#20 step 3). Fourteen children fault and are
-# kept, so 2 of 16 records are left. P and Q reserve them. Q's extra fiber
-# is refused, and both Q's fault and P's fail are still kept as 15 and 16.
-num 14
+# Crash-record reservations (#20 step 3). Thirty children fault and are
+# kept, so 2 of 32 records are left. P and Q reserve them. Q's extra fiber
+# is refused, and both Q's fault and P's fail are still kept as 31 and 32.
+num 30
 store 0
 label 10
 load 0
@@ -24,13 +24,13 @@ fiber
 resume
 say
 say
-num 15
+num 31
 sys1
 say
-num 16
+num 32
 sys1
 say
-num 17
+num 33
 sys1
 say
 ret
