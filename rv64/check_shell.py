@@ -698,12 +698,16 @@ def main(kitchen, meow):
         # A keeper who hangs is stopped after 8 cuts in a row; one who keeps crashing before she
         # first sleeps is given up on after 3, and the cats sleep.
         spinner = "drop\ndrop\nlabel 1\njump 1\n"
-        screen, _ = k.boot(SHELL, b"report\ncats\nquit\n", keeper=k.assemble("keeper-spins", spinner))
-        check("a hanging keeper: stopped three times, then given up on, and cats says the cats sleep",
+        # Syne: ps then says so once, names no cat, and still lists a live job.
+        screen, _ = k.boot(SHELL, b"report\ncats\nspawn nap\nps\nquit\n", keeper=k.assemble("keeper-spins", spinner))
+        screen = screen.replace("\r           \r", "").replace("curiosity> curiosity> ", "curiosity> ")
+        check("a hanging keeper: stopped three times, then given up on; cats and ps say the cats sleep, ps lists the job",
               screen.startswith("".join(f"watchdog stopped keeper, generation {n}\n" for n in (1, 2, 3))
                                 + "keeper gave up after 3 early crashes\n" + GREETING)
               and "curiosity> report\nnote: keeper gave up after 3 early crashes\n" in screen
-              and "curiosity> cats\nno keeper: the cats sleep\ncuriosity> quit\n" in screen, screen)
+              and "curiosity> cats\nno keeper: the cats sleep\ncuriosity> " in screen
+              and re.search(r"curiosity> ps\nno keeper: the cats sleep\njob \d+, nap\ncuriosity> quit\n", screen)
+              and "is napping" not in screen, screen)
         # 64 turns: keeper turns count too. Three cats patted, a keeper crash and the seconds their
         # turns come in, with the clock moving at every turn root gives.
         worst = 0

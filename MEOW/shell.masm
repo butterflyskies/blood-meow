@@ -407,6 +407,14 @@ store 4
 load 4
 num 0
 call 67
+# -1: no keeper to ask, and root has said so once; the jobs are still worth listing.
+dup
+num 0
+lt
+unless 173
+drop
+jump 152
+label 173
 unless 150
 load 4
 call 68

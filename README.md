@@ -209,12 +209,12 @@ job 1, nap
 curiosity> ps
 job 1, nap
 curiosity> crash shell
-shell crashed! shell:line 485 (drop): pop from empty list
+shell crashed! shell:line 492 (drop): pop from empty list
 everyone else is fine. crash report 1
 curiosity> ps
 job 1, nap
 curiosity> report
-1 shell: shell:line 485 (drop): pop from empty list
+1 shell: shell:line 492 (drop): pop from empty list
 ```
 
 Root keeps the crash, starts a new shell, and the job is still job 1.
