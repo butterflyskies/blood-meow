@@ -13,6 +13,9 @@ load 1
 num 1
 add
 get
+# Both orders arrive with the high byte on the stack, buffer in local 0
+# and the low byte offset in local 1. Jump here to keep the same frame.
+label combine
 # times 256
 dup
 add
@@ -136,4 +139,36 @@ unless fine
 text "below 0"
 fail
 label fine
+ret
+
+# buffer offset → unsigned 16-bit number, high byte first (network order)
+label bytes.u16be
+dup
+call check
+store 1
+store 0
+load 0
+load 1
+get
+load 1
+num 1
+add
+store 1
+jump combine
+
+# buffer offset → low high, just like u32le. Read high first so even
+# negative offsets fail before we advance to the second half.
+label bytes.u32be
+store 1
+store 0
+load 0
+load 1
+call bytes.u16be
+store 2
+load 0
+load 1
+num 2
+add
+call bytes.u16be
+load 2
 ret

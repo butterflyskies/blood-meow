@@ -69,6 +69,25 @@ num 60
 call bytes.u32le
 say
 say
+# Reuse the last four bytes as a network field: 80 01 FF FF.
+# The high half is on top even though it came first on the wire.
+load 0
+num 60
+num 128
+put
+load 0
+num 61
+num 1
+put
+load 0
+num 60
+call bytes.u16be
+say
+load 0
+num 60
+call bytes.u32be
+say
+say
 # Before the start, as well as past the end, faults in the library.
 num before
 num 1

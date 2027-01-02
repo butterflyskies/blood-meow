@@ -101,10 +101,18 @@ for life in range(40):
         code += [f"num {size}", "bytes", f"store {slot}"]
         for i in spots:
             page[i] = data[0][i] if slot and life % 2 else rng.choice((0, 127, 128, 255, rng.randrange(256)))
+            if life == 0 and i < 4:
+                page[i] = (128, 1, 0, 0)[i]  # network order 0x80010000
             code += [f"load {slot}", f"num {i}", f"num {page[i]}", "put"]
     for at in (0, size - 4, rng.randrange(size - 3)):
         code += ["load 0", f"num {at}", "call bytes.u32le", "say", "say"]
         want += [int.from_bytes(data[0][at + 2 : at + 4], "little"), int.from_bytes(data[0][at : at + 2], "little")]
+        code += ["load 0", f"num {at}", "call bytes.u32be", "say", "say"]
+        word = int.from_bytes(data[0][at : at + 4], "big")
+        want += [word >> 16, word & 65535]  # high half on top in both byte orders
+    for at in (0, 1, size - 2):
+        code += ["load 0", f"num {at}", "call bytes.u16be", "say"]
+        want.append(int.from_bytes(data[0][at : at + 2], "big"))
     for n in (0, 1, 11 if size > 11 else 7, size):
         x, y = rng.randrange(size - n + 1), rng.randrange(size - n + 1)
         if life % 2: y = x
@@ -119,6 +127,7 @@ for life in range(40):
 pages = 'adopt "bytes";num 4;bytes;save 0;' + "".join(f"global 0;num {i};num {b};put;" for i, b in enumerate((1, 2, 3, 128)))
 minus = "num 0;num 1;sub"
 for call in (f"global 0;{minus};call bytes.u16le", f"global 0;{minus};call bytes.u32le",
+             f"global 0;{minus};call bytes.u16be", f"global 0;{minus};call bytes.u32be",
              f"global 0;{minus};global 0;num 0;num 2;call bytes.same", f"global 0;num 0;global 0;{minus};num 2;call bytes.same",
              f"global 0;num 1;global 0;num 1;{minus};call bytes.same"):
     ran = build(f"{pages}num child;num 0;fiber;resume;say;say;ret;label child;{call};ret", "MEOW/lib")
@@ -126,9 +135,14 @@ for call in (f"global 0;{minus};call bytes.u16le", f"global 0;{minus};call bytes
     status, how = run(work / "try.meow").stdout.decode().splitlines()
     assert status == "-1" and how.endswith("(fail): below 0"), (call, status, how)
 # The last place that fits, and the first that doesn't.
-says_last = f"{pages}global 0;num 2;call bytes.u16le;say;num child;num 0;fiber;resume;say;drop;ret;label child;global 0;num 3;call bytes.u16le;ret"
-ran = build(says_last, "MEOW/lib")
-(work / "try.meow").write_bytes(ran.stdout)
-assert run(work / "try.meow").stdout == b"32771\n-1\n"
+for reader, at, expected in (("u16le", 2, b"32771"), ("u16be", 2, b"896"), ("u32be", 0, b"258\n896")):
+    show = "say;say" if reader == "u32be" else "say"
+    ran = build(f"{pages}global 0;num {at};call bytes.{reader};{show};"
+                f"num child;num 0;fiber;resume;say;say;ret;"
+                f"label child;global 0;num {at + 1};call bytes.{reader};ret", "MEOW/lib")
+    assert ran.returncode == 0, ran.stderr
+    (work / "try.meow").write_bytes(ran.stdout)
+    *values, status, how = run(work / "try.meow").stdout.splitlines()
+    assert values == expected.splitlines() and status == b"-1" and how.endswith(b"(get): list index out of range"), reader
 print("PASS adopt: one cat per name, private labels, near before shelf, and every refusal")
 print("PASS bytes library: 40 pairs of pages against Python")
