@@ -658,13 +658,12 @@ call console.handoff_to
 label 108
 # Nothing here waits. Her turns count with the shell's in root's one count of
 # turns since it last waited, whoever runs: at 64 root idles.
-call 234
+# The clock first: its cats check before each of their own resumes. Then root
+# checks right before hers, so the cats' turns can't carry her over 64.
 call 80
+call 234
 ticks
 call 206
-# The clock may have had cats' turns to give: check again before hers.
-call 250
-drop
 num 15
 call 197
 load 5
