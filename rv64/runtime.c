@@ -82,8 +82,9 @@ word test_turns, test_peak;
 // MEOW_TEST_REST_MISSES is set (every rest if -1), at one of the three places
 // a real one can: 1 the deadline is not ahead here, 2 it has passed when
 // kitchen_idle looks, 3 the timer is already due when the board reads mip
-// (board.c, test_rest_due). 3 is the first two; 11 is miss, miss, refill, miss.
-// -1 misses every rest; -2 every rest after the first that really refilled.
+// (board.c, test_rest_due). 3 is the first two.
+// -1 misses every rest; -2 every rest after the first that really refilled;
+// -3 the first two, then the one right after the first that really refilled.
 static word test_rest_count, test_rest_refilled;
 word test_rest_due;
 #endif
@@ -568,7 +569,9 @@ void op(word opcode, word arg, word line) {
         word ahead=serial(small(pop())-serial(now));
 #if MEOW_TEST_REST_MISS
         int miss=MEOW_TEST_REST_MISSES==-2 ? test_rest_refilled
+            : MEOW_TEST_REST_MISSES==-3 ? test_rest_count<2 || test_rest_refilled==1
             : MEOW_TEST_REST_MISSES<0 || (test_rest_count<30 && (MEOW_TEST_REST_MISSES>>test_rest_count & 1));
+        if (miss && test_rest_refilled==1) test_rest_refilled=2;
         ++test_rest_count;
         if (miss && MEOW_TEST_REST_MISS==1) ahead=0;
         if (miss && MEOW_TEST_REST_MISS==2 && ahead && ahead<SERIAL_HALF) { kitchen_idle(kitchen_now()); ahead=0; }
@@ -577,7 +580,7 @@ void op(word opcode, word arg, word line) {
         if (ahead && ahead<SERIAL_HALF) kitchen_idle(now+ahead);
 #if MEOW_TEST_REST_MISS
         test_rest_due=0;
-        if (kitchen_waited) test_rest_refilled=1;
+        if (kitchen_waited && !test_rest_refilled) test_rest_refilled=1;
 #endif
         push(kitchen_waited ? 1 : 0);
         return;

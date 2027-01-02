@@ -166,13 +166,15 @@ with TemporaryDirectory() as tmp:
                        env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": str(site)}, check=True)
         boot(f"two rests miss, {how}", at(1, note), None, full=True, kitchen=f"miss{site}.bin",
              turns=[(b"run memories", note)] * 40)
-    # Miss, miss, refill, miss (bits 0, 1 and 3): the miss after a refill
-    # catches a success that lingers from the rest before (Syne). With the
+    # Miss, miss, refill, miss: the miss after a refill catches a success that
+    # lingers from the rest before (Syne). -3 forces the miss right after the
+    # first rest that really refilled, so a busy host can't turn it into
+    # miss, miss, miss, miss. With the
     # deadline not ahead, the runtime never reaches the board at all, so a
     # flag cleared only there would linger too (Ari).
     for site, how in ((3, "timer already due"), (1, "deadline not ahead")):
         subprocess.run(["sh", "rv64/kitchen.sh", work / f"again{site}.bin"],
-                       env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": str(site), "MEOW_TEST_REST_MISSES": "11"},
+                       env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": str(site), "MEOW_TEST_REST_MISSES": "-3"},
                        check=True)
         boot(f"miss, miss, refill, miss, {how}", at(1, note), None, full=True, kitchen=f"again{site}.bin",
              turns=[(b"run memories", note)] * 40)
