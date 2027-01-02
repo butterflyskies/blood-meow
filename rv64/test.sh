@@ -183,6 +183,18 @@ timed_boot() {
 cmp "$work/clock.meow" MEOW/clock.meow
 timed_boot "$work/kitchen.bin" -initrd MEOW/clock.meow
 python3 rv64/check_clock.py "$work/serial"
+
+# rest answers 1 only for the wait it made itself: two misses (deadline now),
+# a real wait, a miss, then a miss after a real idle. A flag the loader
+# forgot to clear would answer 0 0 1 1 1 with the same two waits (Syne).
+printf '%s\n' clock ticks rest say ticks rest say \
+    ticks 'num 500000' add rest say ticks rest say \
+    ticks 'num 500000' add idle ticks rest say ret > "$work/rest.masm"
+"$work/meow" -a "$work/rest.masm" > "$work/rest.meow"
+timed_boot "$work/kitchen.bin" -initrd "$work/rest.meow"
+head -n 5 "$work/serial" > "$work/rest.said"
+printf '0\n0\n1\n0\n0\n' | cmp - "$work/rest.said"
+echo "PASS rest: answers 0 0 1 0 0 around two real waits"
 for opt in -O0 -O2; do
     sh rv64/build.sh MEOW/clock.meow "$work/clock.elf" "$opt"
     timed_boot "$work/clock.elf"
