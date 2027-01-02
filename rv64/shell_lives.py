@@ -14,6 +14,11 @@ that key in anywhere, and she crashes, yields with no request, returns, or never
 screen must show a new shell, the rest of the line gone, and nobody else any the wiser. Every third
 shell crashes before she takes a key, so a line can outlive two of them and still must not run.
 
+The keeper is fragile too. A key names a request, from the very next she makes, and how she breaks:
+she crashes, yields with no request, or hangs. Root does what was asked first, and then she falls before
+she hears the answer. So a cat may have napped, woken or been patted, and the next keeper has to find
+that out. One more key breaks every keeper from then on, until root gives up on her.
+
 A failure shrinks to a short evening in words. With FAILURE, its keys, pauses and all, are
 saved there and its boot archive beside them: `host_kitchen FAILURE.boot FAILURE` plays it again.
 
@@ -60,8 +65,67 @@ def fragile(shell):
     """The real shell, with those keys. Local 0 holds the key she took, plus one."""
     lines = ["label 13"]
     for n, (key, broken) in enumerate(BREAKS.values(), 901): lines += ["load 0", f"num {key+1}", "eq", f"unless {n}", *broken, f"label {n}"]
+    # Root hears about the keeper's keys, and nobody else does.
+    lines += [f"num {FIRST}", "load 0", "lt", "unless 910", f"num {(15 << 24)-FIRST-1}", "load 0", "add", "yield_value", "drop", "jump 11", "label 910"]
     shell = edit(shell, "label 13\n", "\n".join(lines)+"\n")
     return edit(shell, "drop\nstore 3\n", "drop\nstore 3\nload 3\nnum 1\neq\nunless 909\ndrop\nlabel 909\n")
+# How the keeper breaks. She always says the same line, however much is on her stack.
+TRIPS = {"crashes": ['text "oops"', "fail"], "yields": ["yield"], "hangs": ["label 9009", "jump 9009"]}
+POISON, FIRST, EVERY = 1 << 27, 160, 20    # an answer root never gives, the first of those keys, and "each request"
+def trip_key(after, how): return FIRST+4*after+1+list(TRIPS).index(how)
+def brittle(keeper):
+    """The real keeper, looking at each value she goes on with before she does."""
+    lines = ["label 9000", "store 0"]
+    for n, broken in enumerate(TRIPS.values(), 1): lines += ["load 0", f"num {POISON+n}", "eq", f"unless {9000+n}", *broken, f"label {9000+n}"]
+    return "call 9000\n"+keeper.replace("yield_value\n", "yield_value\ncall 9000\n")+"\n".join([*lines, "load 0", "ret"])+"\n"
+def tripping(root):
+    """Root, with the shell's request 15: 4 * how many of the keeper's turns to let by + how she breaks."""
+    root = edit(root, "# Turns root has given any child since it last idled.\nglobal 3\nnum 0\nappend\n",
+                "global 3\nnum 0\nappend\nglobal 3\nnum 0\nappend\n")
+    root = edit(root, "label 42\nload 2\n", "label 42\nload 2\nnum 15\neq\nunless 9410\nglobal 3\nnum 8\nload 3\nput\njump 157\nlabel 9410\nload 2\n")
+    root = edit(root, "label 264\nload 0\nresume_with\n", "label 264\nload 0\ncall 9400\nresume_with\n")
+    return root+f"""
+label 9400
+store 0
+global 3
+num 8
+get
+store 1
+load 1
+unless 9401
+load 1
+num 4
+call 164
+store 2
+store 3
+load 2
+num {EVERY}
+eq
+unless 9402
+jump 9404
+label 9402
+load 2
+unless 9403
+global 3
+num 8
+load 1
+num 4
+sub
+put
+label 9401
+load 0
+ret
+label 9403
+global 3
+num 8
+num 0
+put
+label 9404
+load 3
+num {POISON}
+add
+ret
+"""
 def counted(root):
     """Root, telling each new shell 1 if her generation is a multiple of 3, and 2 or 3 if not. A new
     keeper is told the same, and pays it no mind."""
@@ -123,20 +187,26 @@ class Worker:
                 elif op == "add": s.append(s.pop()+top)
 
 class Cat:
-    def __init__(self, name, number): self.name, self.number, self.naps, self.life = name, number, 0, None
+    def __init__(self, name, number):
+        self.name, self.number, self.naps, self.life = name, number, 0, None
+        self.owed, self.worn, self.asked = 0, False, False
 
 class Shell:
-    def __init__(self, shell, programs, broken_lines):
+    def __init__(self, shell, programs, broken_lines, keeper_lines):
         """shell is root's recipe, where the cats are. broken_lines are where the fragile shell crashes, at birth and on a key."""
         self.shell, self.programs, self.broken_lines, self.generation, self.note = shell, programs, broken_lines, 1, None
         self.cats = [Cat(name, n) for n, name in enumerate(CATS, 1)]
         self.jobs, self.last, self.reports = [None]*JOBS, 0, []
         self.seconds = self.lives = self.faults = self.spent = self.breaths = 0
+        self.keeper_lines, self.keeper_life, self.early, self.trips, self.midline = keeper_lines, 1, 0, None, False
+        self.keeper = self.keeps()
         self.keys, self.screen, self.seen, self.over = bytearray(), ["the kitchen is warm. type help\n"+LAST], Counter(), False
+        self.serve(0)
 
     def put(self, *texts): self.screen += texts
     def breaks(self, how):
         """The shell's life ends with part of a line taken. A new one asks again."""
+        self.midline = False
         self.put("\n"); self.spent += 5_000; self.seen[f"shell {how}"] += 1
         if how == "crashes": self.shell_fell(1)
         else:
@@ -152,22 +222,86 @@ class Shell:
         self.reports.append((self.faults, name, how))
         if len(self.reports) > KEPT: self.reports.pop(0)
         self.put(f"{name} crashed! {how}\neveryone else is fine. crash report {self.faults}\n")
-    def wake(self, cat):
-        self.lives += 1; cat.life = Worker(self.shell, "90", cat.number)
-        assert cat.life.turn() == ("", None)
-    def cat_turn(self, cat, note=None):
+    # The keeper, as MEOW/keeper.masm has her: what she asks root, and what she makes of it.
+    def keeps(self):
+        for cat in reversed(self.cats):
+            if (yield "status", cat) == -2: yield "wake", cat
+        answer = 0
+        while True:
+            for cat in reversed(self.cats):
+                while (got := (yield "turn", cat)) == 1: pass
+                if got == 4: yield "wake", cat
+            woken = yield "sleep", answer
+            answer = 0
+            if not woken: continue
+            what, cat = woken
+            if what == "crash keeper": yield "fall", None
+            elif what == "status": answer = max(0, (yield "status", cat))
+            elif what == "start": answer = yield "wake", cat
+            elif what == "pet":
+                answer = yield "pat", cat
+                if answer == 4: yield "wake", cat; answer = 2
+            else: answer = int((yield "crash", cat) != 0)
+    def serve(self, woken):
+        """Root runs her until she sleeps -> her answer, -2 if she fell on the way, or -3 if there is no keeper."""
+        fell, value, fresh = False, woken, self.early == 0 and self.keeper_life == 1
+        while self.keeper:
+            how = None
+            if self.trips:
+                after, way = self.trips
+                if after in (0, EVERY): how = way
+                if after != EVERY: self.trips = (after-1, way) if after else None
+            if not how:
+                asked, cat = self.keeper.send(None if fresh else value); fresh = False
+                if asked == "sleep": self.early = -1; return -2 if fell else cat
+                if asked == "fall": how = "falls"
+                else: value = self.root_does(asked, cat)
+            if how: self.keeper_falls(how); fell = fresh = True
+        return -3
+    def keeper_falls(self, how):
+        self.seen[f"keeper {how}"] += 1
+        # Root let the cat's report go, and the keeper never heard that she has to be woken.
+        for cat in self.cats: self.seen[f"{cat.worn}, and nobody heard"] += bool(cat.worn)
+        if self.midline: self.put("\n")
+        if how in self.keeper_lines: self.fell("keeper", self.keeper_lines[how])
+        else:
+            self.note = f"{'watchdog stopped keeper' if how == 'hangs' else 'keeper protocol error'}, generation {self.keeper_life}"
+            self.put(self.note+"\n")
+        self.early += 1
+        if self.early == 3:
+            self.keeper, self.note = None, "keeper gave up after 3 early crashes"
+            self.seen["keeper gave up"] += 1; self.put(self.note+"\n")
+        else: self.keeper_life += 1; self.keeper = self.keeps()
+    def root_does(self, asked, cat):
+        if asked == "status": return -2 if cat.worn else cat.naps+1 if cat.life else 0
+        if asked == "wake":
+            if cat.life: return 0
+            self.lives += 1; cat.life, cat.owed, cat.worn, cat.asked = Worker(self.shell, "90", cat.number), 0, False, False
+            assert cat.life.turn() == ("", None)
+            return self.lives
+        if not cat.life: return 0
+        if asked == "turn":
+            if not cat.owed: return 2
+            cat.owed -= 1; cat.naps += 1; note = None
+        else: cat.asked = asked == "crash"; note = 1 if cat.asked else 2
         _, how = cat.life.turn(note)
-        if how is None: return True
-        if note == 1: cat.life = None; self.fell(cat.name, how)
-        else: self.faults += 1; self.wake(cat)   # worn out: nobody's crash
-        return False
+        if how is None: return 1
+        cat.life, cat.owed = None, 0
+        if cat.asked: self.fell(cat.name, how); return 5
+        # Worn out: nobody's crash.
+        self.faults += 1; cat.worn = "worn out in a nap" if asked == "turn" else "worn out by a pat"; self.seen[cat.worn] += 1
+        return 4
+    def ask(self, what, name=None):
+        """What the shell hears from the keeper, or None after she has said why there is no answer."""
+        answer = self.serve((what, name if isinstance(name, Cat) else self.cats[CATS.index(name)] if name else None))
+        if answer == -2: self.seen["interrupted"] += 1; self.put("interrupted: the keeper fell over, and a new one is here\n")
+        elif answer == -3: self.seen["no keeper"] += 1; self.put("no keeper: the cats sleep\n")
+        else: return answer
 
     def second(self, line_empty):
         self.seconds += 1; self.spent = 0
-        for cat in reversed(self.cats):
-            if cat.life:
-                cat.naps += 1
-                if not self.cat_turn(cat): self.seen["worn out in a nap"] += 1
+        for cat in self.cats: cat.owed += bool(cat.life)
+        self.serve(None)
         if not line_empty or not any(self.jobs):
             self.seen["jobs wait for the line"] += any(self.jobs); return
         for slot in reversed(range(JOBS)):
@@ -184,14 +318,18 @@ class Shell:
         self.keys += b"\0"*seconds
         for _ in range(seconds): self.second(line_empty)
 
-    def type(self, command, pause=None, slip=None, fall=None):
-        """pause=(letter, seconds), slip=letter for a typo, fall=(letter, how) for a broken shell: where in the line it happens."""
+    def type(self, command, pause=None, slip=None, fall=None, trip=None):
+        """pause=(letter, seconds), slip=letter for a typo, fall=(letter, how) for a broken shell, and
+        trip=(letter, requests, how) for the keeper: where in the line it happens."""
         # A key costs the prompt about 120 instructions, and a command up to 2,000. 600 pats fit.
         cost = 120*(len(command)+1)+(330 if command.startswith("pet") else 90_000 if command == "run nap" else 2_000)
         if self.spent+cost > SHARED: self.wait(1); self.breaths += 1
         self.spent += cost
         broken = False
         for n, letter in enumerate(command):
+            if trip and n == trip[0] % len(command):
+                self.keys.append(trip_key(*trip[1:]))
+                if not broken: self.trips, self.midline = trip[1:], True    # root drops the rest of a broken line, this too
             # The new shell has an empty line, whatever is still being typed.
             if pause and n == pause[0] % len(command): self.wait(pause[1], n == 0 or broken)
             if fall and n == fall[0] % len(command):
@@ -200,10 +338,10 @@ class Shell:
                 self.keys += b"x\x7f"; self.spent += 250
                 if not broken: self.put("x\b \b")
             self.keys += letter.encode()
-            if not broken: self.put(letter)
+            if not broken: self.put(letter); self.midline = True
         self.keys += b"\n"
         if broken: return    # the rest of the line, and its Enter, went nowhere
-        self.put("\n")
+        self.put("\n"); self.midline = False
         words = command.split(" "); verb, name = words[0], words[1] if len(words) > 1 else None
         self.seen[verb] += 1
         getattr(self, "do_"+verb)(name) if name else getattr(self, "do_"+verb)()
@@ -212,30 +350,26 @@ class Shell:
     def do_uptime(self): self.put(f"up {self.seconds} seconds\n")
     def do_cats(self):
         for cat in reversed(self.cats):
-            self.put(cat.name+(f" is awake, naps {cat.naps}\n" if cat.life else " is asleep\n"))
+            if (naps := self.ask("status", cat)) is None: return
+            self.put(cat.name+(f" is awake, naps {naps-1}\n" if naps else " is asleep\n"))
     def do_report(self):
         for number, name, how in self.reports: self.put(f"{number} {name}: {how}\n")
         if self.note: self.put(f"note: {self.note}\n")
         elif not self.reports: self.put("no crashes yet\n")
     def do_ls(self): self.put("shell\nkeeper\n", *(f"{name}\n" for name in self.programs))
     def do_ps(self):
-        self.put(*(f"{cat.name} is napping\n" for cat in reversed(self.cats) if cat.life))
+        for cat in reversed(self.cats):
+            if (naps := self.ask("status", cat)) is None: break    # the jobs are root's to know
+            if naps: self.put(f"{cat.name} is napping\n")
         self.put(*(f"job {job[0]}, {job[1]}\n" for job in reversed(self.jobs) if job))
     def do_start(self, name):
-        cat = self.cats[CATS.index(name)]
-        if cat.life: self.put("already awake\n"); return
-        self.wake(cat); self.put(f"{name} wakes up. lives so far: {self.lives}\n")
+        if (lives := self.ask("start", name)) is not None: self.put(f"{name} wakes up. lives so far: {lives}\n" if lives else "already awake\n")
     def do_pet(self, name):
-        cat = self.cats[CATS.index(name)]
-        if not cat.life: self.put("fast asleep. start it first\n")
-        elif self.cat_turn(cat, 2): self.put(f"{name}: prrr\n")
-        else:
-            self.seen["worn out by a pat"] += 1
-            self.put(f"{name} was worn out, and has just woken up again. pet her now\n")
+        if (answer := self.ask("pet", name)) is not None:
+            self.put(("fast asleep. start it first\n", f"{name}: prrr\n", f"{name} was worn out, and has just woken up again. pet her now\n")[answer])
     def do_crash(self, name):
-        cat = self.cats[CATS.index(name)]
-        if not cat.life: self.put("fast asleep. start it first\n")
-        else: self.cat_turn(cat, 1)
+        if name == "keeper": self.serve(("crash keeper", None))
+        elif self.ask("crash", name) == 0: self.put("fast asleep. start it first\n")
     def do_run(self, name):
         life = Worker(self.programs[name], None, 0, name+":")
         while True:
@@ -264,10 +398,12 @@ times = mostly(st.just(1), st.integers(1, 5), st.integers(578, 590))
 programs = ["hello", "counter", "crash", "nap"]
 command = st.one_of(
     st.builds("{} {}".format, st.sampled_from(["start", "start", "pet", "crash"]), st.sampled_from(CATS)),
+    st.just("crash keeper"),
     st.builds("{} {}".format, st.sampled_from(["run", "spawn", "spawn"]), st.sampled_from(programs+["nap"])),
     st.sampled_from(["cats", "report", "uptime", "ps", "ls", "kill", "kill", "kill"]))
 step = st.tuples(seconds, command, times, mostly(st.none(), st.tuples(st.integers(0, 12), st.integers(1, 3))),
-                 mostly(st.none(), st.integers(0, 12)), mostly(st.none(), st.tuples(st.integers(0, 12), st.sampled_from(list(BREAKS)))))
+                 mostly(st.none(), st.integers(0, 12)), mostly(st.none(), st.tuples(st.integers(0, 12), st.sampled_from(list(BREAKS)))),
+                 mostly(st.none(), *[st.tuples(st.integers(0, 12), mostly(st.integers(0, 12), st.just(EVERY)), st.sampled_from(list(TRIPS)))]*2))
 
 # Someone is usually up when the evening starts.
 evenings = st.builds(lambda up, rest: [(0, f"start {cat}", 1, None, None) for cat in up]+rest,
@@ -280,26 +416,35 @@ EVERYTHING = [(wait, command, times, pause, None) for wait, command, times, paus
     (1, "uptime", 1, (2, 1)), (3, "kill", 1, None),    # jobs crash, wait for the line, finish, and are stopped
     (0, "run crash", 9, None), (1023, "pet mochi", 1, None))]    # one report let go, and worn out in a nap
 EVERYTHING += [(1, "uptime", 1, (n+1, 1), None, (n, how)) for n, how in enumerate(BREAKS)]
+EVERYTHING += [(1, "start tofu", 1, None, None), (0, "crash keeper", 1, None, None)]
+EVERYTHING += [(1, command, 1, (3, 1), None, None, (2, after, how)) for command, after, how in zip(("pet tofu", "cats", "ps"), (1, 3, 9), TRIPS)]
+EVERYTHING += [(0, "pet tofu", 1, None, None, None, (0, 0, how)) for how in TRIPS]
+# Worn out by a pat whose answer the keeper doesn't hear, then by a nap. Mochi's is the third answer of a second.
+EVERYTHING += [(0, "crash mochi", 1, None, None), (0, "crash tofu", 1, None, None), (0, "start mochi", 1, None, None), (0, "pet mochi", 584, None, None),
+               (0, "pet mochi", 1, None, None, None, (0, 1, "crashes")), (1023, "cats", 1, (1, 1), None, None, (1, 3, "yields")), (0, "cats", 1, None, None)]
+EVERYTHING += [(0, "ps", 1, None, None, None, (0, EVERY, "crashes")), (2, "cats", 1, None, None)]
 RARE = ["worn out by a pat", "worn out in a nap", "jobs wait for the line", "job done", "job crashed",
-        "job stopped", "no room", "old report let go", *(f"shell {how}" for how in BREAKS), "shell dies at birth"]
+        "job stopped", "no room", "old report let go", *(f"shell {how}" for how in BREAKS), "shell dies at birth",
+        *(f"keeper {how}" for how in ["falls", *TRIPS]), "keeper gave up", "interrupted", "no keeper", "worn out by a pat, and nobody heard", "worn out in a nap, and nobody heard"]
 
 FULL = ", and the keyboard is full"
 
-def evening(shell, library, broken_lines, steps):
+def evening(shell, library, broken_lines, keeper_lines, steps):
     """-> the model at the end, and what happened in words"""
-    model, words = Shell(shell, library, broken_lines), []
-    for wait, command, times, pause, slip, *fall in steps:
-        fall = fall[0] if fall else None
+    model, words = Shell(shell, library, broken_lines, keeper_lines), []
+    for wait, command, times, pause, slip, *more in steps:
+        fall, trip = (*more, None, None)[:2]
         model.wait(wait)
         if len(model.keys) >= ENOUGH: words.append(f"  wait {wait} s{FULL}"); break
         # A bare kill means the oldest job there is, or else one that isn't there.
         if command == "kill": command = f"kill {min((job[0] for job in model.jobs if job), default=model.last+1)}"
         before, typed = model.breaths, 0
         while typed < times and len(model.keys) < ENOUGH:
-            model.type(command, *(() if typed else (pause, slip, fall))); typed += 1
+            model.type(command, *(() if typed else (pause, slip, fall, trip))); typed += 1
         line = (f"wait {wait} s, " if wait else "")+command+(f" x{typed}" if typed > 1 else "")
         if pause: line += f", pausing {pause[1]} s before letter {pause[0] % len(command)+1}"
         if fall: line += f", and the shell {fall[1]} before letter {fall[0] % len(command)+1}"
+        if trip: line += f", and at letter {trip[0] % len(command)+1} the keeper {trip[2]} after {f'{trip[1]} more turns' if trip[1] < EVERY else 'every turn from now on'}"
         if slip is not None: line += f", with a typo at letter {slip % len(command)+1}"
         if model.breaths > before: line += f", and {model.breaths-before} s to let the shell catch up"
         if len(model.keys) >= ENOUGH: words.append("  "+line+FULL); break
@@ -309,7 +454,7 @@ def evening(shell, library, broken_lines, steps):
 
 def main(kitchen, meow, failure=None):
     from mail_lives import assemble
-    root = counted(open(os.path.join(here, "..", "MEOW", "curiosity.masm")).read())
+    root = tripping(counted(open(os.path.join(here, "..", "MEOW", "curiosity.masm")).read()))
     shell = recipe(root)
     sources = {name: open(f"tests/archive/{name}.masm").read() for name in programs[:3]}
     sources["nap"] = "label 1\nyield\njump 1\n"   # a job that only ends by wearing out
@@ -326,6 +471,14 @@ def main(kitchen, meow, failure=None):
         with open(os.path.join(work, "fragile.masm"), "w") as f: f.write(broken)
         with open(os.path.join(work, "shell.meow"), "w") as f:
             subprocess.run([meow, "-a", os.path.join(work, "fragile.masm")], check=True, stdout=f)
+        keeper = brittle(open(os.path.join(here, "..", "MEOW", "keeper.masm")).read())
+        with open(os.path.join(work, "brittle.masm"), "w") as f: f.write(keeper)
+        with open(os.path.join(work, "keeper.meow"), "w") as f:
+            subprocess.run([meow, "-a", os.path.join(work, "brittle.masm")], check=True, stdout=f)
+        lines = recipe(keeper)
+        asked = next(n for n, row in enumerate(lines) if row[1:] == ("num", "769"))
+        keeper_lines = {"falls": f"keeper:line {next(line for line, op, _ in lines[asked:] if op == 'drop')} (drop): pop from empty list",
+                        "crashes": f"keeper:line {next(line for line, op, _ in lines if op == 'fail')} (fail): oops"}
         lines = recipe(broken)
         at = next(n for n, row in enumerate(lines) if row[1:] == ("label", "13"))
         drops = [(n, line) for n, (line, op, _) in enumerate(lines) if op == "drop"]
@@ -334,7 +487,7 @@ def main(kitchen, meow, failure=None):
                         f"curiosity={os.path.join(work, 'curiosity.meow')}", f"shell={os.path.join(work, 'shell.meow')}",
                         f"keeper={os.path.join(work, 'keeper.meow')}",
                         *(f"{name}={os.path.join(work, name)}" for name in sources)], check=True, stdout=subprocess.DEVNULL)
-        edges = evening(shell, library, broken_lines, EVERYTHING)[0].seen
+        edges = evening(shell, library, broken_lines, keeper_lines, EVERYTHING)[0].seen
         assert all(edges[name] for name in RARE), edges
         @settings(max_examples=int(os.environ.get("SHELL_EXAMPLES", 120)), deadline=None, database=None,
                   derandomize="SHELL_RANDOM" not in os.environ,
@@ -354,7 +507,7 @@ def main(kitchen, meow, failure=None):
         # Nobody types for 100 minutes: fifteen lives wear out, and no old record may be left over.
         @example([*((0, f"start {cat}", 1, None, None) for cat in CATS), (6000, "pet mochi", 1, None, None)])
         def the_screen_says_what_the_model_says(steps):
-            model, words = evening(shell, library, broken_lines, steps)
+            model, words = evening(shell, library, broken_lines, keeper_lines, steps)
             with open(keys, "wb") as f: f.write(model.keys)
             try:
                 ran = subprocess.run([kitchen, boot, keys], capture_output=True, timeout=20)
