@@ -183,6 +183,9 @@ file and line when something is wrong with a library or a label.
 [`queue`](MEOW/lib/README.md) is a bounded FIFO. Push reports full without
 overwriting; pop returns a separate success flag so zero is a valid value.
 
+[`slots`](MEOW/lib/README.md#lookup-tickets) matches replies to a bounded set
+of live records. Tickets are local to one table and never reused in it.
+
 [`bytes`](MEOW/lib/bytes.masm) reads numbers and runs of bytes from a buffer.
 Offsets count from 0. Running past the end faults as `get` does, and so does an
 offset or a count below 0.

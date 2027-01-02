@@ -51,15 +51,38 @@ return an object to the runtime pool. Push, pop and count take O(1) time
 and allocate nothing. Adopting the library adds 132 instructions including
 labels (`meow -d` on a recipe with and without the adoption).
 
-## Next: lookup tickets
+## Lookup tickets
 
-The planned slot table solves a different problem: replies can arrive out of
-order, after a slot has been reused. For the file server, keep each record in
-the supervisor and send only an opaque ticket for the server to echo.
-`slots.new` takes capacity 1–16; `slots.insert` returns ticket then flag;
-`slots.get` and `slots.remove` return value then flag; `slots.count` counts
-live records. Tickets belong to one table. Never let an old ticket name a
-new record. The table doesn't decide when a buffer is safe to reuse.
+[`slots`](slots.masm) matches out-of-order replies to a bounded set
+of live records. Keep the table private to one owner. Give the other task
+only an integer ticket to echo, never a vector index or the record itself.
+See [a late reply after reuse](../../tests/adopt/lookup.masm).
+
+| Call | Stack, top at right |
+| --- | --- |
+| `slots.new` | integer capacity 1–16 → table; out of range → 0 |
+| `slots.insert` | table value → ticket 1; full or exhausted → 0 0 |
+| `slots.get` | table ticket → value 1; absent → 0 0 |
+| `slots.remove` | as get, releasing the slot on success |
+| `slots.count` | table → number of live records |
+
+Use only successfully constructed tables and integer tickets. Failed calls
+leave the table unchanged. Each successful insertion issues the next positive
+ticket starting at 1. At 2,147,483,647 the table stops issuing tickets even
+if room remains. Existing tickets still work until removed. Use a whole
+message word, not the 24-bit launch argument. Tickets are neither secret nor
+unique across tables: check the sender and the owner's generation separately.
+If the owner dies, discard its table and route no old replies to a new one.
+
+Only construction creates MEOW collections. Budget three of the 16 RV64
+collection slots up front; pool exhaustion faults. Hosted vectors may grow
+on insert. Values can be integers (including zero) or shared references
+within the owner. Removing a record doesn't free the referenced object
+or say whether a device is finished with its buffer.
+
+On RV64, construction, insert and count take constant time. Get and remove
+take at most a linear scan and shifts of 16 entries. No globals or device
+grants are needed. Adopting `slots` adds 126 instructions including labels.
 
 ## Adding a structure
 
