@@ -740,6 +740,14 @@ def main(kitchen, meow):
             check(f"keep_reports = {width + 1} is refused when root is built",
                   built.returncode != 0 and f"root keeps 1 to {width} crash reports" in built.stderr, built.stderr)
 
+        # Syne: a restart must not cost more each life. Root reads a service's image out of
+        # generation * 256 + image, and dividing by repeated subtraction ran out of fuel after
+        # 3,662 keeper restarts (2,204 for the shell). Go well past both.
+        for who, times in ("keeper", 4800), ("shell", 3000):
+            screen = k.boot(SHELL, f"crash {who}\n".encode() * times + b"quit\n", timeout=240)[0]
+            check(f"crash {who} x {times}: every restart comes, and quit still says goodnight, at most {k.peak} turns between root's waits",
+                  screen.count(f"{who} crashed!") == times and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
+
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"
         def line_of(screen): return re.search(r"shell:line (\d+)", screen)[1]

@@ -1164,7 +1164,10 @@ label 222
 num 0
 ret
 
-# x d -> x mod d, x / d, for x >= 0 and d > 0
+# x d -> x mod d, x / d, for x >= 0 and d > 0. Each round takes away the largest
+# d * 2^k that x still holds, so a division costs at most about 31 * 31 steps
+# whatever the quotient: generations and endpoints grow without bound (Syne).
+# Locals: 0 x, 1 d, 2 quotient, 3 d * 2^k, 4 2^k.
 label 164
 store 1
 store 0
@@ -1179,12 +1182,36 @@ load 0
 load 2
 ret
 label 176
-load 0
 load 1
+store 3
+num 1
+store 4
+# Double while x - t >= t, which never overflows where t + t <= x might not.
+label 380
+load 0
+load 3
+sub
+load 3
+lt
+unless 381
+jump 382
+label 381
+load 3
+load 3
+add
+store 3
+load 4
+load 4
+add
+store 4
+jump 380
+label 382
+load 0
+load 3
 sub
 store 0
 load 2
-num 1
+load 4
 add
 store 2
 jump 175
