@@ -152,7 +152,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused call must fail during decode, before the first say.
-for call in sys15 sys22; do
+for call in sys15 sys22 sys46; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -376,10 +376,11 @@ echo "PASS give: copy, refusals, stale handle and root-only on the kitchen and A
 # give_back: the place is used again, every copy of the old handle faults, and the others stay.
 "$work/meow" -a tests/give-back.masm > "$work/give-back.meow"
 dead='byte buffer was given back'
-printf '%s\n' 0 -1 "line 148 (size): $dead" -1 "line 154 (get): $dead" -1 "line 161 (put): $dead" \
-    -1 "line 166 (give_back): $dead" -1 'line 171 (give_back): invalid object or index' \
-    5 66 6 67 67 -1 "line 176 (size): $dead" -1 'line 190 (bytes): out of byte buffers' \
-    2 70 2 71 2 72 2 73 2 74 2 75 -1 "line 237 (size): $dead" > "$work/give-back.expected"
+printf '%s\n' 0 -1 "line 180 (size): $dead" -1 "line 186 (get): $dead" -1 "line 193 (put): $dead" \
+    -1 "line 198 (give_back): $dead" -1 'line 203 (give_back): invalid object or index' \
+    5 66 6 67 67 -1 "line 208 (size): $dead" -1 'line 222 (bytes): out of byte buffers' \
+    2 70 2 71 2 72 2 73 2 74 2 75 -1 "line 269 (size): $dead" \
+    2 3 0 -1 "line 289 (size): $dead" 2 6 75 -1 "line 309 (size): $dead" > "$work/give-back.expected"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/give-back.meow" > "$work/serial"
 cmp "$work/give-back.expected" "$work/serial"
 for opt in -O0 -O2; do

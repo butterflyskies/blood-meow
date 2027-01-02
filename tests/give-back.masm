@@ -143,6 +143,39 @@ num 6
 give
 say
 say
+# Root's give and her own bytes share the places, both ways round: what was in the place is dead.
+num 21
+num 0
+worker
+save 3
+global 3
+num 0
+resume_with
+say
+drop
+global 3
+global 2
+num 0
+num 6
+give
+say
+say
+num 22
+num 0
+worker
+save 3
+global 3
+num 0
+resume_with
+say
+drop
+global 3
+global 2
+num 0
+num 6
+give
+say
+say
 ret
 label 1
 num 0
@@ -240,6 +273,48 @@ say
 give_back
 num 0
 yield_value
+num 0
+get
+say
+load 0
+size
+ret
+# Given first, then her own: a new zero of hers, and the given handle is dead.
+label 21
+drop
+num 0
+yield_value
+store 0
+load 0
+give_back
+num 3
+bytes
+store 1
+load 1
+size
+say
+load 1
+num 0
+get
+say
+load 0
+size
+ret
+# Her own first, then given: root's byte, and her first handle is dead.
+label 22
+drop
+num 3
+bytes
+store 0
+load 0
+give_back
+num 0
+yield_value
+store 1
+load 1
+size
+say
+load 1
 num 0
 get
 say
