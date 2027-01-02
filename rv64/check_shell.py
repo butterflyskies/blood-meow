@@ -815,14 +815,18 @@ def main(kitchen, meow):
         # generation * 256 + image, and dividing by repeated subtraction ran out of fuel after
         # 3,662 keeper restarts (2,204 for the shell). Ari: measure the cost, not just the end.
         # One restart costs root's instructions with it less those without; at generation 8 the
-        # report list is already full, as it is at 4,096.
+        # report list is already full, as it is later. A division costs most just below a power of
+        # two (Ari, Syne: 4,094 more than 4,095), so compare the dearest of those with generation 9.
+        # Reading her image four times a restart, the dearest was 2.5 times generation 9's for the
+        # keeper and 3.4 for the shell; read once, 1.8 and 2.3.
         for who in "keeper", "shell":
             ran = {}
-            for n in 8, 9, 4096, 4097:
+            for n in 8, 9, 4093, 4094, 4095:
                 screen, ran[n] = k.boot(SHELL, f"crash {who}\n".encode() * n + b"quit\n", timeout=240)
                 assert screen.count(f"{who} crashed!") == n and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:]
-            early, late = ran[9] - ran[8], ran[4097] - ran[4096]
-            check(f"crash {who}: a restart costs {early} instructions at generation 9 and {late} at 4,097", late < early * 3 // 2, "")
+            early, dearest = ran[9] - ran[8], max(ran[4094] - ran[4093], ran[4095] - ran[4094])
+            check(f"crash {who}: a restart costs {early} instructions at generation 9 and at most {dearest} at 4,094 or 4,095",
+                  dearest < early * 5 // 2, "")
 
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"

@@ -826,11 +826,13 @@ ret
 label 350
 store 1
 store 0
+# Her image is the same in the new life: read it once (Syne). Local 3.
 load 0
 call 331
+dup
+store 3
 load 1
-load 0
-call 331
+load 3
 num 1
 eq
 unless 351
@@ -854,8 +856,7 @@ num 256
 call 164
 drop
 sub
-load 0
-call 331
+load 3
 add
 put
 load 0
@@ -866,8 +867,7 @@ load 0
 num 1
 num 0
 put
-load 0
-call 331
+load 3
 num 1
 eq
 unless 353
