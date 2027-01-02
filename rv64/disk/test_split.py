@@ -166,6 +166,13 @@ with TemporaryDirectory() as tmp:
                        env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": str(site)}, check=True)
         boot(f"two rests miss, {how}", at(1, note), None, full=True, kitchen=f"miss{site}.bin",
              turns=[(b"run memories", note)] * 40)
+    # Miss, miss, refill, miss (bits 0, 1 and 3): the miss after a refill
+    # catches a success that lingers from the rest before (Syne).
+    subprocess.run(["sh", "rv64/kitchen.sh", work / "again.bin"],
+                   env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": "3", "MEOW_TEST_REST_MISSES": "11"},
+                   check=True)
+    boot("miss, miss, refill, miss", at(1, note), None, full=True, kitchen="again.bin",
+         turns=[(b"run memories", note)] * 40)
     # Every rest misses: root never refills, so it runs out of its share with
     # no 65th turn given, rather than going on without waiting.
     subprocess.run(["sh", "rv64/kitchen.sh", work / "never.bin"],

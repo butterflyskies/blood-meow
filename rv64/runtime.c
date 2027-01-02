@@ -75,14 +75,15 @@ word test_turns, test_peak;
 #define MEOW_TEST_REST_MISS 0
 #endif
 #ifndef MEOW_TEST_REST_MISSES
-#define MEOW_TEST_REST_MISSES 2
+#define MEOW_TEST_REST_MISSES 3
 #endif
 #if MEOW_TEST_REST_MISS
-// Tests only: the first MEOW_TEST_REST_MISSES rests (all of them if -1) miss
-// their refill at one of the three places a real one can: 1 the deadline is
-// not ahead here, 2 it has passed when kitchen_idle looks, 3 the timer is
-// already due when the board reads mip (board.c, test_rest_due).
-static word test_rest_missed;
+// Tests only: rest n (from 0) misses its refill when bit n of
+// MEOW_TEST_REST_MISSES is set (every rest if -1), at one of the three places
+// a real one can: 1 the deadline is not ahead here, 2 it has passed when
+// kitchen_idle looks, 3 the timer is already due when the board reads mip
+// (board.c, test_rest_due). 3 is the first two; 11 is miss, miss, refill, miss.
+static word test_rest_count;
 word test_rest_due;
 #endif
 // Keyboard focus (sys44): the root, or one isolated life, named by slot and
@@ -565,8 +566,8 @@ void op(word opcode, word arg, word line) {
         word now=kitchen_now();
         word ahead=serial(small(pop())-serial(now));
 #if MEOW_TEST_REST_MISS
-        int miss=MEOW_TEST_REST_MISSES<0 || test_rest_missed<MEOW_TEST_REST_MISSES;
-        if (miss) ++test_rest_missed;
+        int miss=MEOW_TEST_REST_MISSES<0 || (test_rest_count<30 && (MEOW_TEST_REST_MISSES>>test_rest_count & 1));
+        ++test_rest_count;
         if (miss && MEOW_TEST_REST_MISS==1) ahead=0;
         if (miss && MEOW_TEST_REST_MISS==2 && ahead && ahead<SERIAL_HALF) { kitchen_idle(kitchen_now()); ahead=0; }
         test_rest_due=miss && MEOW_TEST_REST_MISS==3;
