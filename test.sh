@@ -13,6 +13,7 @@ python3 -B rv64/device_requests.py
 sh furth/test.sh "$work/meow"
 python3 -B tests/adopt/test.py "$work/meow" "$work"
 python3 -B tests/queue.py "$work/meow" "$work"
+python3 -B tests/slots.py "$work/meow" "$work"
 sh hairball/test.sh "$work/meow" "$PWD/MEOW/julia.meow"
 sh tools/inspector/test.sh "$work/meow" "$PWD/MEOW/julia.meow"
 ./meow-build MEOW/julia.meow -o "$work/julia"

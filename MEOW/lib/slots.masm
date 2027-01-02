@@ -1,0 +1,141 @@
+# One owner's bounded table: [capacity, last ticket, live tickets, values].
+# Only new creates MEOW collections. Hosted vectors may grow on insert.
+# Keep the table private and send just the ticket.
+
+# capacity -> table, or 0 outside 1..16
+label slots.new
+store 0
+num 0
+load 0
+lt
+unless invalid
+load 0
+num 17
+lt
+unless invalid
+vector
+dup
+load 0
+append
+dup
+num 0
+append
+dup
+vector
+append
+dup
+vector
+append
+ret
+label invalid
+num 0
+ret
+
+# table -> live count
+label slots.count
+num 2
+get
+size
+ret
+
+# table value -> ticket 1, or 0 0 if full or exhausted
+label slots.insert
+store 1
+store 0
+load 0
+call slots.count
+load 0
+num 0
+get
+lt
+unless miss
+# Never wrap, even on the hosted VM with its wider integers.
+load 0
+num 1
+get
+store 2
+load 2
+num 2147483647
+lt
+unless miss
+load 2
+num 1
+add
+store 2
+load 0
+num 1
+load 2
+put
+load 0
+num 2
+get
+load 2
+append
+load 0
+num 3
+get
+load 1
+append
+load 2
+num 1
+ret
+
+# table ticket -> value 1, or 0 0 if absent
+label slots.get
+num 0
+jump lookup
+# Same, but release the slot on success.
+label slots.remove
+num 1
+label lookup
+store 2
+store 1
+store 0
+load 0
+num 2
+get
+store 3
+num 0
+store 4
+# Compare, never index with the caller's ticket. Position is private:
+# removing an entry shifts both vectors without changing other tickets.
+label scan
+load 4
+load 3
+size
+lt
+unless miss
+load 3
+load 4
+get
+load 1
+eq
+unless next
+load 0
+num 3
+get
+store 5
+load 5
+load 4
+get
+load 2
+unless found
+load 3
+load 4
+delete
+load 5
+load 4
+delete
+label found
+num 1
+ret
+label next
+load 4
+num 1
+add
+store 4
+jump scan
+label miss
+num 0
+num 0
+ret

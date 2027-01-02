@@ -1,0 +1,56 @@
+# A caller owns this record [task slot, generation]. Send only the ticket.
+adopt "slots"
+num 1
+call slots.new
+store 0
+vector
+dup
+num 3
+append
+dup
+num 8
+append
+store 1
+load 0
+load 1
+call slots.insert
+unless bad
+store 2
+
+# First reply: recover the record, release the slot and print generation 8.
+load 0
+load 2
+call slots.remove
+unless bad
+num 1
+get
+say
+
+# Reuse the record and task slot. A duplicate reply must not get generation 9.
+load 0
+load 1
+call slots.insert
+unless bad
+store 3
+# Change the record after insertion: get must see the shared value, not a copy.
+load 1
+num 1
+num 9
+put
+load 0
+load 2
+call slots.remove
+unless stale
+jump bad
+label stale
+drop
+load 0
+load 3
+call slots.get
+unless bad
+num 1
+get
+say
+ret
+label bad
+fail
