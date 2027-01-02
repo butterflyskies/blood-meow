@@ -5,6 +5,7 @@ failed lookup never launches her. Each boot runs `run memories`, then `run hello
 to show the shell still works, then quits.
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,7 +38,7 @@ def pack(*, files=None, app=None, grant=True, built="built"):
                     "--needs", "MEOW/curiosity-split.toml"], check=True)
 
 
-def boot(name, image, answer, *, turns=None, **packing):
+def boot(name, image, answer, *, turns=None, full=False, **packing):
     """turns: (command, what it prints) in order; by default one `run memories`."""
     turns = turns or [(b"run memories", answer)]
     pack(**packing)
@@ -56,6 +57,16 @@ def boot(name, image, answer, *, turns=None, **packing):
         raise SystemExit(f"{name}: expected {expected!r}, got {out!r}")
     if image is not None and (work / "test.img").read_bytes() != image:
         raise SystemExit(f"{name}: the disk changed")
+    # The kitchen counts the children root really entered between two of its
+    # rests, the file server and the app's give included. Whether a rest
+    # refilled is #134's question; this is root's own count.
+    # full: a run long enough that root must reach 64 and rest, so a dead
+    # counter (always 0) or a rest taken early can't pass (Ari).
+    peak = re.search(rb"^@turns:(\d+)$", out, re.M)
+    peak = peak and int(peak[1])
+    if not peak or peak > 64 or (full and peak != 64):
+        raise SystemExit(f"{name}: root gave at most {peak} turns between two rests, "
+                         f"{'not exactly 64' if full else 'outside 1 to 64'}")
     print(f"PASS split: {name}")
 
 
@@ -74,7 +85,7 @@ def asks(count, then):
 with TemporaryDirectory() as tmp:
     work = Path(tmp)
     env = {**os.environ, "MEOW_DISK": "1"}
-    subprocess.run(["sh", "rv64/kitchen.sh", work / "kitchen.bin"], env=env, check=True)
+    subprocess.run(["sh", "rv64/kitchen.sh", work / "kitchen.bin"], env={**env, "MEOW_TEST_TURNS": "1"}, check=True)
     subprocess.run(["./build.sh", work / "meow"], check=True)
     subprocess.run(["sh", "rv64/curiosity.sh", work / "meow", "MEOW/curiosity.masm", work / "built"], env=env, check=True)
     assemble("tests/archive/hello.masm", work / "hello.meow")
@@ -86,7 +97,7 @@ with TemporaryDirectory() as tmp:
     boot("first entry, twice, then spawn refused", at(1, note), None,
          turns=[(b"run memories", note), (b"run memories", note), (b"spawn memories", b"try run memories\n")])
     # A found file used to leave its fault, 0, on root's stack, and the 28th run faulted root (Ari).
-    boot("40 runs in a row", at(1, note), None, turns=[(b"run memories", note)] * 40)
+    boot("40 runs in a row", at(1, note), None, full=True, turns=[(b"run memories", note)] * 40)
     # 35 sector requests. With the old lifetime of 4,096 the server ran out (Ari).
     full = bytes(range(32, 127)) * 5 + b"\n" * 37
     boot("512th entry, 512 bytes", at(511, full, (16224,)), full)
@@ -94,7 +105,7 @@ with TemporaryDirectory() as tmp:
     missing = at(1, note)
     missing[ROOT + 32 + 10] = ord("Z")
     boot("missing", missing, b"memories: file not found\n")
-    boot("40 misses in a row", missing, None, turns=[(b"run memories", b"memories: file not found\n")] * 40)
+    boot("40 misses in a row", missing, None, full=True, turns=[(b"run memories", b"memories: file not found\n")] * 40)
     boot("513 bytes", at(1, b"B" * 513, (2, 4)), b"memories: file too large\n")
     boot("no disk", None, b"memories: disk read failed\n")
     empty = at(1, note)
@@ -103,7 +114,7 @@ with TemporaryDirectory() as tmp:
         pack_into("<H", empty, fat + 4, 0)
     boot("empty", empty, b"")
     boot("no grant", at(1, note), b"memories: no file granted\n", grant=False)
-    boot("40 with no grant in a row", at(1, note), None, grant=False,
+    boot("40 with no grant in a row", at(1, note), None, grant=False, full=True,
          turns=[(b"run memories", b"memories: no file granted\n")] * 40)
 
     # The app starts with n and drops the 0 above it. She prints both, top first.
@@ -116,7 +127,9 @@ with TemporaryDirectory() as tmp:
 
     # The app must ask once, for exactly n.
     greedy = recipe("greedy", "drop\nnum 512\nyield_value\nsize\nsay\nret\n")
-    boot("asks for more than n", at(1, note), b"memories: transfer failed\n", app=greedy)
+    # 40 in a row: she crosses 391 and fails after launch each time.
+    boot("asks for more than n, 40 times", at(1, note), None, app=greedy, full=True,
+         turns=[(b"run memories", b"memories: transfer failed\n")] * 40)
     twice = recipe("twice", "drop\ndup\nyield_value\ndrop\nyield_value\nret\n")
     boot("asks twice", at(1, note), b"memories: transfer failed\n", app=twice)
     beggar = recipe("beggar", "drop\ndrop\nnum 1\nyield_value\nret\n")

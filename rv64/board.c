@@ -211,5 +211,12 @@ _Noreturn void finish(void) {
         decimal(dropped);
         uart('\n');
     }
+#if MEOW_TEST_TURNS
+    extern word test_peak;
+    const char *turns = "@turns:";
+    while (*turns) uart(*turns++);
+    decimal(test_peak);
+    uart('\n');
+#endif
     stop(0x5555); // PASS
 }
