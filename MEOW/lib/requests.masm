@@ -77,6 +77,11 @@ ret
 # id → the alive? word, or 0 if id isn't 1..2^24-1
 label requests.alive_word
 store 0
+# Check the sign first: subtracting 1 from the lowest number would overflow.
+num 0
+load 0
+lt
+unless bad_word
 load 0
 num 1
 sub
@@ -244,14 +249,27 @@ label refused
 num 0
 ret
 
-# state room role image → a job ID, -1 no such image, or -2 the role is full
-# or there is no room. No admission check: the root starting a job herself.
+# state room role image → a job ID, 0 if role isn't a child's (1 up to the end
+# of room), -1 no such image (images start at 1), or -2 the role is full or
+# there is no room. No admission check: the root starting a job herself.
 label requests.start
 store 6
 store 5
 store 2
 store 0
+# Root is role 0 and has her one slot already; a role past room has none.
+num 0
+load 5
+lt
+unless not_a_child
+load 5
+load 2
+size
+lt
+unless not_a_child
+num 0
 load 6
+lt
 unless absent
 load 6
 sys32
@@ -299,6 +317,9 @@ num 1
 add
 put
 load 7
+ret
+label not_a_child
+num 0
 ret
 label absent
 num 0
