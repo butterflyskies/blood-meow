@@ -189,7 +189,7 @@ automated boots. To try it with the image made above:
 
 Try `ls`, `run memories`, `run hello`, then `quit`.
 
-The disk boot is still the one-image prompt ([curiosity-alone](../../MEOW/curiosity-alone.masm)), with root editing the line, until step 5 of #100 moves the file reading out of root: the FAT16 reader, grants and `bytes` add 554 instructions. The one-image disk root links to 1,807 of the loader's 2,048; the split root is 1,946 on its own, so with them it would need about 2,500. The build expands the `#disk` markers before assembly. The ordinary shell
+The disk boot is still the one-image prompt ([curiosity-alone](../../MEOW/curiosity-alone.masm)), with root editing the line, until step 5 of #100 moves the file reading out of root: the FAT16 reader, grants and `bytes` add 582 instructions. The one-image disk root links to 1,835 of the loader's 2,048; the split root is 1,925 on its own, so with them it would need about 2,507. The build expands the `#disk` markers before assembly. The ordinary shell
 cartridge is unchanged. The shell names no app and no file: the archive
 does. `build_memories.sh` packs `--grant memories=2026.TXT`. Only the
 foreground command `run` opens a grant; `spawn` of any file app is refused.
