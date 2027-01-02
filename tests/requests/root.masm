@@ -1,0 +1,243 @@
+# Root for the requests test. Roles come from roles.toml through the
+# generated admit library: 0 root, 1 client, 2 job, 3 foreground.
+# Images: 0 root, 1 client, 2 job. Globals: 0 a new job ID, 1 state,
+# 2 admit, 3 room, 4 client handle, 5 client ID, 6 reply, 7 word.
+adopt "requests"
+adopt "admit"
+num 5
+call requests.new
+save 1
+call tables
+# Start the client as job 1 and answer her until she finishes.
+num 1
+num 1
+call start
+dup
+say
+save 5
+global 1
+global 5
+call requests.handle
+save 4
+num 0
+save 6
+label talk
+global 4
+global 6
+sys21
+dup
+num 2
+eq
+unless talk_end
+drop
+save 7
+global 1
+global 2
+global 3
+global 5
+global 7
+call requests.answer
+unless ignored
+save 6
+jump talk
+label ignored
+text "ignored"
+say
+ret
+label talk_end
+say
+global 1
+global 5
+call requests.ended
+say
+# Her foreground job 4 runs to the end and is retired.
+global 1
+num 4
+call requests.handle
+dup
+resume
+say
+resume
+say
+global 1
+num 4
+call requests.ended
+say
+# Jobs 2 and 3 still fill role 2.
+num 2
+num 2
+call start
+say
+# The ended client asks: ignored.
+global 1
+global 2
+global 3
+global 5
+num 2
+call requests.alive_word
+call requests.answer
+say
+# Root is on nobody's admit list. A refusal starts nothing: the next launch lands in slot 1, her second life.
+num 3
+num 1
+call ask
+say
+num 3
+num 2
+call start
+dup
+say
+save 0
+global 1
+global 0
+call requests.handle
+sys18
+say
+# Slot 1 was job 1's; her ID is dead, the new one is not.
+num 1
+call alive
+say
+global 0
+call alive
+say
+num 4
+call alive
+say
+# Absent.
+num 3
+num 7
+call start
+say
+# Role 1 has room for 3, but only 5 jobs fit.
+num 1
+num 1
+call start
+say
+num 1
+num 1
+call start
+say
+num 1
+num 1
+call start
+say
+text "still here"
+say
+ret
+
+# role image → the root's answer
+label ask
+call requests.launch_word
+save 7
+global 1
+global 2
+global 3
+num 0
+global 7
+call requests.answer
+drop
+ret
+
+# id → the root's alive? answer
+label alive
+call requests.alive_word
+save 7
+global 1
+global 2
+global 3
+num 0
+global 7
+call requests.answer
+drop
+ret
+
+# role image → requests.start's answer
+label start
+save 7
+save 0
+global 1
+global 3
+global 0
+global 7
+call requests.start
+ret
+
+# → nothing: globals 2 and 3 filled from admit.may and admit.room
+label tables
+vector
+save 3
+num 0
+store 0
+label room_next
+load 0
+call admit.room
+store 1
+load 1
+unless room_done
+global 3
+load 1
+append
+load 0
+num 1
+add
+store 0
+jump room_next
+label room_done
+vector
+save 2
+num 0
+store 1
+label asker_next
+load 1
+load 0
+lt
+unless pairs_done
+num 0
+store 2
+label role_next
+load 2
+load 0
+lt
+unless asker_step
+num 1
+store 3
+label image_next
+load 3
+images
+lt
+unless role_step
+load 1
+load 2
+load 3
+call admit.may
+unless image_step
+global 2
+load 1
+append
+global 2
+load 2
+load 3
+call requests.launch_word
+num 16777216
+sub
+append
+label image_step
+load 3
+num 1
+add
+store 3
+jump image_next
+label role_step
+load 2
+num 1
+add
+store 2
+jump role_next
+label asker_step
+load 1
+num 1
+add
+store 1
+jump asker_next
+label pairs_done
+ret

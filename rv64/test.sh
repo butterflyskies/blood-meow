@@ -357,6 +357,38 @@ for cat in adopt match; do
     done
 done
 echo "PASS adopt: libraries on the kitchen and AOT; bytes.match finds a name inside a sector"
+# Launch requests and job IDs: an archive root answering a client on the
+# kitchen; without an archive (kitchen raw and AOT) every launch is -1.
+# The root adopts admit, generated from tests/requests/roles.toml.
+for f in client job native; do
+    "$work/meow" -a "tests/requests/$f.masm" MEOW/lib > "$work/req-$f.meow"
+done
+mkdir "$work/req"
+cp tests/requests/root.masm "$work/req/"
+python3 tools/manifest.py --admit tests/requests/roles.toml > "$work/req/admit.masm"
+"$work/meow" -a "$work/req/root.masm" MEOW/lib > "$work/req-root.meow"
+python3 tools/pack_archive.py "$work/req.boot" root="$work/req-root.meow" \
+    client="$work/req-client.meow" job="$work/req-job.meow"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/req.boot" > "$work/serial"
+cmp tests/requests/archive.expected "$work/serial"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/req-native.meow" > "$work/serial"
+cmp tests/requests/native.expected "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/req-native.meow" "$work/req.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/req.elf" > "$work/serial"
+    cmp tests/requests/native.expected "$work/serial"
+done
+# The loader's budgets: one instruction per nonblank line (MAX_CODE), and
+# each text's bytes plus a terminator (MAX_TEXT).
+"$work/meow" -d "$work/req-root.meow" | python3 -c '
+import json, sys
+code = text = 0
+for line in sys.stdin:
+    if not line.strip(): continue
+    code += 1
+    if line.startswith("text "): text += len(json.loads(line[5:]).encode()) + 1
+assert code <= 2048 and text <= 4096, (code, text)
+print(f"PASS requests root: {code} / 2048 instructions, {2048-code} free; {text} / 4096 text bytes, {4096-text} free")'
 # Preemption at instruction boundaries: cut off 60 times, the sum still comes
 # out, and a sys21 turn that was cut off still answers under status 2.
 "$work/meow" -a tests/preempt.masm > "$work/preempt.meow"

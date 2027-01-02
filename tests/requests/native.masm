@@ -1,0 +1,104 @@
+# The library without an archive: a native image has one image, so any
+# launch is -1, and unknown or malformed words are 0.
+adopt "requests"
+num 5
+call requests.new
+save 1
+vector
+save 2
+global 2
+num 0
+append
+global 2
+num 131073
+append
+vector
+save 3
+global 3
+num 0
+append
+global 3
+num 1
+append
+global 3
+num 1
+append
+num 2
+num 1
+call requests.launch_word
+call answer
+say
+num 256
+num 0
+call requests.launch_word
+say
+num 0
+num 65536
+call requests.launch_word
+say
+num 0
+num 1
+sub
+call answer
+say
+num 83886080
+call answer
+say
+num 1
+call requests.alive_word
+call answer
+say
+# Root's own start: image -1 is absent and recorded nowhere, so job 1 isn't alive.
+num 1
+num 0
+num 1
+sub
+call start
+say
+num 1
+call requests.alive_word
+call answer
+say
+# Root's role and a negative one aren't a child's: 0, checked before the image.
+num 0
+num 2
+call start
+say
+num 0
+num 1
+sub
+num 2
+call start
+say
+# The lowest number has no alive? word.
+num 0
+num 2147483647
+sub
+num 1
+sub
+call requests.alive_word
+say
+ret
+
+# role image → requests.start's answer
+label start
+save 5
+save 6
+global 1
+global 3
+global 6
+global 5
+call requests.start
+ret
+
+# word → the root's answer
+label answer
+save 4
+global 1
+global 2
+global 3
+num 0
+global 4
+call requests.answer
+drop
+ret
