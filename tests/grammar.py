@@ -66,15 +66,16 @@ for reader in [[MEOW], *([k] for k in KITCHEN)]:
     ran = subprocess.run([*reader, SOURCE], capture_output=True, timeout=20)
     assert (ran.returncode, ran.stdout) == (0, b"\x0c\n"), (reader, ran)
 
-# The loader holds 2048 instructions. A full image loads with or without a
+# The loader holds MAX_CODE instructions. A full image loads with or without a
 # final newline, and one more instruction is refused.
+MAX_CODE = int(__import__("re").search(r"\bMAX_CODE=(\d+)", (Path(__file__).parent.parent / "rv64" / "loader.c").read_text())[1])
 for kitchen in KITCHEN:
-    for count, fits in [(2047, True), (2048, True), (2049, False)]:
+    for count, fits in [(MAX_CODE - 1, True), (MAX_CODE, True), (MAX_CODE + 1, False)]:
         for end in [b"", b"\n"]:
             filler = [b"MEOW meow"] * (count - 3)
             SOURCE.write_bytes(b"\n".join([FIRST, b"MeOW", b"MeOw", *filler]) + end)
             ran = subprocess.run([kitchen, SOURCE], capture_output=True, timeout=20)
-            want = (0, b"65\n") if fits else (1, b"image main, line 2049: more instructions than an image can hold\n!\n@line:0\n")
+            want = (0, b"65\n") if fits else (1, f"image main, line {MAX_CODE + 1}: more instructions than an image can hold\n!\n@line:0\n".encode())
             assert (ran.returncode, ran.stdout) == want, (count, end, ran)
 
 # Whatever else the loader refuses, it names the line and says why. The CLI has its own limits.

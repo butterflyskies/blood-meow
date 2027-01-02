@@ -97,13 +97,17 @@ done
 # resumed. The child's fault must refer to yield, not the parent's resume.
 printf 'num 1\nnum 0\nsys34\nsave 1\nglobal 1\nresume\nsay\nglobal 1\nresume\nsay\nsay\nret\n' > "$work/root.masm"
 # Seven blank lines distinguish the source line from the instruction count.
-{ awk 'BEGIN { for(i=0;i<7;i++) print ""; for(i=0;i<2047;i++) print "label " i }'; echo yield; } > "$work/edge.masm"
+# She jumps over the filler, so it can be the shortest instruction there is:
+# an image's length is two bytes in the archive, and MAX_CODE labels numbered
+# one by one would be longer than that.
+max_code=$(sed -n 's/.*\bMAX_CODE=\([0-9]*\).*/\1/p' rv64/loader.c)
+{ awk -v n=$((max_code-3)) 'BEGIN { for(i=0;i<7;i++) print ""; print "jump 1"; for(i=0;i<n;i++) print "drop"; print "label 1" }'; echo yield; } > "$work/edge.masm"
 for f in root edge; do
     "$work/meow" -a "$work/$f.masm" > "$work/$f.meow"
 done
 python3 tools/pack_archive.py "$work/boot" root="$work/root.meow" edge="$work/edge.meow" next="$work/hello.meow"
 timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/boot" > "$work/out"
-printf '1\n-1\nedge:line 2055 (yield): fell off image\n' | cmp - "$work/out"
+printf '1\n-1\nedge:line %d (yield): fell off image\n' $((max_code+7)) | cmp - "$work/out"
 echo 'PASS suspended image boundary'
 
 # Even a valid target cannot be launched from inside a worker.

@@ -241,13 +241,12 @@ def crashed(screen): return re.search(r"shell crashed! shell:line \d+ \(drop\): 
 def sizes(meow, work):
     """Instructions and text bytes as the loader counts them: a line each, a text's bytes and its end."""
     def count(path):
-        code = text = 0
-        for line in subprocess.run([meow, "-d", path], capture_output=True, text=True, check=True).stdout.splitlines():
-            if not line.strip(): continue
-            code += 1
-            if line.startswith("text "): text += len(__import__("json").loads(line[5:]).encode()) + 1
-        assert code <= 2048 and text <= 4096, (path, code, text)
-        return f"{code} / 2048 instructions, {text} / 4096 text bytes"
+        sys.path.insert(0, os.path.join(top, "tools"))
+        from manifest import image_limits, image_size
+        code, text = image_size(subprocess.run([meow, "-d", path], capture_output=True, text=True, check=True).stdout)
+        most = image_limits()
+        assert code <= most["MAX_CODE"] and text <= most["MAX_TEXT"], (path, code, text)
+        return f"{code} / {most['MAX_CODE']} instructions, {text} / {most['MAX_TEXT']} text bytes, {os.path.getsize(path)} bytes packed"
     plain = os.path.join(work, "plain")
     subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", plain], check=True, cwd=top)
     for what in "curiosity", "shell":

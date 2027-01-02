@@ -414,14 +414,13 @@ done
 # The loader's budgets: one instruction per nonblank line (MAX_CODE), and
 # each text's bytes plus a terminator (MAX_TEXT).
 "$work/meow" -d "$work/req-root.meow" | python3 -c '
-import json, sys
-code = text = 0
-for line in sys.stdin:
-    if not line.strip(): continue
-    code += 1
-    if line.startswith("text "): text += len(json.loads(line[5:]).encode()) + 1
-assert code <= 2048 and text <= 4096, (code, text)
-print(f"PASS requests root: {code} / 2048 instructions, {2048-code} free; {text} / 4096 text bytes, {4096-text} free")'
+import sys
+sys.path.insert(0, "tools")
+from manifest import image_limits, image_size
+code, text = image_size(sys.stdin.read())
+most = image_limits()
+assert code <= most["MAX_CODE"] and text <= most["MAX_TEXT"], (code, text)
+print(f"PASS requests root: {code} / {most['"'"'MAX_CODE'"'"']} instructions, {most['"'"'MAX_CODE'"'"']-code} free; {text} / {most['"'"'MAX_TEXT'"'"']} text bytes, {most['"'"'MAX_TEXT'"'"']-text} free")'
 # Preemption at instruction boundaries: cut off 60 times, the sum still comes
 # out, and a sys21 turn that was cut off still answers under status 2.
 "$work/meow" -a tests/preempt.masm > "$work/preempt.meow"
