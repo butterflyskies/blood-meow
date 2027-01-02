@@ -96,13 +96,21 @@ int main(void) {
     eight[sizeof eight-2]='A';
     assert(!unpack(eight,sizeof eight)); // last duplicates first
 
-    static byte full[65537]={0,'M','E','O','W',1,1,31,0xd7,0xff};
-    memset(full+10,'x',32); // 65536 - 10 - 31 = 65495 bytes
-    assert(unpack(full,65536)==1 && ends[0]==full+65536);
-    assert(strlen((const char *)image_name(0))==31);
-    full[7]=32;
-    assert(!unpack(full,sizeof full)); // otherwise exactly fits
-    full[8]--;
-    assert(!unpack(full,65536)); // name too long
+    // A full archive: three images as long as two bytes can say, and a fourth with the rest.
+    static byte full[ARCHIVE_BYTES+1]={0,'M','E','O','W',1,4};
+    byte *last=full+7;
+    for (byte c='a';c<'d';c++) {
+        memcpy(last,(byte[]){1,0xff,0xff,c,'x'},5);
+        last+=4+65535;
+    }
+    word left=(word)(full+ARCHIVE_BYTES-last)-3-31;
+    last[0]=31; last[1]=(byte)left; last[2]=(byte)(left>>8);
+    memset(last+3,'x',32);
+    assert(unpack(full,ARCHIVE_BYTES)==4 && ends[3]==full+ARCHIVE_BYTES);
+    assert(ends[0]-starts[0]==65535 && strlen((const char *)image_name(3))==31);
+    last[1]++;
+    assert(!unpack(full,ARCHIVE_BYTES+1)); // consistent, and one byte too many
+    last[0]=32; last[1]-=2;
+    assert(!unpack(full,ARCHIVE_BYTES)); // name too long
     puts("PASS boot archive: raw, slices, names, framing and limits; v2 file grants");
 }

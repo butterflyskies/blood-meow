@@ -25,7 +25,8 @@ import re
 
 from manifest import load, needs, shape
 
-LIMIT = 65536
+LIMIT = 262144
+IMAGE_LIMIT = 65535    # its length is two bytes
 NO_GRANT = 255
 
 
@@ -71,9 +72,11 @@ def pack(entries, grants=(), file_apps=(), manifest=None):
             raise ValueError(f"duplicate image name: {name}")
         names.add(name)
         with Path(path).open("rb") as source:
-            payload = source.read(LIMIT)
+            payload = source.read(IMAGE_LIMIT + 1)
         if not payload:
             raise ValueError(f"empty image: {path}")
+        if len(payload) > IMAGE_LIMIT:
+            raise ValueError(f"{name}: an image can be {IMAGE_LIMIT} bytes, and {path} is longer")
         grant = files.get(name, b"")
         length = NO_GRANT if name in files and grant is None else len(grant or b"")
         head = [len(name), *len(payload).to_bytes(2, "little")]
@@ -84,7 +87,7 @@ def pack(entries, grants=(), file_apps=(), manifest=None):
         archive.extend(grant or b"")
         archive.extend(payload)
         if len(archive) > LIMIT:
-            raise ValueError("archive exceeds 65536 bytes")
+            raise ValueError(f"archive exceeds {LIMIT} bytes")
     unknown = set(files) - names
     if unknown:
         raise ValueError(f"no such image: {', '.join(sorted(unknown))}")

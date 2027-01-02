@@ -59,7 +59,7 @@ her answer under 2.
 
 ## 4. What survives a turn or a life?
 
-- **Boot:** up to eight images in one 64 KiB input. Decoded storage is
+- **Boot:** up to eight images in one 256 KiB input. Decoded storage is
   reserved per image slot, not per launch. See the [reference](../REFERENCE.md)
   for instruction and text limits. A saved program counter identifies the image too.
 - **Life:** 32 task slots **including root**. Yield preserves frames,

@@ -19,6 +19,8 @@ usage: check_shell.py HOST_KITCHEN MEOW
 import os, re, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 top = os.path.join(here, "..")
+sys.path.insert(0, os.path.join(top, "tools"))
+from pack_archive import LIMIT
 TAKE, SLEEP, UPTIME, REPORT, QUIT = 3 << 24, 4 << 24, 7 << 24, 11 << 24, 13 << 24
 ROOT = open(os.path.join(top, "MEOW", "curiosity.masm")).read()
 MANIFEST = open(os.path.join(top, "MEOW", "curiosity-split.toml")).read()
@@ -250,14 +252,13 @@ def sizes(meow, work):
     subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", plain], check=True, cwd=top)
     for what in "curiosity", "shell":
         print(f"SIZE {'root' if what == 'curiosity' else what}: {count(os.path.join(plain, what + '.meow'))}")
-    # The archive holds every image, and pack_archive refuses one past 65,536 bytes: what root and
+    # The archive holds every image, and pack_archive refuses one past LIMIT bytes: what root and
     # the shell leave is all the programs get.
     boot = os.path.join(plain, "boot")
     subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={plain}/curiosity.meow",
-                    f"shell={plain}/shell.meow"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+                    f"shell={plain}/shell.meow", "--needs", "MEOW/curiosity-split.toml"], check=True, cwd=top, stdout=subprocess.DEVNULL)
     used = os.path.getsize(boot)
-    assert used <= 65536, used
-    print(f"SIZE archive of root and shell: {used} / 65536 bytes, {65536-used} free for programs")
+    print(f"SIZE archive of root and shell: {used} / {LIMIT} bytes, {LIMIT-used} free for programs")
 
 def main(kitchen, meow):
     with tempfile.TemporaryDirectory() as work:
