@@ -67,7 +67,8 @@ static Frame globals;
 static word current, children, live;
 #if MEOW_TEST_TURNS
 // Tests only: the most children root entered between two of its rests
-// (sys41), whether or not the kitchen refilled at the rest. Root promises 64.
+// (`idle`, sys10, opcode 41), whether or not the kitchen refilled at the
+// rest. Root promises 64.
 word test_turns, test_peak;
 #endif
 // Keyboard focus (sys44): the root, or one isolated life, named by slot and
