@@ -30,9 +30,12 @@ num 0
 limit
 drop
 global 0
+num 0
 call files.lookup
+drop
 store 1
 say
+drop
 load 1
 say
 num 0

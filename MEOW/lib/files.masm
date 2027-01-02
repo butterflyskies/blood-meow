@@ -2,7 +2,7 @@
 # (MEOW/files/files.masm). The caller starts her with launch, the server's
 # image and the app's, and sets her limits. Nothing else may run her.
 
-# server buffer (root's 512 bytes) -> requests n
+# server buffer (root's 512 bytes) turns -> fault requests n turns
 #   n 0..512   found; for n > 0 the buffer holds the file's sector
 #   -1 / -2 / -3 the server's refusal: not found, bad volume, too large
 #   -2 also when root can't read a sector she asks for, or has no disk
@@ -10,11 +10,17 @@
 #   -6 root stopped her: a 36th sector request, a sector request after
 #      the file's own sector, 8 cuts in a row without a word, a wrong
 #      answer or any other exchange
+# fault is her diagnostic after -5, for root to file or retire, or 0.
 # requests is how many sectors she asked for, at most 35: the boot sector,
 # the FAT header, 32 directory sectors and a FAT entry. Root's own read of
 # the file's sector doesn't count. Her life is over when this returns.
 # Root can't check that she picked the right sector.
+# turns is root's count of turns given since it last waited. Each turn she
+# gets (resume, resume_with, give) counts one, and at 64 root first idles a
+# tenth of a millisecond, which refills its share and starts the count again,
+# as root's own rest does. The count comes back last.
 label files.lookup
+store 7
 store 1
 store 0
 num 0
@@ -27,11 +33,15 @@ sectors
 dup
 unless offline
 store 5
+load 7
+call pace
+store 7
 load 0
 load 5
 resume_with
 # Locals: 0 server, 1 buffer, 2 requests, 3 cuts in a row, 4 the file's
-# sector read, 5 status, 6 her word.
+# sector read, 5 status, 6 her word, 7 turns. Every way to finish leaves her
+# fault, or 0, under n.
 label turn
 store 5
 load 5
@@ -51,6 +61,7 @@ sub
 load 6
 lt
 unless stop
+num 0
 load 6
 jump finish
 label not_refusal
@@ -75,6 +86,9 @@ load 1
 load 6
 read_sector
 unless disk_error
+load 7
+call pace
+store 7
 load 0
 load 1
 num 0
@@ -105,6 +119,9 @@ num 65536
 sub
 read_sector
 unless disk_error
+load 7
+call pace
+store 7
 load 0
 num 1
 resume_with
@@ -125,6 +142,7 @@ lt
 load 4
 eq
 unless stop
+num 0
 load 6
 jump finish
 label not_word
@@ -142,6 +160,9 @@ eq
 unless cut
 jump stop
 label cut
+load 7
+call pace
+store 7
 load 0
 resume
 jump turn
@@ -153,7 +174,6 @@ unless fault
 jump stop
 # A fault leaves its diagnostic under -1.
 label fault
-drop
 num 0
 num 5
 sub
@@ -162,14 +182,16 @@ label offline
 drop
 label disk_error
 num 0
+num 0
 num 2
 sub
 jump finish
 label stop
 num 0
+num 0
 num 6
 sub
-# n -> requests n, with her life ended.
+# fault n -> fault requests n turns, with her life ended.
 label finish
 store 6
 load 0
@@ -177,4 +199,23 @@ kill
 drop
 load 2
 load 6
+load 7
+ret
+
+# pace(turns) -> turns, with the turn she is about to get counted.
+label pace
+dup
+num 64
+lt
+unless rest
+num 1
+add
+ret
+label rest
+drop
+ticks
+num 1000
+add
+idle
+num 1
 ret

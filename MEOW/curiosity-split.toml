@@ -1,8 +1,9 @@
 # Curiosity after the split in #100. tools/manifest.py checks that it fits the
 # runtime. MEOW/curiosity.toml explains the fields. The shell is out of root
-# (MEOW/shell.masm), and so is the cats' policy (MEOW/keeper.masm); the file
-# server is still to come. Root keeps keep_reports crash reports. Root's admit
-# table and the shell's and keeper's limits come from here (rv64/curiosity.sh).
+# (MEOW/shell.masm), and so is the cats' policy (MEOW/keeper.masm). The disk
+# build adds the file server (MEOW/files), who looks a file app's file up
+# before root launches her. Root keeps keep_reports crash reports. Root's admit
+# table and the limits of each role she starts come from here (rv64/curiosity.sh).
 
 keep_reports = 8
 
@@ -20,10 +21,11 @@ count = 1
 lifetime = "unlimited"
 quantum = 4096
 
-[role.files]            # alive only for one read
+[role.files]            # looks up an app's granted file, one sector at a time (MEOW/files)
 count = 1
-lifetime = 4096
+lifetime = "unlimited"  # a lookup can take 35 sectors; root stops her at a 36th or 8 cuts in a row
 quantum = 4096
+crash_report = "keep"   # after she crashes, root keeps her report ("keep") or retires it ("retire")
 
 [role.cat]
 count = 3
@@ -56,14 +58,9 @@ to = "root"
 for = "a cat's new life, turn, state or pat, or to sleep until there is something to do"
 waits = true
 
-# Root has the file looked up before she launches the app, so no app waits on files.
-[[asks]]
-from = "root"
-to = "files"
-for = "look up a granted file"
-waits = false
-if_full = "kept"
-
+# Root has the file looked up before she launches the app, so no app waits on
+# files. Root starts files with the app's image and answers her, so she sends
+# files no mail.
 [[asks]]
 from = "foreground"
 to = "root"

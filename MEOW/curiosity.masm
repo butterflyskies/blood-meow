@@ -44,8 +44,9 @@
 # Globals: 0 cats, 1 the shell's state, 2 the console (MEOW/lib/console.masm),
 # 3 [kept report numbers, who they are about, a handle for each job place, the
 # next job ID, how many job places she may use, children root doesn't count
-# otherwise (the file server, still to come), the last note, turns root has
-# given any child since it last idled], 4 last tick, 5 ticks not yet a second,
+# otherwise (the file server, while a lookup runs), the last note, turns root
+# has given any child since it last idled, and in the disk build root's sector
+# buffer], 4 last tick, 5 ticks not yet a second,
 # 6 seconds up, 7 the keeper's state.
 # The shell and the keeper are services, each with a state of 16 that root
 # supervises the same way. The shell's: 0 her handle, 1 what she waits for (1 a
@@ -70,6 +71,7 @@
 # right to post to her.
 adopt "admit"
 adopt "console"
+#disk adopt "files"
 clock
 ticks
 save 4
@@ -128,6 +130,11 @@ append
 global 3
 num 0
 append
+#disk # Root's sector buffer: the file's sector, for a file app's give.
+#disk global 3
+#disk num 512
+#disk bytes
+#disk append
 num 3
 num 435823
 text "miso"
@@ -593,11 +600,77 @@ call admit.role_foreground
 load 4
 call admit.may
 unless 158
+# Disk build only, where local 7 is -1 for an app with no file: a file app's
+# file is looked up first, and only a file found gets her a slot. 7 is then
+# n, the bytes she may ask for, and once she has started, -2 - the bytes still
+# owed. The stock build has none of this, so its root is unchanged.
+#disk num 0
+#disk num 1
+#disk sub
+#disk store 7
+#disk load 4
+#disk image_grant
+#disk dup
+#disk num 1
+#disk eq
+#disk unless 390
+#disk drop
+#disk drop
+#disk # The file server is image 3, and starts with the app's image.
+#disk num 3
+#disk load 4
+#disk call admit.role_files
+#disk call 229
+#disk global 3
+#disk num 5
+#disk num 1
+#disk put
+#disk num 8
+#disk call 202
+#disk num 7
+#disk call 202
+#disk call files.lookup
+#disk call 404
+#disk global 3
+#disk num 5
+#disk num 0
+#disk put
+#disk store 7
+#disk drop
+#disk load 7
+#disk num 0
+#disk lt
+#disk unless 391
+#disk # 392 takes the fault under these. Found, the fault is 0, and 391 drops it.
+#disk load 4
+#disk load 7
+#disk call 392
+#disk jump 156
+#disk # 0: not a file app, so she runs as any app. -1: a file app with no grant.
+#disk label 390
+#disk unless 393
+#disk load 4
+#disk image_name
+#disk show
+#disk text ": no file granted"
+#disk say
+#disk jump 156
+#disk # Found: she starts with n, as she did when root read the file itself.
+#disk label 391
+#disk drop
+#disk load 4
+#disk load 7
+#disk call admit.role_foreground
+#disk call 229
+#disk store 5
+#disk jump 394
+#disk label 393
 load 4
 num 0
 call admit.role_foreground
 call 229
 store 5
+#disk label 394
 # The shell isn't asleep at her prompt meanwhile, she waits for this answer.
 num 0
 num 1
@@ -624,10 +697,15 @@ call 234
 ticks
 call 206
 call 330
+#disk load 7
+#disk num 0
+#disk lt
+#disk unless 395
 load 5
 resume
 # 1 she yielded, 3 she was cut at her quantum: neither is a fault, and her
 # turn goes on at the next resume.
+#disk label 396
 store 6
 load 6
 num 1
@@ -639,6 +717,61 @@ add
 unless 236
 jump 108
 label 236
+#disk # A word from a file app that has started: she may ask once, for exactly n.
+#disk load 6
+#disk num 2
+#disk eq
+#disk load 7
+#disk num 0
+#disk num 1
+#disk sub
+#disk lt
+#disk add
+#disk num 2
+#disk eq
+#disk unless 397
+#disk store 6
+#disk num 0
+#disk num 2
+#disk sub
+#disk load 7
+#disk sub
+#disk load 6
+#disk eq
+#disk load 7
+#disk num 0
+#disk num 2
+#disk sub
+#disk eq
+#disk num 0
+#disk eq
+#disk add
+#disk num 2
+#disk eq
+#disk unless 398
+#disk num 0
+#disk num 2
+#disk sub
+#disk store 7
+#disk # The give resumes her: a turn like any other.
+#disk call 250
+#disk drop
+#disk call 330
+#disk load 5
+#disk num 8
+#disk call 202
+#disk num 0
+#disk load 6
+#disk give
+#disk dup
+#disk num 0
+#disk num 2
+#disk sub
+#disk eq
+#disk unless 396
+#disk drop
+#disk jump 398
+#disk label 397
 load 6
 global 2
 call console.handoff_back
@@ -648,6 +781,101 @@ num 16
 add
 call 84
 jump 157
+#disk # Her first turn: the word above n, which she drops.
+#disk label 395
+#disk num 0
+#disk num 2
+#disk sub
+#disk load 7
+#disk sub
+#disk store 7
+#disk load 5
+#disk num 0
+#disk resume_with
+#disk jump 396
+#disk # Stop her: she asked for more or other than her file, or asked twice.
+#disk label 398
+#disk global 2
+#disk call console.handoff_back
+#disk load 5
+#disk kill
+#disk drop
+#disk load 4
+#disk image_name
+#disk show
+#disk text ": transfer failed"
+#disk say
+#disk jump 156
+#disk # why(fault, image, n) -> nothing: her file can't be read, so say why. A
+#disk # crash of the server is kept or retired as the manifest says, and the
+#disk # one who asked hears that the service is unavailable either way.
+#disk label 392
+#disk store 2
+#disk store 1
+#disk store 0
+#disk load 2
+#disk num 0
+#disk num 5
+#disk sub
+#disk eq
+#disk unless 399
+#disk call admit.files_keeps_report
+#disk unless 400
+#disk load 0
+#disk num 19
+#disk call 84
+#disk jump 399
+#disk label 400
+#disk num 19
+#disk call 188
+#disk text " crashed! "
+#disk show
+#disk load 0
+#disk say
+#disk load 0
+#disk fault_info
+#disk drop
+#disk drop
+#disk retire
+#disk text "everyone else is fine."
+#disk say
+#disk label 399
+#disk load 1
+#disk image_name
+#disk show
+#disk load 2
+#disk num 0
+#disk num 1
+#disk sub
+#disk eq
+#disk unless 401
+#disk text ": file not found"
+#disk say
+#disk ret
+#disk label 401
+#disk load 2
+#disk num 0
+#disk num 2
+#disk sub
+#disk eq
+#disk unless 402
+#disk text ": disk read failed"
+#disk say
+#disk ret
+#disk label 402
+#disk load 2
+#disk num 0
+#disk num 3
+#disk sub
+#disk eq
+#disk unless 403
+#disk text ": file too large"
+#disk say
+#disk ret
+#disk label 403
+#disk text ": service unavailable"
+#disk say
+#disk ret
 
 # the job at place k
 label 45
@@ -1108,7 +1336,7 @@ num 0
 ret
 
 # live() -> the children root knows of: the shell and the keeper while they
-# run, awake cats, jobs, and the file server, who is still to come
+# run, awake cats, jobs, and the file server while she looks a file up
 label 211
 num 5
 call 202
@@ -1157,6 +1385,9 @@ get
 num 0
 eq
 add
+#disk num 5
+#disk call 202
+#disk add
 ret
 
 # kept() -> how many crash reports are kept: each holds a crash record
@@ -1570,6 +1801,15 @@ num 0
 put
 num 1
 ret
+# counted(turns) -> nothing: root's count of turns since it last idled is now
+# turns. Disk build only: files.lookup counts the file server's turns itself.
+#disk label 404
+#disk store 0
+#disk global 3
+#disk num 7
+#disk load 0
+#disk put
+#disk ret
 
 # state(k) -> the shell's state k
 label 196

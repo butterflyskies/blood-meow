@@ -58,8 +58,11 @@ def shape(m):
     for name, role in roles.items():
         if name == "root": continue
         if not NAME.fullmatch(name): bad.append(f"{name!r} can't be a role's name")
-        if set(role)-{"launches", "images", "console_input"} != {"count", "lifetime", "quantum"}:
+        if set(role)-{"launches", "images", "console_input", "crash_report"} != {"count", "lifetime", "quantum"}:
             bad.append(f"{name}: needs count, lifetime and quantum, and may have launches, images and console_input"); continue
+        # Only root's file server has a report root may retire: every other crash is kept.
+        if "crash_report" in role and (name != "files" or role["crash_report"] not in ("keep", "retire")):
+            bad.append(f'{name}: crash_report is only for files, and is "keep" or "retire"')
         if not whole(role["count"]) or not role["count"]: bad.append(f"{name}: count is how many, from 1")
         if not whole(role["quantum"]): bad.append(f"{name}: quantum is a whole number, or 0 for no limit")
         if role["lifetime"] != "unlimited" and not (whole(role["lifetime"]) and role["lifetime"]):
@@ -208,6 +211,10 @@ def admit(m, source="a manifest", room=True, asks=True):
     out += ["", "# -> task slots, root's included", "label admit.tasks", f"num {runtime['TASKS']}", "ret",
             "# -> crash records, for live children and kept reports together", "label admit.fonds", f"num {runtime['FONDS']}", "ret",
             "# -> how many crash reports the manifest says to keep", "label admit.keep_reports", f"num {m['keep_reports']}", "ret"]
+    if "files" in m["role"] and (asks is True or "files" in asks):
+        keeps = m["role"]["files"].get("crash_report", "keep") == "keep"
+        out += ["# -> 1 if root keeps the file server's crash report, 0 if she retires it",
+                "label admit.files_keeps_report", f"num {int(keeps)}", "ret"]
     out += ["", "# role image -> 1 if the image gets the keyboard while it runs as that role, else 0",
             "label admit.keys", "store 1", "store 0", "num 0", "load 1", "lt", "unless never", "load 1", "images", "lt", "unless never"]
     for r, role in enumerate(roles):
