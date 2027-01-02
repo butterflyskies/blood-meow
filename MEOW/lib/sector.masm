@@ -1,0 +1,16 @@
+# Sectors for fat16 in the task that reads the disk itself: the RV64 disk
+# root. MEOW/files/sector.masm has the same two calls for the file server.
+
+# buffer sector -> 1 buffer, or 0 buffer: read it into that buffer.
+label sector.read
+store 1
+store 0
+load 0
+load 1
+read_sector
+load 0
+ret
+
+# The file's own sector, read the same way.
+label sector.data
+jump sector.read

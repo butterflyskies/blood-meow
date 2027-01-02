@@ -1,0 +1,174 @@
+# RV64 disk root only: root's half of a lookup by the file server
+# (MEOW/files/files.masm). The caller starts her with launch, the server's
+# image and the app's, and sets her limits. Nothing else may run her.
+
+# server buffer (root's 512 bytes) -> requests n
+#   n 0..512   found; for n > 0 the buffer holds the file's sector
+#   -1 / -2 / -3 the server's refusal: not found, bad volume, too large
+#   -2 also when root can't read a sector she asks for, or has no disk
+#   -5 she faulted
+#   -6 root stopped her: a 36th sector request, 8 cuts in a row without
+#      a word, a wrong answer or any other exchange
+# requests is how many sectors she asked for, at most 35: the boot sector,
+# the FAT header, 32 directory sectors and a FAT entry. Root's own read of
+# the file's sector doesn't count. Her life is over when this returns.
+# Root can't check that she picked the right sector.
+label files.lookup
+store 1
+store 0
+num 0
+store 2
+num 0
+store 3
+num 0
+store 4
+sectors
+dup
+unless offline
+store 5
+load 0
+load 5
+resume_with
+# Locals: 0 server, 1 buffer, 2 requests, 3 cuts in a row, 4 the file's
+# sector read, 5 status, 6 her word.
+label turn
+store 5
+load 5
+num 2
+eq
+unless not_word
+num 0
+store 3
+store 6
+load 6
+num 0
+lt
+unless not_refusal
+num 0
+num 4
+sub
+load 6
+lt
+unless stop
+load 6
+jump finish
+label not_refusal
+load 6
+num 65536
+lt
+unless not_sector
+load 2
+num 35
+lt
+unless stop
+load 2
+num 1
+add
+store 2
+load 1
+load 6
+read_sector
+unless disk_error
+load 0
+load 1
+num 0
+num 512
+give
+dup
+num 0
+num 2
+sub
+eq
+unless turn
+drop
+jump stop
+label not_sector
+load 6
+num 131072
+lt
+unless answer
+load 4
+unless data
+jump stop
+label data
+num 1
+store 4
+load 1
+load 6
+num 65536
+sub
+read_sector
+unless disk_error
+load 0
+num 1
+resume_with
+jump turn
+# n bytes, and n > 0 exactly when root has read the file's sector.
+label answer
+load 6
+num 131585
+lt
+unless stop
+load 6
+num 131072
+sub
+store 6
+num 0
+load 6
+lt
+load 4
+eq
+unless stop
+load 6
+jump finish
+label not_word
+load 5
+num 3
+eq
+unless not_cut
+load 3
+num 1
+add
+dup
+store 3
+num 8
+eq
+unless cut
+jump stop
+label cut
+load 0
+resume
+jump turn
+label not_cut
+load 5
+num 1
+add
+unless fault
+jump stop
+# A fault leaves its diagnostic under -1.
+label fault
+drop
+num 0
+num 5
+sub
+jump finish
+label offline
+drop
+label disk_error
+num 0
+num 2
+sub
+jump finish
+label stop
+num 0
+num 6
+sub
+# n -> requests n, with her life ended.
+label finish
+store 6
+load 0
+kill
+drop
+load 2
+load 6
+ret

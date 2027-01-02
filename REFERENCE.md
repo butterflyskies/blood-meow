@@ -242,6 +242,39 @@ cluster, a 16-bit sector count, one or two FATs (reads the first),
 and up to 512 entries in whole root sectors. Empty files must have
 start cluster zero. The library does not validate file contents.
 
+`fat16.find` (buffer name count → the same answers) is `fat16.read` for a
+task that doesn't ask the disk its size: it takes the sector count. Both get
+every sector from the [`sector`](MEOW/lib/sector.masm) library,
+`sector.read` and `sector.data` (buffer sector → ok buffer), and the
+library copy reads the disk. Because the assembler looks beside the recipe
+first, a recipe with its own `sector.masm` beside it swaps in its own way
+of getting sectors.
+
+That is how the **file server** works. [`MEOW/files/files.masm`](MEOW/files/files.masm)
+is an isolated worker that can't read the disk, so her
+[`sector.masm`](MEOW/files/sector.masm) asks root for each sector with
+`yield_value`, giving the last one back first. Root starts her with `launch`
+(the server's image, the app's image), sets her limits, and calls
+[`files.lookup`](MEOW/lib/files.masm) (server buffer → requests n). Root
+sends her the sector count, then answers her words:
+
+| Her word | Root |
+| --- | --- |
+| 0..65535, a sector | `give`s her a copy. The 36th is refused |
+| 65536 + sector, the file's own sector | reads it into its own buffer and answers 1. She never sees it |
+| 131072 + n, the answer | n bytes, 0..512, and the file's sector was read exactly when n > 0 |
+| -1, -2, -3 | her refusal: not found, bad volume or name, too large |
+
+`files.lookup` answers n, or -1 to -3 as she did. -2 also covers a sector
+root can't read, or no disk. -5 means she faulted, and -6 that root stopped
+her: a 36th sector, 8 cuts in a row without a word, or anything else. Her
+life is over when it returns. `requests` is how many sectors she asked for.
+A lookup never needs more than 35: the boot sector, the FAT header, 32
+directory sectors and a FAT entry. Root can't check that she picked the
+right sector, so a broken server could hand an app another file's bytes.
+[The test](rv64/disk/test_files.py) looks files up through the real server
+and through servers that break each rule.
+
 [`requests`](MEOW/lib/requests.masm) lets an RV64 root launch images on a
 child's behalf. The child sends one word with `yield_value`, `op * 2^24 +
 argument`, and the root answers with `resume_with`:

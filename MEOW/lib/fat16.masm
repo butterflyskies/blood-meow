@@ -1,12 +1,22 @@
-# RV64 disk root only. Read one regular file in the root of a small
-# FAT16 superfloppy (512 bytes per cluster, as in scenic.masm).
+# Read one regular file in the root of a small FAT16 superfloppy
+# (512 bytes per cluster, as in scenic.masm). Every sector comes from
+# sector.read, and the file's own sector from sector.data. The root gets
+# MEOW/lib/sector.masm, which reads the disk. A recipe with its own
+# sector.masm beside it gets that one instead: the file server asks root.
 adopt "bytes"
+adopt "sector"
 
 # buffer (512 bytes) padded short name (11 bytes) -> length 0..512,
 # -1 not found, -2 bad volume/name or I/O error, -3 length exceeds 512.
 # Only [0, length) is file data. All other bytes, including the whole
 # buffer on error, are scratch. No allocations; the caller can reuse it.
+# fat16.read asks the disk for its size; fat16.find takes it as count.
 label fat16.read
+sectors
+# buffer name count -> the same answers. Local 7 holds count until the
+# media descriptor replaces it.
+label fat16.find
+store 7
 store 1
 store 0
 load 1
@@ -21,7 +31,8 @@ jump bad
 label name_ok
 load 0
 num 0
-read_sector
+call sector.read
+store 0
 unless bad
 load 0
 num 510
@@ -44,7 +55,7 @@ unless bad
 load 0
 num 19
 call bytes.u16le
-sectors
+load 7
 eq
 unless bad
 # Neither a partition offset nor a large-volume sector count.
@@ -130,7 +141,7 @@ jump count
 # FAT16 starts at 4085 clusters. Reserve entries 0 and 1, exclude
 # cluster numbers >= FFF0, and require enough FAT entries for the disk.
 label data
-sectors
+load 7
 load 5
 sub
 num 2
@@ -183,7 +194,8 @@ unless bad
 label header
 load 0
 load 2
-read_sector
+call sector.read
+store 0
 unless bad
 load 0
 num 0
@@ -212,7 +224,8 @@ lt
 unless missing
 load 0
 load 4
-read_sector
+call sector.read
+store 0
 unless bad
 num 0
 store 3
@@ -332,7 +345,8 @@ add
 get
 load 2
 add
-read_sector
+call sector.read
+store 0
 unless bad
 num 65527
 load 0
@@ -346,7 +360,8 @@ load 4
 add
 num 2
 sub
-read_sector
+call sector.data
+store 0
 unless bad
 load 1
 ret

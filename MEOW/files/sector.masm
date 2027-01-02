@@ -1,0 +1,26 @@
+# The file server's sectors. fat16 adopts "sector", and the assembler looks
+# beside files.masm first, so she gets these in place of MEOW/lib/sector.masm.
+# She can't read the disk, so she asks root with yield_value. Root ends her
+# life if a read fails, so every answer here is 1.
+
+# buffer sector -> 1 buffer: give the old buffer back, then ask for the
+# sector by number (0..65535). Root's give answers with a fresh copy.
+label sector.read
+store 1
+give_back
+num 1
+load 1
+yield_value
+ret
+
+# buffer sector -> 1 buffer: the file's own sector. Root reads it into its
+# own buffer for the app and answers 1. She never sees it, and keeps hers.
+label sector.data
+store 1
+store 0
+load 1
+num 65536
+add
+yield_value
+load 0
+ret
