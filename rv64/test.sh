@@ -199,6 +199,9 @@ echo "PASS rest: answers 0 0 1 0 0 around two real waits"
 # With the stock share and no test hooks: one real rest, then 130,000 rests
 # that can't wait (deadline now). Only the first may refill, so root runs
 # out before it counts down; a flag left set would carry it through (Ari).
+# Each trip from ticks to jump 2 is 8 instructions (7 on the last), so the
+# loop alone needs 1,039,999, more than the million-instruction share;
+# 100,000 trips would finish inside it (Syne).
 printf '%s\n' clock 'label 1' ticks 'num 500000' add rest 'unless 1' \
     'num 1' say 'num 130000' 'label 2' ticks rest drop 'num 1' sub dup \
     'unless 3' 'jump 2' 'label 3' drop 'num 2' say ret > "$work/dry.masm"
