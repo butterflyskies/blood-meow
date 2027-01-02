@@ -37,7 +37,8 @@ images = ["hello"]      # archive images that may run as one; nothing else can
 count = 1
 lifetime = 4096
 quantum = 4096
-images = ["hello", "memories"]
+images = ["hello", "memories", "alleycat"]
+console_input = ["alleycat"]        # of those, who gets the keyboard; for the rest it stays with the shell
 
 [[asks]]
 from = "shell"

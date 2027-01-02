@@ -37,18 +37,23 @@ def shape(m):
     for name, role in roles.items():
         if name == "root": continue
         if not NAME.fullmatch(name): bad.append(f"{name!r} can't be a role's name")
-        if set(role)-{"launches", "images"} != {"count", "lifetime", "quantum"}:
-            bad.append(f"{name}: needs count, lifetime and quantum, and may have launches and images"); continue
+        if set(role)-{"launches", "images", "console_input"} != {"count", "lifetime", "quantum"}:
+            bad.append(f"{name}: needs count, lifetime and quantum, and may have launches, images and console_input"); continue
         if not whole(role["count"]) or not role["count"]: bad.append(f"{name}: count is how many, from 1")
         if not whole(role["quantum"]): bad.append(f"{name}: quantum is a whole number, or 0 for no limit")
         if role["lifetime"] != "unlimited" and not (whole(role["lifetime"]) and role["lifetime"]):
             bad.append(f'{name}: lifetime is a whole number from 1, or "unlimited"')
-        for key in "launches", "images":
+        for key in "launches", "images", "console_input":
             if key in role and not (isinstance(role[key], list) and role[key] and all(isinstance(x, str) for x in role[key])
                                     and len(set(role[key])) == len(role[key])):
                 bad.append(f"{name}: {key} is a list of names, each once"); break
         else:
             bad += [f"{name}: {image!r} can't be an image's name" for image in role.get("images", []) if not NAME.fullmatch(image)]
+            # Root runs only the foreground while the shell stands aside, and there is one keyboard.
+            if "console_input" in role and (name != "foreground" or role["count"] != 1):
+                bad.append(f"{name}: console_input is only for a foreground with a count of 1")
+            bad += [f"{name}: console_input has {image}, which isn't one of her images"
+                    for image in role.get("console_input", []) if image not in role.get("images", [])]
             for other in role.get("launches", []):
                 if other == "root" or other not in roles: bad.append(f"{name}: launches {other}, and nobody here can be that")
                 elif "images" not in roles[other]: bad.append(f"{name}: launches {other}, who has no images")
@@ -115,6 +120,10 @@ def may(m, asker, role, image):
     roles = m["role"]
     return asker in roles and role in roles[asker].get("launches", []) and image in roles[role]["images"]
 
+def keys(m, role, image):
+    """Does that image get the keyboard when it runs as that role?"""
+    return role in m["role"] and image in m["role"][role].get("console_input", [])
+
 def admit(m, source="a manifest"):
     """may() for root, in MEOW, and each role's count and limits. Roles are numbered as they appear, and root is 0."""
     roles = ["root", *(name for name in m["role"] if name != "root")]
@@ -147,7 +156,14 @@ def admit(m, source="a manifest"):
         if role == "root": continue
         life = m["role"][role]["lifetime"]
         out += ["load 0", f"num {r}", "eq", f"unless free_{r}", f"num {m['role'][role]['quantum']}", f"num {0 if life == 'unlimited' else life}", "ret", f"label free_{r}"]
-    return "\n".join(out+["num 0", "num 1", "sub", "dup", "ret", "", """# name text -> 1 if they spell the same
+    out += ["num 0", "num 1", "sub", "dup", "ret", "", "# role image -> 1 if the image gets the keyboard while it runs as that role, else 0",
+            "label admit.keys", "store 1", "store 0", "num 0", "load 1", "lt", "unless never", "load 1", "images", "lt", "unless never"]
+    for r, role in enumerate(roles):
+        if "console_input" not in m["role"][role]: continue
+        out += ["load 0", f"num {r}", "eq", "unless never"]    # only one role can have it
+        for i, image in enumerate(m["role"][role]["console_input"]):
+            out += ["load 1", "image_name", f'text "{image}"', "call spells", f"unless quiet_{i}", "num 1", "ret", f"label quiet_{i}"]
+    return "\n".join(out+["label never", "num 0", "ret", "", """# name text -> 1 if they spell the same
 label spells
 store 1
 store 0
