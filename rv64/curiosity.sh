@@ -38,7 +38,7 @@ for name in sys.argv[2:]:
 print(admit(m, "curiosity-split.toml", room=["job"], asks=["shell", "cat", "job", "foreground"]), end="")' "$manifest" "$@" > "$out/root/admit.masm"
 "$meow" -a "$out/root/curiosity.masm" MEOW/lib > "$out/curiosity.meow"
 "$meow" -a MEOW/shell.masm > "$out/shell.meow"
-# The loader refuses a root past its limits without a word, so say it here.
+# The loader refuses an image past its limits only at boot (#121), so say it here, at build time.
 for image in curiosity shell; do
     "$meow" -d "$out/$image.meow" | python3 -c '
 import sys
