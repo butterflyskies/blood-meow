@@ -7,8 +7,9 @@
 #   -1 / -2 / -3 the server's refusal: not found, bad volume, too large
 #   -2 also when root can't read a sector she asks for, or has no disk
 #   -5 she faulted
-#   -6 root stopped her: a 36th sector request, 8 cuts in a row without
-#      a word, a wrong answer or any other exchange
+#   -6 root stopped her: a 36th sector request, a sector request after
+#      the file's own sector, 8 cuts in a row without a word, a wrong
+#      answer or any other exchange
 # requests is how many sectors she asked for, at most 35: the boot sector,
 # the FAT header, 32 directory sectors and a FAT entry. Root's own read of
 # the file's sector doesn't count. Her life is over when this returns.
@@ -57,6 +58,11 @@ load 6
 num 65536
 lt
 unless not_sector
+# The file's sector sits in the buffer a request would overwrite.
+load 4
+unless more
+jump stop
+label more
 load 2
 num 35
 lt

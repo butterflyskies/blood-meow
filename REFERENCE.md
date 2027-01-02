@@ -260,15 +260,16 @@ sends her the sector count, then answers her words:
 
 | Her word | Root |
 | --- | --- |
-| 0..65535, a sector | `give`s her a copy. The 36th is refused |
+| 0..65535, a sector | `give`s her a copy. The 36th is refused, and so is any after the file's own sector |
 | 65536 + sector, the file's own sector | reads it into its own buffer and answers 1. She never sees it |
 | 131072 + n, the answer | n bytes, 0..512, and the file's sector was read exactly when n > 0 |
 | -1, -2, -3 | her refusal: not found, bad volume or name, too large |
 
 `files.lookup` answers n, or -1 to -3 as she did. -2 also covers a sector
 root can't read, or no disk. -5 means she faulted, and -6 that root stopped
-her: a 36th sector, 8 cuts in a row without a word, or anything else. Her
-life is over when it returns. `requests` is how many sectors she asked for.
+her: a 36th sector, a sector after the file's own, 8 cuts in a row without
+a word, or anything else. Her life is over when it returns. `requests` is
+how many sectors she asked for.
 A lookup never needs more than 35: the boot sector, the FAT header, 32
 directory sectors and a FAT entry. Root can't check that she picked the
 right sector, so a broken server could hand an app another file's bytes.

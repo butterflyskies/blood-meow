@@ -181,6 +181,10 @@ with TemporaryDirectory() as tmp:
          "yield_value\nret\n", 0, -6, b""),
         ("two file sectors", f"num {data}\nyield_value\ndrop\nnum {data}\nyield_value\nret\n",
          0, -6, b""),
+        # Ari: a sector request after the file's sector would overwrite its bytes.
+        ("a sector after the file's sector", f"num 512\nbytes\nnum {data}\nyield_value\ndrop\n"
+         f"give_back\nnum 0\nyield_value\ndrop\nnum {131072 + len(note)}\nyield_value\nret\n",
+         0, -6, b""),
         ("an unknown refusal", "num 0\nnum 4\nsub\nyield_value\nret\n", 0, -6, b""),
         ("a plain yield", "yield\nret\n", 0, -6, b""),
         ("ends without answering", "ret\n", 0, -6, b""),
