@@ -371,8 +371,8 @@ queue, as do jobs, which never get the keyboard.
 wait, when the hart sleeps. Keys typed ahead or a long app in front could
 keep root from ever sleeping, so root counts every turn it gives the shell,
 an app in front (a `give` included), a job, a cat or, in the disk build, the
-file server during a lookup. At 64 since its share was last refilled, it
-rests (`sys46`) for a tenth of a millisecond and then reads what was
+file server during a lookup. After 64 turns since startup or its last
+successful `rest`, it rests (`sys46`) for a tenth of a millisecond and then reads what was
 typed. Only an actual wait refills the share: if the rest's deadline has
 already passed, or its timer is already due, `sys46` answers 0 and root rests
 again, so no 65th turn comes before a refill (#134). A cut at a child's quantum (status 3) is a turn like any other, never
