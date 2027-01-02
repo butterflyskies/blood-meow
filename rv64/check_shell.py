@@ -679,9 +679,13 @@ def main(kitchen, meow):
         plain, _ = k.boot(SHELL, keys)
         screen, _ = k.boot(SHELL, keys, keeper=k.assemble("mid-second", mid_second))
         naps = re.findall(r"is awake, naps (\d+)", screen)
-        check("the keeper dies mid-second: no cat gets two turns for it, and none is skipped",
+        # She dies while the shell sits at an empty prompt, so root wipes it, says the crash and
+        # draws it again, as around a job's turn (Callisto): the next command has a prompt.
+        fell = r"\r {11}\rkeeper crashed!.*\neveryone else is fine\. crash report 1\ncuriosity> "
+        check("the keeper dies mid-second: no cat gets two turns for it, none is skipped, and the prompt comes back",
               screen.count("keeper crashed!") == 1 and naps == ["1"] * 3 + ["2"] * 3
-              and re.sub(r"keeper crashed!.*\neveryone else is fine\. crash report 1\n", "", screen) == plain, screen)
+              and re.search("curiosity> " + fell + "cats\n", screen)
+              and re.sub(fell, "", screen) == plain, screen)
         # The keeper can only ask about cats. Asking as the shell would to launch hello, run it in
         # front or quit gets 0, and nothing runs. She says each answer.
         asker = "drop\ndrop\n" + "".join(f"num {w}\nyield_value\nsay\n" for w in ((1 << 24) + 3, (8 << 24) + 3, (7 << 24) + 3, 13 << 24)) \
@@ -742,11 +746,16 @@ def main(kitchen, meow):
 
         # Syne: a restart must not cost more each life. Root reads a service's image out of
         # generation * 256 + image, and dividing by repeated subtraction ran out of fuel after
-        # 3,662 keeper restarts (2,204 for the shell). Go well past both.
-        for who, times in ("keeper", 4800), ("shell", 3000):
-            screen = k.boot(SHELL, f"crash {who}\n".encode() * times + b"quit\n", timeout=240)[0]
-            check(f"crash {who} x {times}: every restart comes, and quit still says goodnight, at most {k.peak} turns between root's waits",
-                  screen.count(f"{who} crashed!") == times and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
+        # 3,662 keeper restarts (2,204 for the shell). Ari: measure the cost, not just the end.
+        # One restart costs root's instructions with it less those without; at generation 8 the
+        # report list is already full, as it is at 4,096.
+        for who in "keeper", "shell":
+            ran = {}
+            for n in 8, 9, 4096, 4097:
+                screen, ran[n] = k.boot(SHELL, f"crash {who}\n".encode() * n + b"quit\n", timeout=240)
+                assert screen.count(f"{who} crashed!") == n and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:]
+            early, late = ran[9] - ran[8], ran[4097] - ran[4096]
+            check(f"crash {who}: a restart costs {early} instructions at generation 9 and {late} at 4,097", late < early * 3 // 2, "")
 
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"

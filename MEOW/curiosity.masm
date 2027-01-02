@@ -1474,8 +1474,22 @@ show
 label 140
 ret
 
-# If she had taken part of a line, finish it on screen before root speaks.
+# If she had taken part of a line, finish it on screen before root speaks. During
+# the keeper's second at an empty prompt, wipe the prompt instead (label 78).
 label 199
+global 7
+num 2
+get
+num 1
+eq
+unless 384
+text "\r           \r"
+show
+global 7
+num 2
+num 2
+put
+label 384
 global 2
 call console.midline
 unless 200
@@ -1699,9 +1713,40 @@ eq
 unless 78
 ret
 label 78
+# While the shell sits at an empty prompt, whatever root says about the keeper's
+# second wipes that prompt first (label 199) and draws it again after, as the
+# jobs' turns do (Callisto). Keeper state 2: 1 at an empty prompt, 2 once wiped.
+global 1
+num 7
+get
+num 0
+eq
+unless 385
+global 1
+num 2
+get
+unless 385
+global 7
+num 2
+num 1
+put
+label 385
 num 0
 call 260
 drop
+global 7
+num 2
+get
+num 2
+eq
+unless 383
+text "curiosity> "
+show
+label 383
+global 7
+num 2
+num 0
+put
 ret
 label 82
 global 5
