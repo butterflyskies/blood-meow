@@ -256,7 +256,7 @@ def sizes(meow, work):
     # the shell leave is all the programs get.
     boot = os.path.join(plain, "boot")
     subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={plain}/curiosity.meow",
-                    f"shell={plain}/shell.meow"], check=True, cwd=top, stdout=subprocess.DEVNULL)
+                    f"shell={plain}/shell.meow", "--needs", "MEOW/curiosity-split.toml"], check=True, cwd=top, stdout=subprocess.DEVNULL)
     used = os.path.getsize(boot)
     print(f"SIZE archive of root and shell: {used} / {LIMIT} bytes, {LIMIT-used} free for programs")
 
