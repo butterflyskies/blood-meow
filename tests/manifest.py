@@ -46,6 +46,11 @@ no(carried(("job", "cat", "x", True)), "send rights for root: needs 3, has 2 (3 
 no(carried(("job", "cat", "x", True), ("cat", "job", "y", True)), "circle: job -> cat -> job", GRANTS=6)
 no(carried(("job", "cat", "x", True), ("cat", "job", "y", False, "lost")), GRANTS=6)
 no(carried(("job", "root", "x", True)), 'via can only be "root", between two others')
+# An app that reads in mid-life would wait on files. If files then needs her, both are stuck.
+stuck = copy.deepcopy(split)
+stuck["asks"] += [dict(zip(("from", "to", "for", "waits", "via"), ask)) for ask in
+                  [("foreground", "files", "more bytes", True, "root"), ("files", "foreground", "which ones?", True, "root")]]
+no(stuck, *lives, "circle: foreground -> files -> foreground", TASKS=12)
 m = carried(("job", "cat", "x", True)); m["asks"][0]["via"] = "foreground"
 no(m, 'via can only be "root"')
 

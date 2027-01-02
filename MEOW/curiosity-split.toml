@@ -48,10 +48,17 @@ to = "root"
 for = "a cat's new life or turn, or to retire a report"
 waits = true
 
+# Root has the file looked up before she launches the app, so no app waits on files.
+[[asks]]
+from = "root"
+to = "files"
+for = "look up a granted file"
+waits = false
+if_full = "kept"
+
 [[asks]]
 from = "foreground"
-to = "files"
-via = "root"            # who checks the grant and makes the final give
+to = "root"
 for = "the bytes of her granted file"
 waits = true
 
