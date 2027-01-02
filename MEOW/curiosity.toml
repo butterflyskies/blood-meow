@@ -27,6 +27,7 @@ quantum = 0
 # waits = true: the asker can't go on until she has an answer.
 # waits = false: a note. if_full says what happens when the mailbox already holds one:
 # "lost", or "kept" when the sender holds on to it until there is room.
+# via = "root": root carries it there, and the answer back. The asker still waits on "to".
 [[asks]]
 from = "foreground"
 to = "root"

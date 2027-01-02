@@ -50,16 +50,10 @@ waits = true
 
 [[asks]]
 from = "foreground"
-to = "root"
+to = "files"
+via = "root"            # who checks the grant and makes the final give
 for = "the bytes of her granted file"
 waits = true
-
-[[asks]]
-from = "root"
-to = "files"
-for = "look up a granted file"
-waits = false
-if_full = "kept"
 
 [[asks]]
 from = "files"
@@ -77,7 +71,15 @@ if_full = "kept"
 [[asks]]
 from = "root"
 to = "keeper"
-for = "a second has passed, or the shell wants a cat"
+for = "a second has passed"
+waits = false
+if_full = "kept"
+
+[[asks]]
+from = "shell"
+to = "keeper"
+via = "root"
+for = "start, pet or crash a cat"
 waits = false
 if_full = "kept"
 

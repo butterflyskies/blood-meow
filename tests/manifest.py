@@ -37,6 +37,17 @@ no(split, "crash records: needs 16, has 15", "send rights for root: needs 3, has
 no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
 no(asking(("job", "cat", "x", True), ("job", "root", "z", True)), "send rights for job: needs 3, has 2 (3 cat)", GRANTS=2)
 no(asking(("root", "cat", "x", True)), "root never waits")
+# What root carries uses her send rights, not the asker's, and two who wait on each other through her are still stuck.
+def carried(*asks):
+    m = asking(*asks)
+    for ask in m["asks"]: ask["via"] = "root"
+    return m
+no(carried(("job", "cat", "x", True)), "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
+no(carried(("job", "cat", "x", True), ("cat", "job", "y", True)), "circle: job -> cat -> job", GRANTS=6)
+no(carried(("job", "cat", "x", True), ("cat", "job", "y", False, "lost")), GRANTS=6)
+no(carried(("job", "root", "x", True)), 'via can only be "root", between two others')
+m = carried(("job", "cat", "x", True)); m["asks"][0]["via"] = "foreground"
+no(m, 'via can only be "root"')
 
 # Waiting in a circle, directly or the long way round. Notes may go round.
 no(asking(("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")

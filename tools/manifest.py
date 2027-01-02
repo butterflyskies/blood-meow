@@ -38,12 +38,14 @@ def shape(m):
     for ask in asks:
         what = f"{ask.get('from')} -> {ask.get('to')} ({ask.get('for')})"
         fields = {"from", "to", "for", "waits"} | ({"if_full"} if ask.get("waits") is False else set())
-        if set(ask) != fields or type(ask["waits"]) is not bool:
+        if set(ask)-{"via"} != fields or type(ask["waits"]) is not bool:
             bad.append(f"{what}: needs from, to, for and waits, and a note also needs if_full"); continue
         if not all(isinstance(ask[key], str) and ask[key].strip() for key in ("from", "to", "for")):
             bad.append(f"{what}: from, to and for are words"); continue
         bad += [f"{what}: nobody here is called {who}" for who in (ask["from"], ask["to"]) if who not in roles]
         if ask.get("if_full", "lost") not in ("lost", "kept"): bad.append(f'{what}: if_full is "lost" or "kept"')
+        if "via" in ask and (ask["via"] != "root" or "root" in (ask["from"], ask["to"])):
+            bad.append(f'{what}: via can only be "root", between two others')
         if not ask["waits"] and ask["to"] == "root": bad.append(f"{what}: root has no mailbox")
         if ask["waits"] and ask["from"] == "root": bad.append(f"{what}: root never waits, or everybody does")
     return bad
@@ -78,7 +80,7 @@ def check(m, limit):
             fits("crash records", live+m["keep_reports"], limit["FONDS"], f"{m['keep_reports']} kept + {who}")]
     for name in roles:
         # Root is asked by yielding. Anyone else is reached by mail, and that takes one send right each.
-        to = {ask["to"] for ask in asks if ask["from"] == name}-{"root"}
+        to = {ask["to"] for ask in asks if ask.get("via", ask["from"]) == name}-{"root"}
         if to: used.append(fits(f"send rights for {name}", sum(roles[t]["count"] for t in to), limit["GRANTS"],
                                 " + ".join(f"{roles[t]['count']} {t}" for t in sorted(to))))
     for name, role in children.items():
