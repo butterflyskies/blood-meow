@@ -60,7 +60,7 @@ def shape(m):
     for ask in asks:
         what = f"{ask.get('from')} -> {ask.get('to')} ({ask.get('for')})"
         fields = {"from", "to", "for", "waits"} | ({"if_full"} if ask.get("waits") is False else set())
-        if set(ask)-{"via"} != fields or type(ask["waits"]) is not bool:
+        if set(ask)-{"via", "answers"} != fields or type(ask["waits"]) is not bool:
             bad.append(f"{what}: needs from, to, for and waits, and a note also needs if_full"); continue
         if not all(isinstance(ask[key], str) and ask[key].strip() for key in ("from", "to", "for")):
             bad.append(f"{what}: from, to and for are words"); continue
@@ -68,6 +68,9 @@ def shape(m):
         if ask.get("if_full", "lost") not in ("lost", "kept"): bad.append(f'{what}: if_full is "lost" or "kept"')
         if "via" in ask and (ask["via"] != "root" or "root" in (ask["from"], ask["to"])):
             bad.append(f'{what}: via can only be "root", between two others')
+        if "answers" in ask and not (ask["answers"] is True and "root" in (ask["from"], ask.get("via")) and
+                                     any(a.get("from") == ask["to"] and a.get("to") == "root" for a in asks)):
+            bad.append(f"{what}: answers can only be true, for what root brings to someone who asks her and waits")
         if not ask["waits"] and ask["to"] == "root": bad.append(f"{what}: root has no mailbox")
         if ask["waits"] and ask["from"] == "root": bad.append(f"{what}: root never waits, or everybody does")
     return bad
@@ -89,8 +92,9 @@ def circle(asks):
 
 def rights(m):
     """{role: {role she reaches by mail: how many of them}}"""
-    # Root is asked by yielding. Anyone else is reached by mail, and that takes one send right each.
-    to = {name: {ask["to"] for ask in m.get("asks", []) if ask.get("via", ask["from"]) == name}-{"root"} for name in m["role"]}
+    # Root is asked by yielding, and answers by resuming. Anyone else is reached by mail, and that takes one send right each.
+    mail = [ask for ask in m.get("asks", []) if "answers" not in ask]
+    to = {name: {ask["to"] for ask in mail if ask.get("via", ask["from"]) == name}-{"root"} for name in m["role"]}
     return {name: {t: m["role"][t]["count"] for t in sorted(others)} for name, others in to.items() if others}
 
 def needs(m):

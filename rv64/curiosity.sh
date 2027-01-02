@@ -28,7 +28,7 @@ cats = m["role"].get("cat", {}).get("count", 0)
 if cats < 3: sys.exit(f"{sys.argv[1]}: role cat has a count of {cats}, and Curiosity has three cats")
 # She also keeps eight crash reports, and the archive asks for room for as many as the manifest says.
 if m["keep_reports"] != 8: sys.exit(f"{sys.argv[1]}: keep_reports is {m['"'"'keep_reports'"'"']}, and Curiosity keeps 8")
-# And until there is a keeper, root pats the cats herself, which the manifest does not say.
+# And she posts to all three cats, whatever the manifest says.
 if needs(m)["GRANTS"] < 3: sys.exit(f"{sys.argv[1]}: nobody has more than {needs(m)['"'"'GRANTS'"'"']} send rights, and root needs 3 for the cats")
 for name in sys.argv[2:]:
     roles, _, name = name.rpartition(":")

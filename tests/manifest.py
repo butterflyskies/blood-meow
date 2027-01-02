@@ -36,8 +36,8 @@ no(split, TASKS=12, FONDS=18)
 no(split, "shell: wants a lifetime of unlimited; the runtime gives every life 4096",
    "keeper: wants a lifetime of unlimited; the runtime gives every life 4096", TASKS=12, FONDS=18, PER_LIFE=False)
 no(but(role__cat__quantum=7), "quantum: the runtime has one for everybody, and these differ", PER_LIFE=False)
-no(split, "crash records: needs 18, has 17", "send rights for keeper: needs 3, has 2", TASKS=12, FONDS=17, GRANTS=2)
-no(split, "send rights for root: needs 2, has 1", "send rights for keeper: needs 3, has 1", TASKS=12, FONDS=18, GRANTS=1)
+no(split, "crash records: needs 18, has 17", "send rights for root: needs 4, has 3", TASKS=12, FONDS=17, GRANTS=3)
+no(asking(("root", "cat", "x", False, "lost"), ("job", "cat", "y", True)), "send rights for root: needs 3, has 2", "send rights for job: needs 3, has 2", GRANTS=2)
 # A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
 no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
 no(asking(("job", "cat", "x", True), ("job", "root", "z", True)), "send rights for job: needs 3, has 2 (3 cat)", GRANTS=2)
@@ -50,12 +50,30 @@ def carried(*asks):
 no(carried(("job", "cat", "x", True)), "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
 no(carried(("job", "cat", "x", True), ("cat", "job", "y", True)), "circle: job -> cat -> job", GRANTS=6)
 no(carried(("job", "cat", "x", True), ("cat", "job", "y", False, "lost")), GRANTS=6)
+# What root brings as an answer takes no send right, but the one who waits for it still waits.
+def answered(*asks):
+    m = carried(*asks)
+    m["asks"][0]["answers"] = True
+    return m
+asks_root = ("cat", "root", "anything new?", True)
+def with_root(m, *asks): m["asks"] += asking(*asks)["asks"]; return m
+no(with_root(answered(("job", "cat", "x", True)), asks_root), GRANTS=0)
+no(with_root(answered(("job", "cat", "x", True), ("cat", "job", "y", True)), asks_root), "circle: job -> cat -> job", GRANTS=6)
+# Mail to the same cat as well still takes one each, whichever comes first.
+both = with_root(answered(("job", "cat", "x", True), ("job", "cat", "y", False, "lost")), asks_root)
+no(both, "send rights for root: needs 3, has 2", GRANTS=2)
+both["asks"].reverse(); no(both, "send rights for root: needs 3, has 2", GRANTS=2)
+only = "answers can only be true, for what root brings to someone who asks her and waits"
+no(answered(("job", "cat", "x", True)), only)                                                   # the cat never asks root
+no(with_root(answered(("job", "cat", "x", True)), ("job", "root", "x", True)), only)            # somebody else does
+m = with_root(asking(("job", "cat", "x", True)), asks_root); m["asks"][0]["answers"] = True; no(m, only)     # root doesn't bring it
+m = with_root(answered(("job", "cat", "x", True)), asks_root); m["asks"][0]["answers"] = False; no(m, only)
 no(carried(("job", "root", "x", True)), 'via can only be "root", between two others')
 # An app that reads in mid-life would wait on files. If files then needs her, both are stuck.
 stuck = copy.deepcopy(split)
 stuck["asks"] += [dict(zip(("from", "to", "for", "waits", "via"), ask)) for ask in
                   [("foreground", "files", "more bytes", True, "root"), ("files", "foreground", "which ones?", True, "root")]]
-no(stuck, "circle: foreground -> files -> foreground", TASKS=12, FONDS=18)
+no(stuck, "circle: foreground -> files -> foreground", TASKS=12, FONDS=18, GRANTS=5)
 m = carried(("job", "cat", "x", True)); m["asks"][0]["via"] = "foreground"
 no(m, 'via can only be "root"')
 
