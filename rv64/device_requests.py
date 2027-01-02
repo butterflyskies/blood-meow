@@ -6,7 +6,7 @@ steps(state) is everything that may happen next, and wrong(before, after) names 
 
 A request is (caller, buffer, truth, effect). truth is what the disk is doing, which the driver can't see:
   "-" never handed over, "has" it may still touch the buffer, "posted" or "error" it says it's done, "gone" it was reset.
-effect is 1 once the disk has done the work.
+effect is 1 once the disk has done the work. A write that Failed or TimedOut may still have happened. Only Withdrawn says it didn't.
 
 usage: device_requests.py [REQUESTS]
 """
