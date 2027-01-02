@@ -708,6 +708,14 @@ def main(kitchen, meow):
             check(f"{n} status requests, then mochi's owed turn: the keeper is {'stopped' if halted else 'not stopped'}",
                   ("watchdog stopped keeper, generation 1\n" in screen) == halted
                   and (halted or "mochi is awake, naps 1" in screen) and screen.endswith("goodnight!\n"), screen)
+        # Ari: seconds can pass while the keeper works. Root counts them when she is done, and owes each
+        # cat all of them. With 0.15 s a turn two often pass at once, and mochi still naps through every one.
+        screen, _ = k.boot(SHELL, b"uptime\nstart mochi\nuptime\n\0\0\0uptime\ncats\nuptime\nquit\n",
+                           env={"HOST_KITCHEN_TURN_TICKS": "1500000"})
+        ups = [int(n) for n in re.findall(r"^up (\d+) seconds$", screen, re.M)]
+        naps = re.findall(r"mochi is awake, naps (\d+)", screen)
+        check(f"two seconds at once: mochi naps through each, {naps} between {ups}",
+              len(ups) == 4 and len(naps) == 1 and ups[2]-ups[1] <= int(naps[0]) <= ups[3]-ups[0], screen)
         # The keeper can only ask about cats. Asking as the shell would to launch hello, run it in
         # front or quit gets 0, and nothing runs. She says each answer.
         asker = "drop\ndrop\n" + "".join(f"num {w}\nyield_value\nsay\n" for w in ((1 << 24) + 3, (8 << 24) + 3, (7 << 24) + 3, 13 << 24)) \
