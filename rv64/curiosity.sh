@@ -19,7 +19,9 @@
 set -eu
 meow=$1 root=$2 out=$3
 manifest=${MANIFEST:-MEOW/curiosity-split.toml}
-disk=${MEOW_DISK:-}
+# As in kitchen.sh, only MEOW_DISK=1 means the disk kitchen: MEOW_DISK=0 builds the stock root.
+disk=
+if [ "${MEOW_DISK:-0}" = 1 ]; then disk=1; fi
 shift 3
 mkdir -p "$out/root"
 if [ -n "$disk" ]; then
