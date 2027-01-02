@@ -627,7 +627,10 @@ unless 158
 #disk put
 #disk num 8
 #disk call 202
+#disk num 7
+#disk call 202
 #disk call files.lookup
+#disk call 404
 #disk global 3
 #disk num 5
 #disk num 0
@@ -750,6 +753,10 @@ label 236
 #disk num 2
 #disk sub
 #disk store 7
+#disk # The give resumes her: a turn like any other.
+#disk call 250
+#disk drop
+#disk call 330
 #disk load 5
 #disk num 8
 #disk call 202
@@ -1794,6 +1801,15 @@ num 0
 put
 num 1
 ret
+# counted(turns) -> nothing: root's count of turns since it last idled is now
+# turns. Disk build only: files.lookup counts the file server's turns itself.
+#disk label 404
+#disk store 0
+#disk global 3
+#disk num 7
+#disk load 0
+#disk put
+#disk ret
 
 # state(k) -> the shell's state k
 label 196

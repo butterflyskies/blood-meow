@@ -255,8 +255,10 @@ is an isolated worker that can't read the disk, so her
 [`sector.masm`](MEOW/files/sector.masm) asks root for each sector with
 `yield_value`, giving the last one back first. Root starts her with `launch`
 (the server's image, the app's image), sets her limits, and calls
-[`files.lookup`](MEOW/lib/files.masm) (server buffer → fault requests n). Root
-sends her the sector count, then answers her words:
+[`files.lookup`](MEOW/lib/files.masm) (server buffer turns → fault requests n
+turns, where turns is root's count of turns since it last idled: each of hers
+counts, and lookup idles at 64 as root does). Root sends her the sector count,
+then answers her words:
 
 | Her word | Root |
 | --- | --- |
@@ -366,7 +368,8 @@ queue, as do jobs, which never get the keyboard.
 **Root's own instructions.** The kitchen refills root's share only at a real
 wait, when the hart sleeps. Keys typed ahead or a long app in front could
 keep root from ever sleeping, so root counts every turn it gives the shell,
-an app in front, a job or a cat. At 64 since it last idled, it idles for a
+an app in front (a `give` included), a job, a cat or, in the disk build, the
+file server during a lookup. At 64 since it last idled, it idles for a
 tenth of a millisecond, which refills its share, and then reads what was
 typed. A cut at a child's quantum (status 3) is a turn like any other, never
 a fault: root resumes her where she was cut.
