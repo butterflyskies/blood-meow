@@ -499,7 +499,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 | sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
-| sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
+| sys37 | n → | Give each isolated worker without her own `sys43` slice at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 | sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool) |
 | sys41 | fiber bytes offset len → status, or -2 | `give`: copy a span into a new buffer in a waiting isolated worker's pool and resume her with it, as `sys21`; -2 on refusal (RV64 root only) |
 | sys42 | index → 0, -1, or grant 1 | `image_grant`: 0 if the image takes no file (or is absent), -1 for a file app with no grant, else its padded 8.3 grant as text under a 1 (RV64; like `sys33`, any task may ask; a native image has no archive and gets 0). See rv64/disk/README.md |
@@ -528,7 +528,8 @@ the next call. After **2** she is waiting for a value: use `sys21` or
 who napped with a plain `yield` faults itself, and a root fault ends the
 boot.
 
-**Slices (RV64).** After `n sys37`, an isolated worker's turn ends once she
+**Slices (RV64).** After `n sys37`, an isolated worker without a slice of
+her own from `sys43` ends her turn once she
 has run n instructions, even if she never yields. The cut comes before her
 next instruction starts, and the parent's `resume`, `sys21` or `give`
 returns **3**.
@@ -693,8 +694,9 @@ in a Fond are evidence, not a way to recover an old collection.
 Ordinary `fiber` still shares objects and globals. A root that passes a
 handle as the initial value to `sys2` faults at admission.
 
-**Worker fuel (RV64).** Each `sys2` worker gets 4096 MEOW instructions
-for its whole life, not per resume. Both the kitchen and the native image
+**Worker fuel (RV64).** By default each `sys2` worker gets 4096 MEOW
+instructions for its whole life, not per resume; root can give her a
+different lifetime with `sys43` before her first turn. Both the kitchen and the native image
 charge one before each instruction, including labels and jumps. Instruction
 4097 faults with `worker out of fuel` before taking effect. Its line and
 opcode appear in the diagnostic. The parent can restart the worker with

@@ -125,3 +125,14 @@ with TemporaryDirectory() as tmp:
         "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
     })
     run(work, b"", b"1\n0\n0\n360\n", 362)
+
+    # A large quantum is still one turn: 18,000,005 instructions under a
+    # quantum of 20,000,000 finish without a cut and without the watchdog.
+    # U entries run at most 4096 instructions each, so 4,395 of them plus say.
+    pack(work, [], {
+        "root": ("num 1\nnum 3000000\nlaunch\nsave 1\nglobal 1\nnum 20000000\nnum 0\nlimit\nsay\n"
+                 "num 0\nsave 2\nlabel 1\nglobal 1\nresume\ndup\nnum 3\neq\nunless 2\n"
+                 "drop\nglobal 2\nnum 1\nadd\nsave 2\njump 1\nlabel 2\nsay\nglobal 2\nsay\nret\n"),
+        "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
+    })
+    run(work, b"", b"1\n0\n0\n0\n", 4396)

@@ -4,7 +4,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", "tools"))
 from manifest import admit, check, limits, load, may
 
-ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096)
+ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096, PER_LIFE=True)
 today = load(os.path.join(here, "../MEOW/curiosity.toml"))
 split = load(os.path.join(here, "../MEOW/curiosity-split.toml"))
 def no(m, *why, **room):
@@ -31,6 +31,11 @@ no(today, "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
 assert check(split, limits())[0] == []
 no(split, "task slots: needs 11, has 8")
 no(split, TASKS=12)
+# A runtime without sys43 gives every life 4096 and one quantum, so the split's
+# endless shell and keeper don't fit it, nor do differing quanta.
+no(split, "shell: wants a lifetime of unlimited; the runtime gives every life 4096",
+   "keeper: wants a lifetime of unlimited; the runtime gives every life 4096", TASKS=12, PER_LIFE=False)
+no(but(role__cat__quantum=7), "quantum: the runtime has one for everybody, and these differ", PER_LIFE=False)
 no(split, "crash records: needs 16, has 15", "send rights for root: needs 3, has 2", "send rights for keeper: needs 3, has 2",
    TASKS=12, FONDS=15, GRANTS=2)
 # A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
