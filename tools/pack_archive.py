@@ -23,9 +23,9 @@ import argparse
 from pathlib import Path
 import re
 
-from manifest import load, needs, shape
+from manifest import archive_bytes, load, needs, shape
 
-LIMIT = 262144
+LIMIT = archive_bytes()    # rv64/images.h, beside this file: whichever checkout the packer is in
 IMAGE_LIMIT = 65535    # its length is two bytes
 NO_GRANT = 255
 
