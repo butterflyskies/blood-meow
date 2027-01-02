@@ -731,12 +731,15 @@ def main(kitchen, meow):
               len(ups) == 4 and len(naps) == 1 and ups[2]-ups[1] <= int(naps[0]) <= ups[3]-ups[0], screen)
         # Ari and Syne: asking for mochi's turn on request 64 only counts if she is owed one. This keeper wakes
         # mochi first, and after that answers anything that wakes her with 63 questions and that one request.
+        # She says what root answers: 1, mochi napped. Owed nothing, she is stopped before root answers her 2.
         ask = lambda op: f"num {op << 24}\nyield_value\ndrop\n"
-        nosy = f"drop\ndrop\n{ask(6)}{ask(2)}label 1\nnum {(6 << 24) + 2}\nyield_value\ndrop\n" + ask(3) * 63 + ask(1) + "jump 1\n"
-        for woken, halted in (b"\0", False), (b"pet mochi\n", True):
+        nosy = f"drop\ndrop\n{ask(6)}{ask(2)}label 1\nnum {(6 << 24) + 2}\nyield_value\ndrop\n" + ask(3) * 63 \
+               + f"num {1 << 24}\nyield_value\nsay\njump 1\n"
+        for owed, woken, heard in (("one", b"\0", "curiosity> 1\nquit\n"),
+                                   ("nothing", b"pet mochi\n", "curiosity> pet mochi\nwatchdog stopped keeper, generation 1\n")):
             screen, _ = k.boot(SHELL, b"start mochi\n" + woken + b"quit\n", keeper=k.assemble("nosy", nosy))
-            check(f"request 64 is mochi's turn, and she is owed {'nothing' if halted else 'one'}: the keeper is {'' if halted else 'not '}stopped",
-                  screen.count("watchdog stopped keeper, generation 1\n") == halted and screen.endswith("goodnight!\n"), screen)
+            check(f"request 64 is mochi's turn, and she is owed {owed}: the keeper {'is stopped' if owed == 'nothing' else 'lives'}",
+                  heard in screen and screen.count("watchdog stopped") == (owed == "nothing") and screen.endswith("goodnight!\n"), screen)
         # The prompt comes back after a keeper's crash only if the shell sleeps on it. Here she slept once
         # at an empty prompt, and then an app runs in front of her while two keepers fall a turn.
         falls = edit(KEEPER, "label 33\nnum 16777216\nload 2\nadd\nyield_value\nstore 4\n",
