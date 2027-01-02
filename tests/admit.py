@@ -1,0 +1,57 @@
+"""Ask manifest.py --admit's library every question a child could make root ask, and some it couldn't.
+
+usage: admit.py MEOW HOST_KITCHEN
+"""
+import os, subprocess, sys, tempfile
+here = os.path.dirname(os.path.abspath(__file__))
+root = os.path.join(here, "..")
+sys.path.insert(0, os.path.join(root, "tools"))
+from manifest import admit, load, may
+from pack_archive import pack
+meow, kitchen = map(os.path.abspath, sys.argv[1:])
+split = load(os.path.join(root, "MEOW", "curiosity-split.toml"))
+# Names that share a start or a length with an allowed one.
+images = ["hello", "hell", "hello2", "Hello", "jello", "memories"]
+LOW, HIGH = -1, 8    # every role and image is inside this, with strangers on both sides
+
+def loop(slot, name, body):
+    return ["num 0", f"store {slot}", f"label {name}", f"load {slot}", f"num {HIGH-LOW}", "eq", f"unless {name}_go", f"jump {name}_end",
+            f"label {name}_go", *body, f"load {slot}", "num 1", "add", f"store {slot}", f"jump {name}", f"label {name}_end"]
+def value(slot): return [f"load {slot}", f"num {-LOW}", "sub"]
+ask = ['adopt "admit"', *loop(0, "asker", loop(1, "role", loop(2, "image", [*value(0), *value(1), *value(2), "call admit.may", "show"]))),
+       *loop(0, "count", [*value(0), "call admit.room", "say"]), "ret"]
+
+def answers(m, images=images, ask=ask):
+    with tempfile.TemporaryDirectory() as work:
+        at = lambda name: os.path.join(work, name)
+        def assemble(name, text):
+            open(at(name+".masm"), "w").write(text)
+            return subprocess.run([meow, "-a", at(name+".masm"), work], check=True, capture_output=True).stdout
+        open(at("admit.masm"), "w").write(admit(m))
+        open(at("root.meow"), "wb").write(assemble("root", "\n".join(ask)+"\n"))
+        open(at("app.meow"), "wb").write(assemble("app", "ret\n"))
+        open(at("boot"), "wb").write(pack([f"root={at('root.meow')}", *(f"{name}={at('app.meow')}" for name in images)]))
+        open(at("keys"), "wb").close()
+        return subprocess.run([kitchen, at("boot"), at("keys")], check=True, capture_output=True, timeout=20).stdout.decode()
+
+def expected(m, images=images):
+    roles, span = ["root", *(name for name in m["role"] if name != "root")], range(LOW, HIGH)
+    role = lambda n: roles[n] if 0 <= n < len(roles) else None
+    image = lambda n: ["root", *images][n] if 0 <= n <= len(images) else None
+    yes = [may(m, role(a), role(r), image(i)) for a in span for r in span for i in span]
+    return sum(yes), "".join(str(int(y)) for y in yes)+"".join(f"{m['role'][role(n)]['count'] if role(n) else 0}\n" for n in span)
+
+allowed, want = expected(split)
+assert allowed == 3, allowed    # a job hello, a foreground hello and a foreground memories, all for the shell
+assert answers(split) == want
+assert answers(load(os.path.join(root, "MEOW", "curiosity.toml"))) == expected(load(os.path.join(root, "MEOW", "curiosity.toml")))[1]
+# Everybody may launch everybody as anything: seven images are all the archive holds, and the program still fits.
+images = [f"app{n}" for n in range(7)]
+everybody = {name: dict(count=1, lifetime=4096, quantum=0, images=images) for name in "abcdef"}
+for role in everybody.values(): role["launches"] = list(everybody)
+crowd = {"keep_reports": 8, "role": {"root": {"count": 1}, **everybody}}
+allowed, want = expected(crowd, images)
+assert allowed == 6*6*7 and answers(crowd, images) == want
+# The manifest's own name can't add a line.
+assert admit(split, "two\nlines").count("\n") == admit(split).count("\n")
+print("PASS admit: root's table agrees with the manifest on every asker, role and image")

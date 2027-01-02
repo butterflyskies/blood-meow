@@ -2,7 +2,7 @@
 import copy, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(here, "..", "tools"))
-from manifest import check, limits, load
+from manifest import admit, check, limits, load, may
 
 ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096)
 today = load(os.path.join(here, "../MEOW/curiosity.toml"))
@@ -81,4 +81,17 @@ no(asking(("cat", "job", " ", True)), "from, to and for are words")
 no(asking((["cat"], "job", "x", True)), "from, to and for are words")
 for asks in {}, ["abc"], "abc": no(but(asks=asks), "asks: needs an [[asks]] table")
 for role in [], {"root": 1}, "abc": no(but(role=role), "role: needs a [role.NAME] table")
+
+# Who may launch what.
+assert may(split, "shell", "job", "hello") and may(split, "shell", "foreground", "memories")
+for who in ("shell", "job", "memories"), ("shell", "keeper", "hello"), ("keeper", "job", "hello"), ("root", "job", "hello"), ("job", "job", "hello"), ("nobody", "job", "hello"):
+    assert not may(split, *who), who
+no(but(role__cat__launches=["job"]), "cat: launches job, who has no images")
+no(but(role__cat__launches=["dog"]), "cat: launches dog")
+no(but(role__cat__launches=["root"]), "cat: launches root")
+for names in [], "job", [1], ["job", "job"], [["job"]]: no(but(role__cat__launches=names), "cat: launches is a list of names")
+for names in [], "hello", [1], ["a", "a"]: no(but(role__cat__images=names), "cat: images is a list of names")
+for name in "", "9lives", 'a"b', "a\n", "x"*32: no(but(role__cat__images=[name]), "can't be an image's name")
+for name in "", "tea\ntimer", "tea timer", "9": no(but(**{f"role__{name}": dict(count=1, lifetime=4096, quantum=0)}), "can't be a role's name", TASKS=9)
+no(but(role__root__images=["hello"]), "root: there is exactly one")
 print("PASS manifest")
