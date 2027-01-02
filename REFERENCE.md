@@ -269,8 +269,8 @@ as a job, so the first job is still job 1, and gives her the limits of the
 before her first turn: no end to her life, and 4,096 instructions a turn.
 [`rv64/curiosity.sh`](rv64/curiosity.sh) builds both; pack root first and
 the shell second. The opt-in disk boot ([rv64/disk](rv64/disk/README.md)) is still the
-one-image prompt, `MEOW/curiosity-alone.masm`: its file reading would put a
-split root over 2,048 instructions until it moves to a file server.
+one-image prompt, `MEOW/curiosity-alone.masm`, until step 5 of #100 moves its
+file reading into a file server.
 
 The shell asks root with one word, `op × 2^24 + argument`, through
 `yield_value`, and root's answer is the word she goes on with:
@@ -532,7 +532,7 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   LF or CRLF. ASCII space/tab/form-feed/vertical-tab separate nibbles.
   Text is NUL-free UTF-8. Use the 31 base instructions or the workload extensions below. Limit 256 KiB
   for the whole input, 65,535 bytes for an image in an archive,
-  2048 instructions and 4096 decoded text bytes per image, including terminators, signed
+  4096 instructions and 4096 decoded text bytes per image, including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret. The root and
   ordinary fibers share 1,000,000 instructions between waits. The budget is
   full again after a `sys4` or `sys10` that reached WFI with no enabled

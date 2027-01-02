@@ -11,6 +11,7 @@ The limits are read from runtime.c, so raising one there is all it takes.
 import os, re, sys, tomllib
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,30}")    # of an image, as tools/pack_archive.py has it, or of a role
 RUNTIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "runtime.c")
+LOADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "loader.c")
 
 def limits(path=RUNTIME):
     source = open(path).read()
@@ -19,6 +20,20 @@ def limits(path=RUNTIME):
     # Without sys43 every life gets WORKER_FUEL and the one global quantum.
     found["PER_LIFE"] = bool(re.search(r"\bLIMIT=\d+", source))
     return found
+
+def image_limits(path=LOADER):
+    """How much one image may hold, as the loader says: instructions, and text bytes with their ends."""
+    source = open(path).read()
+    return {name: int(re.search(rf"\b{name}=(\d+)", source)[1]) for name in ("MAX_CODE", "MAX_TEXT")}
+
+def image_size(disassembly):
+    """(instructions, text bytes) as the loader counts them: a line each, a text's bytes and its end."""
+    code = text = 0
+    for line in disassembly.splitlines():
+        if not line.strip(): continue
+        code += 1
+        if line.startswith("text "): text += len(__import__("json").loads(line[5:]).encode()) + 1
+    return code, text
 
 # MEOW numbers are signed 32-bit, and True == 1 in Python but not here.
 def whole(n): return type(n) is int and 0 <= n < 2**31
@@ -155,7 +170,7 @@ def admit(m, source="a manifest", room=True, asks=True):
             if role in launches: out += ["load 1", f"num {r}", "eq", f"unless not_{a}_{r}", f"jump as_{r}", f"label not_{a}_{r}"]
         out += ["jump none", f"label past_{a}"]
     out += ["jump none"]
-    # Once for each role, however many may launch it: a program has at most 2,048 instructions.
+    # Once for each role, however many may launch it: a program fits in one image (image_limits).
     for r, role in enumerate(roles):
         if not any(role in asker.get("launches", []) for asker in m["role"].values()): continue
         out += [f"# as {role}", f"label as_{r}"]

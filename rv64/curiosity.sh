@@ -41,11 +41,11 @@ print(admit(m, "curiosity-split.toml", room=["job"], asks=["shell", "cat", "job"
 # The loader refuses a root past its limits without a word, so say it here.
 for image in curiosity shell; do
     "$meow" -d "$out/$image.meow" | python3 -c '
-import json, sys
-code = text = 0
-for line in sys.stdin:
-    if not line.strip(): continue
-    code += 1
-    if line.startswith("text "): text += len(json.loads(line[5:]).encode()) + 1
-if code > 2048 or text > 4096: sys.exit(f"{sys.argv[1]}: {code} / 2048 instructions, {text} / 4096 text bytes")' "$image"
+import sys
+sys.path.insert(0, "tools")
+from manifest import image_limits, image_size
+code, text = image_size(sys.stdin.read())
+most = image_limits()
+if code > most["MAX_CODE"] or text > most["MAX_TEXT"]:
+    sys.exit(f"{sys.argv[1]}: {code} / {most['"'"'MAX_CODE'"'"']} instructions, {text} / {most['"'"'MAX_TEXT'"'"']} text bytes")' "$image"
 done

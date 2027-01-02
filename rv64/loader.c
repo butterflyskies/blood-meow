@@ -12,7 +12,7 @@ extern word pop(void), return_to(void), resume_at(word), yield_at(word), fail_at
 extern word resume_value_at(word), yield_value_at(word), give_at(word);
 
 #define END (~0UL)
-enum { MAX_CODE=2048, MAX_TEXT=4096, FUEL=1000000 };
+enum { MAX_CODE=4096, MAX_TEXT=4096, FUEL=1000000 };
 // A PC names its image as well as the instruction. Leave one index after
 // each full image so even a saved continuation just past the end cannot
 // become an entry into the next image.
