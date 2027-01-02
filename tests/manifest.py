@@ -1,0 +1,84 @@
+"""What tools/manifest.py must accept, and what it must refuse and why."""
+import copy, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "..", "tools"))
+from manifest import check, limits, load
+
+ROOM = dict(TASKS=8, FONDS=16, GRANTS=4, WORKER_FUEL=4096)
+today = load(os.path.join(here, "../MEOW/curiosity.toml"))
+split = load(os.path.join(here, "../MEOW/curiosity-split.toml"))
+def no(m, *why, **room):
+    bad, _ = check(m, ROOM | room)
+    assert len(bad) == len(why) and all(w in b for w, b in zip(why, bad)), (why, bad)
+def but(**changes):
+    m = copy.deepcopy(today)
+    for path, value in changes.items():
+        *where, last = path.split("__")
+        at = m
+        for key in where: at = at[key]
+        at[last] = value
+    return m
+def asking(*asks): return but(asks=[dict(zip(("from", "to", "for", "waits", "if_full"), a)) for a in asks])
+
+# Today's Curiosity fits the runtime in this tree, and exactly fills eight slots.
+assert check(today, limits())[0] == []
+no(today)
+no(today, "task slots: needs 8, has 7", TASKS=7)
+no(today, "crash records: needs 15, has 14", FONDS=14)
+no(today, "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
+
+# The split needs more slots, and lives the runtime can't give yet.
+lives = ["shell: wants a lifetime of unlimited", "keeper: wants a lifetime of unlimited"]
+no(split, "task slots: needs 11, has 8", *lives)
+no(split, *lives, TASKS=12)
+no(split, "crash records: needs 16, has 15", "send rights for root: needs 3, has 2", "send rights for keeper: needs 3, has 2", *lives,
+   TASKS=12, FONDS=15, GRANTS=2)
+# A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
+no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
+no(asking(("job", "cat", "x", True), ("job", "root", "z", True)), "send rights for job: needs 3, has 2 (3 cat)", GRANTS=2)
+no(asking(("root", "cat", "x", True)), "root never waits")
+# What root carries uses her send rights, not the asker's, and two who wait on each other through her are still stuck.
+def carried(*asks):
+    m = asking(*asks)
+    for ask in m["asks"]: ask["via"] = "root"
+    return m
+no(carried(("job", "cat", "x", True)), "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
+no(carried(("job", "cat", "x", True), ("cat", "job", "y", True)), "circle: job -> cat -> job", GRANTS=6)
+no(carried(("job", "cat", "x", True), ("cat", "job", "y", False, "lost")), GRANTS=6)
+no(carried(("job", "root", "x", True)), 'via can only be "root", between two others')
+# An app that reads in mid-life would wait on files. If files then needs her, both are stuck.
+stuck = copy.deepcopy(split)
+stuck["asks"] += [dict(zip(("from", "to", "for", "waits", "via"), ask)) for ask in
+                  [("foreground", "files", "more bytes", True, "root"), ("files", "foreground", "which ones?", True, "root")]]
+no(stuck, *lives, "circle: foreground -> files -> foreground", TASKS=12)
+m = carried(("job", "cat", "x", True)); m["asks"][0]["via"] = "foreground"
+no(m, 'via can only be "root"')
+
+# Waiting in a circle, directly or the long way round. Notes may go round.
+no(asking(("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")
+no(asking(("cat", "cat", "x", True)), "circle: cat -> cat")
+no(asking(("foreground", "cat", "w", True), ("cat", "job", "x", True), ("job", "cat", "y", True)), "circle: cat -> job -> cat")
+no(asking(("cat", "job", "x", True), ("job", "cat", "y", False, "lost")))
+no(asking(("foreground", "cat", "w", True), ("foreground", "job", "x", True), ("cat", "job", "y", True)), GRANTS=6)
+
+# Mistakes in the file.
+no(but(role__cat__quantom=1), "cat: needs count, lifetime and quantum")
+no(but(role__cat__count=True), "cat: count is how many")
+no(but(role__cat__lifetime="unlimited"), "cat: an unlimited life needs a quantum", "cat: wants a lifetime of unlimited")
+no(but(role__cat__quantum=10), "quantum: the runtime has one for everybody")
+no(but(role__root__count=2), "root: there is exactly one")
+no(but(role__root__count=True), "root: there is exactly one")
+def turns(n): return but(**{f"role__{who}__quantum": n for who in ("cat", "job", "foreground")})
+no(turns(2**31-1))
+no(turns(2**31), *(f"{who}: quantum is a whole number" for who in ("cat", "job", "foreground")))
+no(but(keep_report=8), "keep_report: not a field I know")
+no(asking(("cat", "dog", "x", True)), "nobody here is called dog")
+no(asking(("cat", "job", "x", False)), "a note also needs if_full")
+no(asking(("cat", "job", "x", True, "lost")), "needs from, to, for and waits")
+no(asking(("cat", "root", "x", False, "lost")), "root has no mailbox")
+no(asking(("cat", "job", False, True)), "from, to and for are words")
+no(asking(("cat", "job", " ", True)), "from, to and for are words")
+no(asking((["cat"], "job", "x", True)), "from, to and for are words")
+for asks in {}, ["abc"], "abc": no(but(asks=asks), "asks: needs an [[asks]] table")
+for role in [], {"root": 1}, "abc": no(but(role=role), "role: needs a [role.NAME] table")
+print("PASS manifest")

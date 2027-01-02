@@ -19,8 +19,16 @@ from hypothesis import HealthCheck, example, given, settings, strategies as st
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 
-LIFE, STACK, FRAMES, KEPT, JOBS = 4096, 32, 8, 8, 3
+from manifest import check, limits, load
+SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity.toml"))
+if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity.toml: "+"; ".join(bad))
 CATS = ["mochi", "tofu", "miso"]
+# These evenings know three cats by name and one program in front. They can't vouch for more.
+declared = {name: role["count"] for name, role in SYSTEM["role"].items()}
+JOBS = declared.get("job", 0)
+played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
+if declared != played: sys.exit(f"MEOW/curiosity.toml declares {declared}, but these evenings play {played}")
+LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], SYSTEM["keep_reports"], 32, 8
 LAST = "curiosity> "
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
 SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
@@ -88,7 +96,8 @@ class Shell:
     def fell(self, name, how):
         self.faults += 1; self.seen["crash report"] += 1
         self.seen["old report let go"] += len(self.reports) == KEPT
-        self.reports = (self.reports+[(self.faults, name, how)])[-KEPT:]
+        self.reports.append((self.faults, name, how))
+        if len(self.reports) > KEPT: self.reports.pop(0)
         self.put(f"{name} crashed! {how}\neveryone else is fine. crash report {self.faults}\n")
     def wake(self, cat):
         self.lives += 1; cat.life = Worker(self.shell, "90", cat.number)
@@ -260,6 +269,11 @@ def main(kitchen, masm, meow, failure=None):
         @example([(0, "start mochi", 1, None, None), (0, "pet mochi", 582, None, None), (3, "pet mochi", 1, None, None)])
         # More typing than the keyboard holds.
         @example([(0, "spawn counter", 590, None, None)]*8)
+        # A full house: every report kept, every cat and job alive, and one more in front. Typed
+        # in no time at all, so nobody has had a turn and left.
+        @example([*[(0, "start mochi", 1, None, None), (0, "crash mochi", 1, None, None)]*KEPT,
+                  *((0, f"start {cat}", 1, None, None) for cat in CATS), (0, "spawn counter", JOBS, None, None),
+                  (0, "run hello", 1, None, None), (0, "ps", 1, None, None)])
         # Nobody types for 100 minutes: fifteen lives wear out, and no old record may be left over.
         @example([*((0, f"start {cat}", 1, None, None) for cat in CATS), (6000, "pet mochi", 1, None, None)])
         def the_screen_says_what_the_model_says(steps):
