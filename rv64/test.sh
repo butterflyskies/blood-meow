@@ -152,7 +152,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused call must fail during decode, before the first say.
-for call in sys15 sys22 sys46; do
+for call in sys15 sys22 sys47; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0

@@ -11,6 +11,7 @@ word resolve(word label) { return label; }
 void event(word kind, word pid) { (void)kind; (void)pid; }
 void clock_mode(void) {}
 void kitchen_idle(word deadline) { assert(deadline>mtime); woke=deadline; }
+word kitchen_waited;
 word kitchen_now(void) { return mtime; }
 word kitchen_wait(word deadline) { (void)deadline; panic(); }
 word key(void) { panic(); }

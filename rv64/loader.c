@@ -65,8 +65,8 @@ static void finish(struct image *im) {
     part=0;
     struct instruction *ins=&im->code[im->count];
     unsigned k=ins->opcode;
-    // Workload sys0..14, 16..21 and 32..45.
-    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>76));
+    // Workload sys0..14, 16..21 and 32..46.
+    int unsupported=k==46 || (k>52 && (k<IMAGE_COUNT || k>77));
 #ifdef USER_SLICES
     if (k==31+240) unsupported=0;
 #endif
@@ -272,7 +272,14 @@ void julia(const void *dtb) {
             break;
         default:
             op(ins->opcode,a,ins->line);
-            if (kitchen_waited) { kitchen_waited=0; fuel=FUEL; }
+            if (kitchen_waited) {
+                kitchen_waited=0;
+                fuel=FUEL;
+#if MEOW_TEST_TURNS
+                extern word test_turns;
+                test_turns=0;
+#endif
+            }
             break;
         }
     }

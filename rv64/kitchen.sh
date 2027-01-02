@@ -8,6 +8,7 @@ if [ "${MEOW_DISK:-0}" = 1 ]; then
     set -- -DMEOW_DISK rv64/disk/driver.c
 fi
 clang -DMEOW_TEST_KEYWAIT="${MEOW_TEST_KEYWAIT:-0}" -DMEOW_TEST_TURNS="${MEOW_TEST_TURNS:-0}" \
+    -DMEOW_TEST_REST_MISS="${MEOW_TEST_REST_MISS:-0}" -DMEOW_TEST_REST_MISSES="${MEOW_TEST_REST_MISSES:-2}" \
     --target=riscv64-unknown-elf -march=rv64im_zicsr -mabi=lp64 -mcmodel=medany \
     -DUSER_APPS -Os -ffreestanding -fno-jump-tables -fno-stack-protector \
     -Wall -Wextra -Werror -nostdlib -T rv64/link.ld -T rv64/protection/user.ld \

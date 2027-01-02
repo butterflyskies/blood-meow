@@ -83,6 +83,7 @@ Read a returned status first; it tells you what else to pop.</p>
 <a href="#sys9">sys9 ticks</a>
 <a href="#sys11">sys11 after</a>
 <a href="#sys10">sys10 idle</a>
+<a href="#sys46">sys46 rest</a>
 <a href="#sys4">sys4 wait_key</a>
 <strong>Scheduling trace</strong>
 <a href="#sys5">sys5 record_enqueue</a>
@@ -321,6 +322,11 @@ ret</pre>
 <h3><a href="#sys10">sys10 · idle</a> <small>Root · clock</small></h3>
 <p><code>deadline → —</code></p>
 <p>Wait until the absolute tick, not for a duration. Only a future deadline under half a wrap away waits, by <a href="#sys11">after</a>. Otherwise return immediately. A negative deadline faults.</p>
+</article>
+<article id="sys46">
+<h3><a href="#sys46">sys46 · rest</a> <small>Root · clock · RV64</small></h3>
+<p><code>deadline → 1 or 0</code></p>
+<p>Wait as <a href="#sys10">idle</a> does, then say whether the wait refilled the shared instruction budget: 1 if the hart slept with no wake-up already pending, 0 if the deadline was not ahead, had passed by the time the kitchen looked, or its timer was already due. Root rests again on 0 before it gives another turn.</p>
 </article>
 <article id="sys4">
 <h3><a href="#sys4">sys4 · wait_key</a> <small>Root · clock</small></h3>

@@ -38,13 +38,13 @@ def pack(*, files=None, app=None, grant=True, built="built"):
                     "--needs", "MEOW/curiosity-split.toml"], check=True)
 
 
-def boot(name, image, answer, *, turns=None, full=False, **packing):
+def boot(name, image, answer, *, turns=None, full=False, kitchen="kitchen.bin", **packing):
     """turns: (command, what it prints) in order; by default one `run memories`."""
     turns = turns or [(b"run memories", answer)]
     pack(**packing)
     args = ["qemu-system-riscv64", "-machine", "virt", "-smp", "1", "-m", "128M", "-bios", "none",
             "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none",
-            "-kernel", "kitchen.bin", "-initrd", "boot", "-global", "virtio-mmio.force-legacy=false"]
+            "-kernel", kitchen, "-initrd", "boot", "-global", "virtio-mmio.force-legacy=false"]
     if image is not None:
         (work / "test.img").write_bytes(image)
         args += ["-drive", "file=test.img,format=raw,if=none,id=hd0", "-device", "virtio-blk-device,drive=hd0"]
@@ -57,15 +57,14 @@ def boot(name, image, answer, *, turns=None, full=False, **packing):
         raise SystemExit(f"{name}: expected {expected!r}, got {out!r}")
     if image is not None and (work / "test.img").read_bytes() != image:
         raise SystemExit(f"{name}: the disk changed")
-    # The kitchen counts the children root really entered between two of its
-    # rests, the file server and the app's give included. Whether a rest
-    # refilled is #134's question; this is root's own count.
+    # The kitchen counts the children root really entered between two refills
+    # of its share, the file server and the app's give included (#134).
     # full: a run long enough that root must reach 64 and rest, so a dead
     # counter (always 0) or a rest taken early can't pass (Ari).
     peak = re.search(rb"^@turns:(\d+)$", out, re.M)
     peak = peak and int(peak[1])
     if not peak or peak > 64 or (full and peak != 64):
-        raise SystemExit(f"{name}: root gave at most {peak} turns between two rests, "
+        raise SystemExit(f"{name}: root gave at most {peak} turns between two refills, "
                          f"{'not exactly 64' if full else 'outside 1 to 64'}")
     print(f"PASS split: {name}")
 
@@ -157,3 +156,29 @@ with TemporaryDirectory() as tmp:
     boot("server dies mid-lookup, report retired", at(1, note),
          b"files crashed! files:line 18 (fail): boom\neveryone else is fine.\nmemories: service unavailable\n",
          files=dies, app=told, built="retired")
+
+    # #134: a rest that refills nothing. Each kitchen makes root's first two
+    # rests miss at one of the three places a real one can: the deadline not
+    # ahead, passed by the time the kitchen looks, or its timer already due.
+    # Root must rest again, and still give no more than 64 turns between refills.
+    for site, how in ((1, "deadline not ahead"), (2, "deadline passed"), (3, "timer already due")):
+        subprocess.run(["sh", "rv64/kitchen.sh", work / f"miss{site}.bin"],
+                       env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": str(site)}, check=True)
+        boot(f"two rests miss, {how}", at(1, note), None, full=True, kitchen=f"miss{site}.bin",
+             turns=[(b"run memories", note)] * 40)
+    # Every rest misses: root never refills, so it runs out of its share with
+    # no 65th turn given, rather than going on without waiting.
+    subprocess.run(["sh", "rv64/kitchen.sh", work / "never.bin"],
+                   env={**env, "MEOW_TEST_TURNS": "1", "MEOW_TEST_REST_MISS": "3", "MEOW_TEST_REST_MISSES": "-1"},
+                   check=True)
+    pack()
+    (work / "test.img").write_bytes(at(1, note))
+    out = subprocess.run(["qemu-system-riscv64", "-machine", "virt", "-smp", "1", "-m", "128M", "-bios", "none",
+                          "-display", "none", "-monitor", "none", "-serial", "stdio", "-nic", "none",
+                          "-kernel", "never.bin", "-initrd", "boot", "-global", "virtio-mmio.force-legacy=false",
+                          "-drive", "file=test.img,format=raw,if=none,id=hd0", "-device", "virtio-blk-device,drive=hd0"],
+                         cwd=work, input=b"run memories\n" * 40 + b"quit\n", capture_output=True, timeout=60).stdout
+    # The panic can land mid-line, as root stops wherever its share ran out.
+    if b"!\n@turns:64\n@fond:runtime\n" not in out or b"goodnight" in out:
+        raise SystemExit(f"every rest misses: expected root to run out at 64 turns, got {out[-300:]!r}")
+    print("PASS split: every rest misses, root runs out at 64")

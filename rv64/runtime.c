@@ -6,6 +6,7 @@
 _Static_assert(sizeof(word) == 8, "RV64 required");
 extern void event(word kind, word pid);
 extern void clock_mode(void), kitchen_idle(word deadline);
+extern word kitchen_waited;
 extern word kitchen_now(void);
 extern void uart(word byte);
 extern word key(void), kitchen_wait(word deadline);
@@ -66,10 +67,23 @@ static Frame globals;
 // yet released. Each live child holds one reserved crash record (see admit).
 static word current, children, live;
 #if MEOW_TEST_TURNS
-// Tests only: the most children root entered between two of its rests
-// (`idle`, sys10, opcode 41), whether or not the kitchen refilled at the
-// rest. Root promises 64.
+// Tests only: the most children root entered between two refills of its
+// share, which the loader marks by zeroing test_turns. Root promises 64.
 word test_turns, test_peak;
+#endif
+#ifndef MEOW_TEST_REST_MISS
+#define MEOW_TEST_REST_MISS 0
+#endif
+#ifndef MEOW_TEST_REST_MISSES
+#define MEOW_TEST_REST_MISSES 2
+#endif
+#if MEOW_TEST_REST_MISS
+// Tests only: the first MEOW_TEST_REST_MISSES rests (all of them if -1) miss
+// their refill at one of the three places a real one can: 1 the deadline is
+// not ahead here, 2 it has passed when kitchen_idle looks, 3 the timer is
+// already due when the board reads mip (board.c, test_rest_due).
+static word test_rest_missed;
+word test_rest_due;
 #endif
 // Keyboard focus (sys44): the root, or one isolated life, named by slot and
 // generation so a new life in the slot never inherits it.
@@ -542,14 +556,33 @@ void op(word opcode, word arg, word line) {
         push(ahead && ahead<SERIAL_HALF ? kitchen_wait(now+ahead) : key());
         return;
     }
+    if (opcode==77) {
+        // sys46 rest: idle as sys10 does, then 1 if the wait refilled the
+        // share, 0 if it didn't (a deadline not ahead, already passed, or a
+        // timer already due): root tries again before it gives another turn.
+        if (!timed) trip("clock mode is off");
+        if (current) trip("only the root may rest");
+        word now=kitchen_now();
+        word ahead=serial(small(pop())-serial(now));
+#if MEOW_TEST_REST_MISS
+        int miss=MEOW_TEST_REST_MISSES<0 || test_rest_missed<MEOW_TEST_REST_MISSES;
+        if (miss) ++test_rest_missed;
+        if (miss && MEOW_TEST_REST_MISS==1) ahead=0;
+        if (miss && MEOW_TEST_REST_MISS==2 && ahead && ahead<SERIAL_HALF) { kitchen_idle(kitchen_now()); ahead=0; }
+        test_rest_due=miss && MEOW_TEST_REST_MISS==3;
+#endif
+        if (ahead && ahead<SERIAL_HALF) kitchen_idle(now+ahead);
+#if MEOW_TEST_REST_MISS
+        test_rest_due=0;
+#endif
+        push(kitchen_waited ? 1 : 0);
+        return;
+    }
     if (opcode>=40 && opcode<=44) {
         if (!timed) trip("clock mode is off");
         if (opcode==40) push(serial(kitchen_now()));
         else if (opcode==41) {
             if (current) trip("only the root may idle");
-#if MEOW_TEST_TURNS
-            test_turns=0;
-#endif
             word now=kitchen_now();
             word ahead=serial(small(pop())-serial(now));
             if (ahead && ahead<SERIAL_HALF) kitchen_idle(now+ahead);

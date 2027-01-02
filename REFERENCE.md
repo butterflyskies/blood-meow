@@ -371,11 +371,11 @@ queue, as do jobs, which never get the keyboard.
 wait, when the hart sleeps. Keys typed ahead or a long app in front could
 keep root from ever sleeping, so root counts every turn it gives the shell,
 an app in front (a `give` included), a job, a cat or, in the disk build, the
-file server during a lookup. At 64 since it last idled, it asks to idle for
-a tenth of a millisecond and then reads what was
-typed. Only an actual wait refills the share: if that idle's deadline has
-already passed, or its timer is already due, nothing is refilled, and root
-still starts its count again (#134). A cut at a child's quantum (status 3) is a turn like any other, never
+file server during a lookup. At 64 since its share was last refilled, it
+rests (`sys46`) for a tenth of a millisecond and then reads what was
+typed. Only an actual wait refills the share: if the rest's deadline has
+already passed, or its timer is already due, `sys46` answers 0 and root rests
+again, so no 65th turn comes before a refill (#134). A cut at a child's quantum (status 3) is a turn like any other, never
 a fault: root resumes her where she was cut.
 
 **Watchdog.** From the moment a key lands in an empty queue until her next
@@ -610,7 +610,7 @@ sh rv64/boot.sh out/kitchen.bin out/stock.meow
   4096 instructions and 4096 decoded text bytes per image, including terminators, signed
   32-bit numbers, integer truth and equality, explicit ret. The root and
   ordinary fibers share 1,000,000 instructions between waits. The budget is
-  full again after a `sys4` or `sys10` that reached WFI with no enabled
+  full again after a `sys4`, `sys10` or `sys46` that reached WFI with no enabled
   wake-up pending just before it. A deadline already past, or a key already
   queued, gives nothing back.
   The fixed pools and trusted-input constraints above still apply.
@@ -659,6 +659,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys8 | — | Root opts into clock mode once, before events and other clock calls |
 | sys9 | → ticks | Read hart 0's monotonic mtime, mod 2^30 |
 | sys10 | deadline → | Root idles until this tick, at most 2^29-1 ahead; now and past deadlines return immediately |
+| sys46 | deadline → 1 or 0 | `rest`: idle as `sys10`, then 1 if that wait refilled the shared budget, 0 if it didn't (deadline not ahead, already passed, or timer already due) (RV64 root, clock mode) |
 | sys11 | x y → bit | 1 when y is after x, across the wrap |
 | sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
 | sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys). On RV64 an isolated worker gets a key only while her life holds the focus (`sys44`); otherwise -1, and nothing is taken |

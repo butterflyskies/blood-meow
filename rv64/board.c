@@ -51,6 +51,12 @@ static void out(const char *s) { while (*s) uart((unsigned char)*s++); }
 _Noreturn void panic(void) {
     if (panicking++) stop(0x13333); // a fault while writing the fond
     uart('!'); uart('\n');
+#if MEOW_TEST_TURNS
+    {
+        extern word test_peak;
+        out("@turns:"); decimal(test_peak); uart('\n');
+    }
+#endif
     if (trapped) {
         out("@fond:trap:"); decimal(trap_cause);
         uart(':'); decimal(trap_epc);
@@ -145,6 +151,15 @@ static void sleep_until(word deadline, word enabled) {
     if (enabled & MEIE) out("@keywait\n");
 #endif
     word due;
+#if MEOW_TEST_REST_MISS
+    // Tests only: a rest forced to find its timer already due. Passing the
+    // deadline isn't enough under QEMU, which may raise MTIP a little later,
+    // so wait until mip itself shows it.
+    extern word test_rest_due;
+    if (test_rest_due)
+        do __asm__ volatile (".option push\n.option arch,+zicsr\ncsrr %0, mip\n.option pop" : "=r"(due) :: "memory");
+        while (!(due & enabled));
+#endif
     __asm__ volatile (".option push\n.option arch,+zicsr\nfence iorw, iorw\ncsrr %0, mip\n.option pop"
                       : "=r"(due) :: "memory");
     if (!(due & enabled)) kitchen_waited = 1;

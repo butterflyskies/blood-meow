@@ -35,6 +35,7 @@
 43	limit	-
 44	focus	-
 45	give_back	-
+46	rest	-
 224	sectors	-
 225	scratch_get	-
 226	scratch_put	-
