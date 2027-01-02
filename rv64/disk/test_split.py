@@ -128,7 +128,7 @@ with TemporaryDirectory() as tmp:
     # The app must ask once, for exactly n.
     greedy = recipe("greedy", "drop\nnum 512\nyield_value\nsize\nsay\nret\n")
     # 40 in a row: she crosses 391 and fails after launch each time.
-    boot("asks for more than n, 40 times", at(1, note), None, app=greedy,
+    boot("asks for more than n, 40 times", at(1, note), None, app=greedy, full=True,
          turns=[(b"run memories", b"memories: transfer failed\n")] * 40)
     twice = recipe("twice", "drop\ndup\nyield_value\ndrop\nyield_value\nret\n")
     boot("asks twice", at(1, note), b"memories: transfer failed\n", app=twice)
