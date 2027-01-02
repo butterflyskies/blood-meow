@@ -44,6 +44,9 @@ if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared},
 # for one request. So nobody here is ever cut.
 if (SYSTEM["role"]["shell"]["lifetime"], SYSTEM["role"]["shell"]["quantum"]) != ("unlimited", 4096):
     sys.exit("MEOW/curiosity-split.toml gives the shell limits of her own, and these evenings model only the stock ones")
+# The keeper too (Syne): a smaller quantum would cut her, and these evenings model no cuts.
+if (SYSTEM["role"]["keeper"]["lifetime"], SYSTEM["role"]["keeper"]["quantum"]) != ("unlimited", 4096):
+    sys.exit("MEOW/curiosity-split.toml gives the keeper limits of her own, and these evenings model only the stock ones")
 for name in "cat", "job", "foreground":
     life, quantum = (SYSTEM["role"][name][key] for key in ("lifetime", "quantum"))
     if life != limits()["WORKER_FUEL"] or 0 < quantum < life:

@@ -189,8 +189,27 @@ jump 124
 label 123
 global 1
 call 345
+# A keeper started here, once there is room again, runs to her first sleep at
+# once, as one started inside serve does: otherwise the next request she gets,
+# a relayed shell command, would be taken as her first resume (Syne).
+global 7
+num 7
+get
+num 1
+eq
+unless 386
 global 7
 call 345
+global 7
+num 7
+get
+unless 387
+jump 386
+label 387
+num 0
+call 260
+drop
+label 386
 num 1
 call 196
 num 2
@@ -1925,7 +1944,7 @@ ret
 # key waiting: her turns count from each owed second she gives out.
 # keeper.masm lists her requests.
 # Locals: 0 the value she goes on with, 1 status, 4 1 once a life of hers has
-# ended, 5 and 6 cat and op, 7 the cat, 8 awake.
+# ended, 5 and 6 cat and op, 7 the cat, 3 awake.
 label 260
 store 0
 num 0

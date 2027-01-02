@@ -201,7 +201,7 @@ class Kitchen:
 
     def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n", env=None, nap=None, keeper=None):
         """-> (what the screen says, root's instructions), or None if it never ends. The archive is
-        root, the shell, hello, nap, thief (a job that reads keys), alleycat, the one program
+        root, the shell, the keeper, hello, nap, thief (a job that reads keys), alleycat, the one program
         the manifest gives the keyboard, and short, a program in front without it: those two
         are whatever the test needs."""
         name = f"boot{len(os.listdir(self.work))}"
@@ -656,6 +656,14 @@ def main(kitchen, meow):
               "keeper crashed!" in screen and "no room" not in screen and screen.count("wakes up") == 3
               and "curiosity> start mochi\nalready awake\n" in screen and "curiosity> pet tofu\ntofu: prrr\n" in screen
               and "curiosity> ps\nmiso is napping\ntofu is napping\nmochi is napping\njob 1, nap\njob 2, nap\njob 3, nap\n" in screen, screen)
+        # Syne: with one slot held back there's no room for her, so she comes back a second after a
+        # job frees one. She runs to her first sleep then, so the first pat after is a pat, not the
+        # value her start was waiting for.
+        screen, _ = k.boot(SHELL, b"start miso\nstart tofu\nstart mochi\n" + b"spawn nap\n" * 3 + b"crash keeper\nkill 3\n\0pet tofu\ncats\nquit\n",
+                           root=parked(23, 1))
+        check("no room for a new keeper, then room: she comes back, and the first pat after is a pat",
+              "no room to restart keeper\n" in screen and "curiosity> pet tofu\ntofu: prrr\n" in screen
+              and "fast asleep" not in screen, screen)
         # Syne: the keeper dies after root has posted a pat and given the cat her turn to read it,
         # before the shell has her answer. Root says each post. The cat gets exactly one pat, the
         # shell gets an answer, and the next keeper pats her again.
