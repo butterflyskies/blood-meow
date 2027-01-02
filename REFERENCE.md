@@ -499,10 +499,11 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys34 | index integer → handle or 0 | Start an isolated worker at the first instruction; absent images and index 0 return 0 (RV64 root only) |
 | sys35 | text index → byte or 0 | The byte at that index, counted from 0, or 0 at or past the end (RV64) |
 | sys36 | fiber → 1 or 0 | End a suspended child. Nothing in her runs again, and her slot is free. 0 if that life is already over. It logs nothing: announce a bound PID with `sys6` first (RV64 root only) |
-| sys37 | n → | Give each isolated worker at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
+| sys37 | n → | Give each isolated worker without her own `sys43` slice at most n instructions per turn, or 0 for no limit, the default (RV64 root only) |
 | sys40 | n → bytes | `bytes`: a zeroed byte buffer of 1..1024 bytes (hosted and RV64; RV64 keeps 4 per pool) |
 | sys41 | fiber bytes offset len → status, or -2 | `give`: copy a span into a new buffer in a waiting isolated worker's pool and resume her with it, as `sys21`; -2 on refusal (RV64 root only) |
 | sys42 | index → 0, -1, or grant 1 | `image_grant`: 0 if the image takes no file (or is absent), -1 for a file app with no grant, else its padded 8.3 grant as text under a 1 (RV64; like `sys33`, any task may ask; a native image has no archive and gets 0). See rv64/disk/README.md |
+| sys43 | fiber quantum lifetime → 1 or 0 | `limit`: set one isolated worker's limits before her first turn; see Limits per life (RV64 root only) |
 | sys230 / sys231 | bytes sector → 1 or 0 | Read a sector into / write it from a 512-byte buffer; any other size returns 0 (opt-in `MEOW_DISK` kitchen, root only; see rv64/disk) |
 
 **Words through a turn (RV64).** `yield` and `resume` keep their meaning.
@@ -527,7 +528,8 @@ the next call. After **2** she is waiting for a value: use `sys21` or
 who napped with a plain `yield` faults itself, and a root fault ends the
 boot.
 
-**Slices (RV64).** After `n sys37`, an isolated worker's turn ends once she
+**Slices (RV64).** After `n sys37`, an isolated worker without a slice of
+her own from `sys43` ends her turn once she
 has run n instructions, even if she never yields. The cut comes before her
 next instruction starts, and the parent's `resume`, `sys21` or `give`
 returns **3**.
@@ -540,6 +542,18 @@ returns -2 and changes nothing. Each turn starts a fresh slice,
 and fuel still limits her whole life. The root and ordinary fibers are
 never cut off. This is preemption by instruction count in the runtime, not
 by a hardware timer.
+
+**Limits per life (RV64).** `fiber quantum lifetime limit` (`sys43`) sets
+one isolated worker's limits before her first turn, in place of `sys37` and
+the 4096 instructions of fuel. `lifetime` is instructions for her whole
+life, or 0 for no end. `quantum` is instructions per turn, 0 for no cut even
+when `sys37` has set one, or -1 for whatever `sys37` says at each turn. It
+answers 1, or 0 with nothing changed when the handle is of an earlier life,
+she is not an isolated worker, she has had a turn, the lifetime is below 0,
+the quantum is below -1, or the lifetime is 0 without a quantum of her own
+above 0: an endless life must always be cut. A child calling it faults. The
+limits belong to that life, so the next life in her slot starts with the
+defaults. See [the test](tests/limits.masm).
 
 `rv64/talk_lives.py` holds random conversations between the root and up to
 eight cats on the host build of the kitchen, and checks every line against a
@@ -680,8 +694,9 @@ in a Fond are evidence, not a way to recover an old collection.
 Ordinary `fiber` still shares objects and globals. A root that passes a
 handle as the initial value to `sys2` faults at admission.
 
-**Worker fuel (RV64).** Each `sys2` worker gets 4096 MEOW instructions
-for its whole life, not per resume. Both the kitchen and the native image
+**Worker fuel (RV64).** By default each `sys2` worker gets 4096 MEOW
+instructions for its whole life, not per resume; root can give her a
+different lifetime with `sys43` before her first turn. Both the kitchen and the native image
 charge one before each instruction, including labels and jumps. Instruction
 4097 faults with `worker out of fuel` before taking effect. Its line and
 opcode appear in the diagnostic. The parent can restart the worker with

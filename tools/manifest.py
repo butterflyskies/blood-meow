@@ -14,8 +14,11 @@ RUNTIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64",
 
 def limits(path=RUNTIME):
     source = open(path).read()
-    return {name: int(re.search(rf"\b{name}=(\d+)", source)[1])
-            for name in ("TASKS", "FONDS", "GRANTS", "WORKER_FUEL")}
+    found = {name: int(re.search(rf"\b{name}=(\d+)", source)[1])
+             for name in ("TASKS", "FONDS", "GRANTS", "WORKER_FUEL")}
+    # Without sys43 every life gets WORKER_FUEL and the one global quantum.
+    found["PER_LIFE"] = bool(re.search(r"\bLIMIT=\d+", source))
+    return found
 
 # MEOW numbers are signed 32-bit, and True == 1 in Python but not here.
 def whole(n): return type(n) is int and 0 <= n < 2**31
@@ -100,9 +103,9 @@ def check(m, limit):
     for name, role in children.items():
         if role["lifetime"] == "unlimited" and not role["quantum"]:
             bad.append(f"{name}: an unlimited life needs a quantum, or one turn can last forever")
-        if role["lifetime"] != limit["WORKER_FUEL"]:
+        if not limit.get("PER_LIFE") and role["lifetime"] != limit["WORKER_FUEL"]:
             bad.append(f"{name}: wants a lifetime of {role['lifetime']}; the runtime gives every life {limit['WORKER_FUEL']}")
-    if len({role["quantum"] for role in children.values()}) > 1:
+    if not limit.get("PER_LIFE") and len({role["quantum"] for role in children.values()}) > 1:
         bad.append("quantum: the runtime has one for everybody, and these differ")
     if ring := circle(asks): bad.append("waiting in a circle: "+" -> ".join(ring))
     return bad, used

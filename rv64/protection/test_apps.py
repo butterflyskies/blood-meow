@@ -115,3 +115,34 @@ with TemporaryDirectory() as tmp:
                  "label 3\nnum 99\nnum 42\nsay\nsay\nret\n"),
     })
     run(work, b"", b"3\n42\n3\n-1\nfuel:line 12 (say): worker out of fuel\n", 2)
+
+    # sys43 on the same path: an endless life with her own quantum of 50
+    # outlives 4096 instructions in U mode (3000 * 6 + 5), cut every 50.
+    pack(work, [], {
+        "root": ("num 1\nnum 3000\nlaunch\nsave 1\nglobal 1\nnum 50\nnum 0\nlimit\nsay\n"
+                 "num 0\nsave 2\nlabel 1\nglobal 1\nresume\ndup\nnum 3\neq\nunless 2\n"
+                 "drop\nglobal 2\nnum 1\nadd\nsave 2\njump 1\nlabel 2\nsay\nglobal 2\nsay\nret\n"),
+        "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
+    })
+    run(work, b"", b"1\n0\n0\n360\n", 362)
+
+    # A large quantum is still one turn: 18,000,005 instructions under a
+    # quantum of 20,000,000 finish without a cut and without the watchdog.
+    # U entries run at most 4096 instructions each, so 4,395 of them plus say.
+    pack(work, [], {
+        "root": ("num 1\nnum 3000000\nlaunch\nsave 1\nglobal 1\nnum 20000000\nnum 0\nlimit\nsay\n"
+                 "num 0\nsave 2\nlabel 1\nglobal 1\nresume\ndup\nnum 3\neq\nunless 2\n"
+                 "drop\nglobal 2\nnum 1\nadd\nsave 2\njump 1\nlabel 2\nsay\nglobal 2\nsay\nret\n"),
+        "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
+    })
+    run(work, b"", b"1\n0\n0\n0\n", 4396)
+
+    # Quantum 0 with a long finite life: the same batches, and root still sees
+    # one turn with no cut, because a batch boundary is not a yield.
+    pack(work, [], {
+        "root": ("num 1\nnum 3000000\nlaunch\nsave 1\nglobal 1\nnum 0\nnum 20000000\nlimit\nsay\n"
+                 "num 0\nsave 2\nlabel 1\nglobal 1\nresume\ndup\nnum 3\neq\nunless 2\n"
+                 "drop\nglobal 2\nnum 1\nadd\nsave 2\njump 1\nlabel 2\nsay\nglobal 2\nsay\nret\n"),
+        "endless": ("label 1\nnum 1\nsub\ndup\nunless 2\njump 1\nlabel 2\nsay\nret\n"),
+    })
+    run(work, b"", b"1\n0\n0\n0\n", 4396)

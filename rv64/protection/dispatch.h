@@ -13,6 +13,7 @@ _Static_assert(sizeof window.state.stack==sizeof tasks[0].stack &&
 // Keep machine addresses (including text and diagnostic pointers) out of U.
 // A token indexes a value this task actually held at the start of this turn.
 #define TOKEN (1UL<<63)
+#define APP_BATCH 4096 // most MEOW instructions per U entry, whatever her slice
 static word refs[STACK+SLOTS], nrefs;
 static word encode_value(word v) {
     if (v+0x80000000UL<=0xffffffffUL) return v;
@@ -29,8 +30,12 @@ word app_dispatch(word *pc, const struct instruction *page, word base, word limi
     Task *t=task();
     if (!current || !t->isolated || !t->image) panic();
     Frame *f=&t->frames[t->fp];
-    word budget=t->fuel;
-    if (quantum && t->left<budget) budget=t->left;
+    // An endless life always has a quantum of her own (sys43).
+    word budget=t->endless ? t->left : t->fuel;
+    if (slice_of(t) && t->left<budget) budget=t->left;
+    // One U batch stays well inside the watchdog; a batch that ends on its
+    // budget returns APP_BOUNDARY and the loader simply enters again.
+    if (budget>APP_BATCH) budget=APP_BATCH;
     // begin_instruction owns the ordering of slice cuts and fuel faults.
     if (!budget) {
         begin_instruction(kitchen_line,kitchen_op,0,*pc);
@@ -75,8 +80,8 @@ word app_dispatch(word *pc, const struct instruction *page, word base, word limi
         if (s->valid & (1UL<<i)) f->slot[i]=decode_value(s->slot[i]);
     t->sp=s->sp;
     f->valid=s->valid;
-    t->fuel-=s->done;
-    if (quantum) t->left-=s->done;
+    if (!t->endless) t->fuel-=s->done;
+    if (slice_of(t)) t->left-=s->done;
     *pc=s->pc;
     return why;
 }

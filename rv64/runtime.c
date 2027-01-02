@@ -17,7 +17,7 @@ enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=12, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
 enum { FONDS=16, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
-enum { BYTE=66, END_LIFE=67, SLICE=68 }; // sys35, sys36, sys37
+enum { BYTE=66, END_LIFE=67, SLICE=68, LIMIT=74 }; // sys35, sys36, sys37, sys43
 enum { EMIT=69, LT=70 }; // sys38, sys39
 enum { POST=47, TAKE=48, ENDPOINT=49, GRANT=50 }; // sys16 ... sys19
 enum { GRANTS=4 }; // send rights per life, at indexes 1 to 4
@@ -41,7 +41,8 @@ typedef struct { word back, valid, slot[SLOTS]; } Frame;
 typedef struct {
     word dest, sp, fp, parent, pid, active, closed, resumed_at, generation, isolated, in_use;
     const char *image; // immutable boot name, null for same-image tasks
-    word fuel;
+    word fuel, endless; // instructions left in this life; endless lives never run out
+    word own_slice, slice; // set by sys43: this life's quantum, 0 for none, in place of the global
     word mail, has_mail; // one integer, posted by a holder of a send right to this life
     word grants[GRANTS]; // endpoints this life may post to; 0 is an empty right
     word waits, by_value, yielded_at; // FRESH/PLAIN/VALUED/CUT; this turn came from sys21; sys20's line
@@ -165,6 +166,8 @@ _Noreturn void trip(const char *why) {
 static word quantum;
 // Set just before a cut-off leave, so the parent sees status 3.
 static word preempted;
+// A life's quantum: her own from sys43, or the global one.
+static word slice_of(const Task *t) { return t->own_slice ? t->slice : quantum; }
 
 // Charge M instructions (including services and faults) here. app_dispatch
 // debits completed U instructions in batches, including labels and branches.
@@ -175,7 +178,7 @@ static word preempted;
 // first, before fuel or any effect, so nothing of it has happened yet.
 void begin_instruction(word line, word opcode, word *shared_fuel, word here) {
     Task *t=task();
-    if (quantum && current && t->isolated && !unwinding) {
+    if (current && t->isolated && !unwinding && slice_of(t)) {
         if (!t->left) {
             t->dest=here;
             t->waits=CUT;
@@ -190,7 +193,7 @@ void begin_instruction(word line, word opcode, word *shared_fuel, word here) {
     }
     kitchen_line=line;
     kitchen_op=opcode;
-    if (t->isolated) {
+    if (t->isolated && !t->endless) {
         if (!t->fuel) trip("worker out of fuel");
         --t->fuel;
     }
@@ -415,6 +418,7 @@ static void launch(word isolated, word dest, word value, const char *image) {
     child->image=image;
     child->isolated=isolated;
     child->fuel=isolated ? WORKER_FUEL : 0;
+    child->endless=child->own_slice=child->slice=0;
     child->dest=dest;
     child->stack[child->sp++]=value;
     push(handle_for(slot));
@@ -622,6 +626,26 @@ void op(word opcode, word arg, word line) {
         quantum=n;
         return;
     }
+    // Limits for one isolated life, before her first turn: lifetime 0 is
+    // endless, quantum -1 is the global slice and 0 is none. An endless life
+    // needs a quantum of her own, or one turn could last forever. Anything
+    // else changes nothing and answers 0.
+    if (opcode==LIMIT) {
+        if (current) trip("only the root may set limits");
+        long life=(long)integer(pop()), turn=(long)integer(pop());
+        int finished;
+        word child=inactive_child(pop(),&finished);
+        Task *c=&tasks[child];
+        int ok=!finished && c->isolated && c->waits==FRESH && life>=0 && turn>=-1 && (life || turn>0);
+        if (ok) {
+            c->endless=!life;
+            c->fuel=(word)life;
+            c->own_slice=turn>=0;
+            c->slice=turn>0 ? (word)turn : 0;
+        }
+        push(ok);
+        return;
+    }
     if (opcode==BYTE) {
         word n=integer(pop());
         if (n>>63) trip("invalid object or index");
@@ -754,7 +778,7 @@ static word enter(word next, int valued, word value) {
     t->active=1;
     // A cut-off turn goes on as the same turn: it keeps how it began.
     if (t->waits!=CUT) t->by_value=valued;
-    t->left=quantum;
+    t->left=slice_of(t);
     if (t->pid) event(RESUME,t->pid);
     current=child;
     if (valued) {
