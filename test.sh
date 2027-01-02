@@ -10,6 +10,7 @@ python3 -B tests/cli.py "$work"
 python3 -B tests/grammar.py "$work/meow"
 python3 -B tests/manifest.py
 python3 -B rv64/device_requests.py
+python3 -B rv64/sleeping_cat.py
 sh furth/test.sh "$work/meow"
 python3 -B tests/adopt/test.py "$work/meow" "$work"
 python3 -B tests/queue.py "$work/meow" "$work"
