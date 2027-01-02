@@ -70,7 +70,6 @@ static word current, children, live;
 // Tests only: the most children root entered between two refills of its
 // share, which the loader marks by zeroing test_turns. Root promises 64.
 word test_turns, test_peak;
-word test_rested; // rests that really refilled, printed before a panic
 #endif
 #ifndef MEOW_TEST_REST_MISS
 #define MEOW_TEST_REST_MISS 0
@@ -84,7 +83,7 @@ word test_rested; // rests that really refilled, printed before a panic
 // a real one can: 1 the deadline is not ahead here, 2 it has passed when
 // kitchen_idle looks, 3 the timer is already due when the board reads mip
 // (board.c, test_rest_due). 3 is the first two.
-// -1 misses every rest; -2 every rest after the first that really refilled;
+// -1 misses every rest;
 // -3 the first two, then the one right after the first that really refilled.
 static word test_rest_count, test_rest_refilled;
 word test_rest_due;
@@ -569,8 +568,7 @@ void op(word opcode, word arg, word line) {
         word now=kitchen_now();
         word ahead=serial(small(pop())-serial(now));
 #if MEOW_TEST_REST_MISS
-        int miss=MEOW_TEST_REST_MISSES==-2 ? test_rest_refilled
-            : MEOW_TEST_REST_MISSES==-3 ? test_rest_count<2 || test_rest_refilled==1
+        int miss=MEOW_TEST_REST_MISSES==-3 ? test_rest_count<2 || test_rest_refilled==1
             : MEOW_TEST_REST_MISSES<0 || (test_rest_count<30 && (MEOW_TEST_REST_MISSES>>test_rest_count & 1));
         if (miss && test_rest_refilled==1) test_rest_refilled=2;
         ++test_rest_count;
@@ -582,9 +580,6 @@ void op(word opcode, word arg, word line) {
 #if MEOW_TEST_REST_MISS
         test_rest_due=0;
         if (kitchen_waited && !test_rest_refilled) test_rest_refilled=1;
-#endif
-#if MEOW_TEST_TURNS
-        if (kitchen_waited) ++test_rested;
 #endif
         push(kitchen_waited ? 1 : 0);
         return;
