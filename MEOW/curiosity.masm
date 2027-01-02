@@ -22,24 +22,28 @@
 # in a row cut at her quantum (a request starts that count again), or after 64
 # turns of any kind. While she waits for an app in front, root never resumes
 # her, so no turn counts. A stop, or a turn she ends with a plain yield or a
-# return, is noted in the report list with her generation. A crash is kept like
+# return, is kept as the last note, with her generation. A crash is kept like
 # any other. Either way a new life starts with the same limits, and if she had
 # taken part of a line, root drops the rest of it, up to and including its
 # Enter, so it never runs as a command of its own.
 #
-# Globals: 0 cats, 1 the shell's state, 2 the key queue, 3 [kept report numbers,
-# who they are about, a handle for each job place, the next job ID, the shell's
-# generation, how many job places she may use], 4 last tick, 5 ticks not yet a second, 6 seconds up, 7 lives
-# started.
+# Globals: 0 cats, 1 the shell's state, 2 the console (MEOW/lib/console.masm),
+# 3 [kept report numbers, who they are about, a handle for each job place, the
+# next job ID, the shell's generation, how many job places she may use,
+# children root doesn't count otherwise (the keeper and the file server, still
+# to come), the last note], 4 last tick, 5 ticks not yet a second, 6 seconds
+# up, 7 lives started.
 # The shell's state: 0 her handle, 1 what she waits for (1 a wakeup, 2 a plain
 # resume after a cut, 3 the answer in 14), 2 her line is empty, 3 a key is
-# waiting for her, 4 turns in a row cut since then, 5 turns since then, 6 the
-# last key she took, 7 drop keys up to the next Enter, 8-10 the job in
-# each place, 11-13 its image, 14 her answer, 15 turns root has given the shell or an app
-# in front since it last idled.
+# waiting for her, 4 turns in a row cut since then, 5 turns since then, 6 her
+# lives in a row that ended before she took a key, 7 0 while a shell runs, 1
+# while there is no room to start one, 2 once root has given up on her, 8-10
+# the job in each place, 11-13 its image, 14 her answer, 15 turns root has
+# given any child since it last idled.
 # A kept report is a fault number and who: a cat's number, or 16 + an image.
-# A note has minus the shell's generation, and who 254 (watchdog) or 255
-# (protocol error).
+# The last note is the shell's generation times 256 plus its kind: 252 no room
+# to restart, 253 gave up after 3 early crashes, 254 watchdog, 255 protocol
+# error. 0 is no note yet.
 # Root locals: 0 key, 1 the shell's word, 2 and 3 op and argument, 4 image,
 # 5 handle or cat, 6 seconds before.
 # A cat: [awake, fiber, naps, asked to crash, name, packed name, number]. Her
@@ -556,6 +560,7 @@ jump 157
 label 35
 load 5
 call 89
+unless 158
 global 7
 jump 159
 label 36
@@ -570,9 +575,17 @@ unless 37
 load 5
 num 2
 call 88
+store 0
+load 0
+num 2
+eq
 unless 39
-jump 156
+jump 158
 label 39
+load 0
+unless 55
+jump 156
+label 55
 num 2
 jump 159
 label 37
@@ -1240,6 +1253,8 @@ text "\r           \r"
 show
 num 1
 store 2
+call 250
+drop
 num 15
 call 197
 num 2
@@ -1332,14 +1347,26 @@ ret
 # tenth of a millisecond. Then it reads what was typed, so a shell that only
 # asks still meets the keys she owes root.
 label 234
+call 250
+unless 251
+ticks
+call 206
+label 251
+ret
+
+# rest() -> 1 if root has given 64 turns since it last waited, and now idles a
+# tenth of a millisecond and starts the count again, or 0. Called before every
+# turn root gives, so no more than 64 come between two real waits.
+label 250
 global 1
 num 15
 get
 num 64
 lt
-unless 235
+unless 252
+num 0
 ret
-label 235
+label 252
 ticks
 num 1000
 add
@@ -1347,8 +1374,7 @@ idle
 num 0
 num 15
 call 203
-ticks
-call 206
+num 1
 ret
 
 # state(k) -> the shell's state k
@@ -1540,6 +1566,16 @@ label 85
 store 0
 load 0
 call 238
+# Still mid-turn after every cut she may have: she had her turn, and the next
+# resume goes on where she was.
+dup
+num 3
+eq
+unless 253
+drop
+num 1
+ret
+label 253
 num 1
 eq
 unless 86
@@ -1568,6 +1604,9 @@ retire
 load 0
 call 89
 num 0
+eq
+dup
+add
 ret
 
 # keep(fault text, name): say it, file it, and let the ninth oldest go.
@@ -1634,9 +1673,18 @@ put
 # again, and keeps what happened as her crash. She stays asleep.
 load 0
 call 238
+dup
+num 3
+eq
+unless 254
+drop
+num 1
+ret
+label 254
 num 1
 eq
 unless 237
+num 1
 ret
 label 237
 load 0
@@ -1647,17 +1695,22 @@ load 0
 num 6
 get
 call 84
+num 0
 ret
 
-# cat turn(cat) -> 1 if she got to her next nap, else her resume's status, with
-# the diagnostic under -1. A cut at her quantum isn't a fault: root resumes her
-# again, up to 64 times in one turn, and then counts the turn as had. Each
-# resume counts toward root's idle.
+# cat turn(cat) -> 1 if she got to her next nap, 3 if she is still mid-turn,
+# or her resume's status, with the diagnostic under -1. A cut at her quantum
+# isn't a fault: root resumes her again, so a turn runs to her nap, her crash
+# or her end, and root still waits after every 64 turns. Only a life with no
+# end can run past 4096 cuts: then she is left mid-turn, and the next turn
+# goes on from there.
 label 238
 store 0
-num 64
+num 4096
 store 1
 label 240
+call 250
+drop
 num 15
 call 197
 load 0
@@ -1677,7 +1730,7 @@ load 1
 unless 242
 jump 240
 label 242
-num 1
+num 3
 label 241
 ret
 

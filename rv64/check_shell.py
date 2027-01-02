@@ -138,8 +138,8 @@ def tweak(manifest, role, field, value):
     assert re.search(rf"^{field} = ", stanza, re.M), (role, field)
     changed = re.sub(rf"^{field} = .*$", f"{field} = {value}", stanza, count=1, flags=re.M)
     return manifest.replace(stanza, changed)
-# Root's turns between real waits: 64, and the few more one request can bring (her turn and a cat's).
-PEAK = 66
+# Root's turns between real waits: it checks its count before every turn it gives.
+PEAK = 64
 # Root that says the status of each turn an app in front has.
 FRONT = edit(ROOT, "load 5\nresume\n# 1 she yielded", 'load 5\nresume\ndup\ntext "@front "\nshow\nsay\n# 1 she yielded')
 def swapped(manifest):
@@ -555,12 +555,34 @@ def main(kitchen, meow):
             screen, _ = k.boot(SHELL, keys, manifest=tweak(MANIFEST, role, "quantum", 1))
             check(f"{role} with a quantum of 1: cut at every instruction, and no fault",
                   want in screen and "crashed!" not in screen and screen.endswith("goodnight!\n"), screen)
+        # A cat cut at every instruction: each pat takes many turns, and root still waits at 64.
+        screen, _ = k.boot(SHELL, b"start mochi\n" + b"pet mochi\n" * 6 + b"quit\n", manifest=tweak(MANIFEST, "cat", "quantum", 1))
+        check(f"six pats for a cat with a quantum of 1: at most {k.peak} turns between root's waits",
+              k.peak <= PEAK and screen.count("mochi: prrr\n") == 6, screen)
+        # Miso asked to crash, with a quantum of 1 or 2: her turn runs on through its cuts to her
+        # crash, so it's in the report at once, pause or no pause, and root still waits at 64.
+        for quantum in 1, 2:
+            for pause in b"", b"\0":
+                screen, _ = k.boot(SHELL, b"start miso\ncrash miso\n" + pause + b"pet miso\ncats\nreport\nquit\n",
+                                   manifest=tweak(MANIFEST, "cat", "quantum", quantum))
+                check(f"crash miso at quantum {quantum}{' after a pause' if pause else ''}: the crash is reported, "
+                      f"pet finds her asleep, at most {k.peak} turns between root's waits",
+                      k.peak <= PEAK and "curiosity> crash miso\nmiso crashed! line " in screen
+                      and "curiosity> pet miso\nfast asleep. start it first\n" in screen and "miso is asleep\n" in screen
+                      and re.search(r"curiosity> report\n1 miso: line ", screen) and "wakes up again" not in screen, screen)
+        # Start and crash, 25 times, at the stock limits: root still waits at 64.
+        screen, _ = k.boot(SHELL, b"start miso\ncrash miso\n" * 25 + b"quit\n")
+        check(f"start and crash miso 25 times: at most {k.peak} turns between root's waits",
+              k.peak <= PEAK and screen.count("miso crashed!") == 25, screen[-400:])
         # A cat whose life ends before her first nap can never nap: root keeps what happened and
-        # leaves her asleep, and doesn't start her again and again.
-        screen, _ = k.boot(SHELL, b"start mochi\ncats\nhelp\nquit\n", manifest=tweak(MANIFEST, "cat", "lifetime", 1))
-        check("a cat with a life of 1: one crash kept, she stays asleep, and the prompt goes on",
+        # leaves her asleep, and doesn't start her again and again. Neither start nor a pet says
+        # she woke.
+        screen, _ = k.boot(SHELL, b"start mochi\npet mochi\ncats\nreport\nhelp\nquit\n", manifest=tweak(MANIFEST, "cat", "lifetime", 1))
+        check("a cat with a life of 1: one crash kept, no wake line, she stays asleep, and the prompt goes on",
               len(re.findall(r"mochi crashed! line \d+ \(\w+\): worker out of fuel\n", screen)) == 1
-              and "mochi is asleep\n" in screen and "curiosity> help\nuptime" in screen and screen.endswith("goodnight!\n"), screen)
+              and "wakes up" not in screen and "curiosity> pet mochi\nfast asleep. start it first\n" in screen
+              and "mochi is asleep\n" in screen and re.search(r"curiosity> report\n1 mochi: line ", screen)
+              and "curiosity> help\nuptime" in screen and screen.endswith("goodnight!\n"), screen)
         # Curiosity has three cats, so a manifest with fewer is refused when root is built.
         for count in 1, 2:
             with open(os.path.join(work, "cats.toml"), "w") as f: f.write(tweak(MANIFEST, "cat", "count", count))
@@ -581,6 +603,16 @@ def main(kitchen, meow):
         screen, _ = k.boot(SHELL, b"\0" * 1015 + b"run nap\n" * 578 + b"quit\n", timeout=120)
         check(f"1015 s quiet, then 578 run nap: all of them run, at most {k.peak} turns between root's waits",
               screen.count("nap crashed! nap:line") == 578 and screen.endswith("goodnight!\n") and k.peak <= PEAK, screen[-400:])
+
+        # crash shell, the README's demo: the shell falls over on purpose, root keeps the crash and
+        # starts a new one, and the job spawned before is there for both ps, by the same number.
+        screen, _ = k.boot(SHELL, b"spawn nap\nps\ncrash shell\nps\nreport\nquit\n")
+        screen = screen.replace("\r           \r", "").replace("curiosity> curiosity> ", "curiosity> ")
+        listed = re.findall(r"curiosity> ps\n(job \d+, nap)\n", screen)
+        check("crash shell: kept, a new shell comes, and ps shows the same job before and after",
+              re.search(r"shell crashed! shell:line \d+ \(drop\): pop from empty list\n", screen)
+              and listed == ["job 1, nap"] * 2 and re.search(r"curiosity> report\n1 shell: shell:line ", screen)
+              and screen.endswith("curiosity> quit\ngoodnight!\n"), screen)
 
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"

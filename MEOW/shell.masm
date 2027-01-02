@@ -10,8 +10,10 @@
 #   5 kill job ID: 1, or 0 if there is no such job
 #   6 cat, argument cat * 256 + what (cats 0 mochi, 1 tofu, 2 miso):
 #     0 status: 0 asleep, else naps + 1
-#     1 start: lives so far, or 0 if she was already awake
-#     2 pet: 1 prrr, 2 she was worn out and woke again, 0 asleep
+#     1 start: lives so far, 0 if she was already awake, or -1 if she
+#       crashed before her first nap (root has said so, and she sleeps)
+#     2 pet: 1 prrr, 2 she was worn out and woke again, 0 asleep, or -1
+#       if she was worn out and her new life crashed before its first nap
 #     3 crash: 1, or 0 asleep. Root says what happened.
 #   7 uptime: seconds
 #   8 run image: 1 done, 0 crashed (root said so), -1 not allowed
@@ -313,7 +315,7 @@ load 1
 num 267664
 eq
 unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\ncrash shell  start a new shell\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
 jump 9
 
 # uptime
@@ -500,6 +502,22 @@ num 3737192
 eq
 add
 unless 47
+# crash shell: fall over on purpose, so root keeps the crash and starts a new
+# shell, and the jobs and cats go on.
+load 1
+num 3737192
+eq
+load 2
+num 20190604
+eq
+add
+num 2
+eq
+unless 80
+label 81
+drop
+jump 81
+label 80
 # find it by name
 num 0
 store 3
@@ -536,6 +554,11 @@ call 67
 store 5
 load 5
 unless 52
+# -1: she crashed before her first nap, and root has said so.
+num 0
+load 5
+lt
+unless 10
 load 3
 call 68
 text " wakes up. lives so far: "
@@ -558,6 +581,10 @@ call 67
 store 5
 load 5
 unless 39
+num 0
+load 5
+lt
+unless 10
 load 3
 call 68
 load 5

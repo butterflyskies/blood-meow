@@ -34,7 +34,8 @@ done
 # A cat is awake throughout, and the shell is still there after a crash.
 # Curiosity is two images, root and the shell; the programs it may run are the
 # manifest's and the ones these tests bring.
-sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/c" counter crash hello2 abcdefghijkl nap
+sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/c" foreground:counter foreground:crash hello2 \
+    foreground:abcdefghijkl job:nap
 curiosity="curiosity=$work/c/curiosity.meow shell=$work/c/shell.meow"
 printf '%s\n' ls 'run hello' ls 'start mochi' 'run crash' 'run  counter ' 'run hell' 'run hellos' \
     'run shell' run report 'pet mochi' quit > "$work/keys"

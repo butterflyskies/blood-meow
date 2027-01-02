@@ -48,7 +48,7 @@ def limits(m, role):    # the last one pushed is said first
     return f"{0 if life == 'unlimited' else life}\n{quantum}\n"
 
 allowed, want = expected(split)
-assert allowed == 4, allowed    # a job hello, and a foreground hello, memories and alleycat, all for the shell
+assert allowed == 4, allowed    # a job hello, and a foreground hello, memories and alleycat, all for the shell (no nap here)
 assert answers(split) == want
 # limit itself takes what the table says for every role, and turns down a stranger's.
 kinds = {"brief": (0, 1), "sliced": (50, 4096), "clock": (50, "unlimited"), "longest": (2**31-1, 2**31-1)}

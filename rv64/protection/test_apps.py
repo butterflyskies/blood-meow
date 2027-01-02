@@ -105,7 +105,8 @@ with TemporaryDirectory() as tmp:
     }
     apps = {"counter": Path("tests/archive/counter.masm"),
             "crash": Path("tests/archive/crash.masm"), **extra}
-    subprocess.run(["sh", "rv64/curiosity.sh", work / "meow", "MEOW/curiosity.masm", work / "split", *apps],
+    subprocess.run(["sh", "rv64/curiosity.sh", work / "meow", "MEOW/curiosity.masm", work / "split",
+                    *(f"foreground:{name}" for name in apps)],
                    check=True)
     hello = (b"hello", b"Hello, butterfly!\nhello done\n")
     counter = (b"counter", b"counter\n1\n")

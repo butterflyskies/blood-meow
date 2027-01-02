@@ -281,7 +281,7 @@ The shell asks root with one word, `op × 2^24 + argument`, through
 | `3`: take a key | the byte, or -1 if none is waiting |
 | `4`, 1 if her line is empty: sleep | 0 once a key is waiting; at once if one already is |
 | `5`, job ID: kill | 1, or 0 for no such job |
-| `6`, cat × 256 + what: a cat (0 mochi, 1 tofu, 2 miso) | what 0, status: 0 asleep, else naps + 1. 1, start: lives so far, or 0 if she was awake. 2, pet: 1 prrr, 2 she was worn out and woke again, 0 asleep. 3, crash: 1, or 0 asleep |
+| `6`, cat × 256 + what: a cat (0 mochi, 1 tofu, 2 miso) | what 0, status: 0 asleep, else naps + 1. 1, start: lives so far, 0 if she was awake, or -1 if her new life crashed before its first nap (root says the crash, and she sleeps). 2, pet: 1 prrr, 2 she was worn out and woke again, 0 asleep, or -1 if her new life crashed before its first nap. 3, crash: 1, or 0 asleep |
 | `7`: uptime | seconds |
 | `8`, image: run it in front | 1 done, 0 crashed, -1 not allowed |
 | `9`, k: the job at place k | its ID, 0 for an empty place, -1 past the last |
@@ -325,7 +325,8 @@ a fault: root resumes her where she was cut.
 **Watchdog.** From the moment a key lands in an empty queue until her next
 take, root stops the shell after 8 turns in a row cut at her quantum (any
 request starts that count again), or after 64 turns of any kind. A `report`
-of eight records is 9 requests. A turn she ends with a plain `yield`, or by
+of eight crash reports is 9 requests, one a line and one that finds no more,
+and 10 with a note. A turn she ends with a plain `yield`, or by
 returning, is a protocol error: root can't answer either without faulting.
 Root keeps a note of a stop or protocol error in the report list, with the
 generation from her endpoint, before it ends her with `sys36`: `report` shows

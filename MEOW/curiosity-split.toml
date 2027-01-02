@@ -34,7 +34,7 @@ quantum = 4096
 count = 3
 lifetime = 4096
 quantum = 4096
-images = ["hello"]      # archive images that may run as one; nothing else can
+images = ["hello", "nap"]      # archive images that may run as one; nothing else can
 
 [role.foreground]
 count = 1

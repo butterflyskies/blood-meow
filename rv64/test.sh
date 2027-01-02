@@ -108,7 +108,8 @@ for boot in "$work/kitchen.bin $work/curiosity.boot" "$work/curiosity.elf"; do
     sed -E '/^@clock/,$d; s/(naps|up) [0-9]+/\1 N/' "$work/raw" > "$work/serial"
     if [ "$boot" = "$work/curiosity.elf" ]; then
         sed -Ei 's/line [0-9]+ \(/line N (/' "$work/serial"
-        sed -E 's/line [0-9]+ \(/line N (/' tests/curiosity.expected | cmp - "$work/serial"
+        # The one-image prompt has no shell to crash, so no help line for it.
+        sed -E '/^crash shell  /d; s/line [0-9]+ \(/line N (/' tests/curiosity.expected | cmp - "$work/serial"
     else
         cmp tests/curiosity.expected "$work/serial"
     fi

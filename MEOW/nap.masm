@@ -1,0 +1,5 @@
+# nap: a job that only naps. Each turn she yields, so she runs until her
+# 4096 instructions are used up: about 17 minutes of one turn a second.
+label 1
+yield
+jump 1

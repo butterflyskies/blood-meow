@@ -139,7 +139,7 @@ crash her and watch the others keep napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 1540 (drop): pop from empty list
+mochi crashed! line 1582 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -165,8 +165,9 @@ For this example, build the Linux CLI above and have Python 3 on your PATH.
 
 ```sh
 ./meow -a tests/archive/hello.masm > out/hello.meow
+./meow -a MEOW/nap.masm > out/nap.meow
 python3 tools/pack_archive.py out/boot.cat curiosity=out/curiosity/curiosity.meow \
-    shell=out/curiosity/shell.meow hello=out/hello.meow
+    shell=out/curiosity/shell.meow hello=out/hello.meow nap=out/nap.meow
 sh rv64/boot.sh out/kitchen.bin out/boot.cat
 ```
 
@@ -174,6 +175,7 @@ sh rv64/boot.sh out/kitchen.bin out/boot.cat
 curiosity> ls
 shell
 hello
+nap
 curiosity> run hello
 Hello, butterfly!
 hello done
@@ -193,6 +195,26 @@ job 1, hello
 curiosity> kill 1
 job 1, hello stopped
 ```
+
+**Kill the shell.** The shell is a program like any other, so it can crash
+while the rest carries on. [nap](MEOW/nap.masm) is a job that naps for about
+17 minutes:
+
+```text
+curiosity> spawn nap
+job 1, nap
+curiosity> ps
+job 1, nap
+curiosity> crash shell
+shell crashed! shell:line 463 (drop): pop from empty list
+everyone else is fine. crash report 1
+curiosity> ps
+job 1, nap
+curiosity> report
+1 shell: shell:line 463 (drop): pop from empty list
+```
+
+Root keeps the crash, starts a new shell, and the job is still job 1.
 
 `quit` prints the event trace. The prompt sleeps until you press a key or a
 second passes. Each sleep refills the kitchen's instruction budget, so you can
