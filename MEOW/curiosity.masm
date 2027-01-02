@@ -1307,11 +1307,23 @@ call 198
 label 192
 ret
 
-# file(number, who) -> nothing: keep a crash report, and let the oldest go past
-# the manifest's keep_reports.
+# file(number, who) -> nothing: keep a crash report. When keep_reports are kept
+# already, the oldest goes first: a vector holds at most WIDTH, and the builder
+# allows keep_reports up to WIDTH (Syne).
 label 172
 store 1
 store 0
+call admit.keep_reports
+num 0
+call 202
+size
+num 1
+add
+lt
+unless 185
+call 216
+drop
+label 185
 num 0
 call 202
 load 0
@@ -1320,15 +1332,6 @@ num 1
 call 202
 load 1
 append
-call admit.keep_reports
-num 0
-call 202
-size
-lt
-unless 185
-call 216
-drop
-label 185
 ret
 
 # Print who a report is about.

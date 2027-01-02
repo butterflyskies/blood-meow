@@ -723,6 +723,22 @@ def main(kitchen, meow):
                            manifest=edit(MANIFEST, "keep_reports = 8\n", "keep_reports = 5\n"))
         kept = re.findall(r"^(\d+) mochi: ", screen.split("curiosity> report\n")[-1], re.M)
         check(f"keep_reports = 5: the report keeps {kept}", kept == [str(n) for n in range(3, 8)], screen)
+        # Syne: at the widest a vector holds, the 17th report must let the oldest go before it is
+        # kept, not after. One more than that is refused when root is built.
+        from manifest import limits
+        width = limits()["WIDTH"]
+        screen, _ = k.boot(SHELL, b"start mochi\ncrash mochi\n" * (width + 1) + b"report\nquit\n",
+                           manifest=edit(MANIFEST, "keep_reports = 8\n", f"keep_reports = {width}\n"))
+        kept = re.findall(r"^(\d+) mochi: ", screen.split("curiosity> report\n")[-1], re.M)
+        check(f"keep_reports = {width}: {width + 1} crashes, and the report keeps {kept}",
+              kept == [str(n) for n in range(2, width + 2)] and screen.endswith("goodnight!\n"), screen[-400:])
+        with tempfile.TemporaryDirectory() as scratch:
+            wide = os.path.join(scratch, "wide.toml")
+            with open(wide, "w") as f: f.write(edit(MANIFEST, "keep_reports = 8\n", f"keep_reports = {width + 1}\n"))
+            built = subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", scratch], cwd=top,
+                                   env={**os.environ, "MANIFEST": wide}, capture_output=True, text=True)
+            check(f"keep_reports = {width + 1} is refused when root is built",
+                  built.returncode != 0 and f"root keeps 1 to {width} crash reports" in built.stderr, built.stderr)
 
         # Restarting in the middle of a line. (g) `help ` taken, `hello\n` waiting: dropped.
         crash = "shell crashed! shell:line {} (drop): pop from empty list\neveryone else is fine. crash report 1\n"

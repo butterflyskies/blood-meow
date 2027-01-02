@@ -28,6 +28,9 @@ cats = m["role"].get("cat", {}).get("count", 0)
 if cats < 3: sys.exit(f"{sys.argv[1]}: role cat has a count of {cats}, and Curiosity has three cats")
 # Root keeps as many crash reports as the manifest says, beside a record for each live child.
 if bad := check(m, limits())[0]: sys.exit(f"{sys.argv[1]}: " + "; ".join(bad))
+# She keeps them in one vector, and a vector holds at most WIDTH.
+if not 1 <= m["keep_reports"] <= limits()["WIDTH"]:
+    sys.exit(f"{sys.argv[1]}: keep_reports is {m['"'"'keep_reports'"'"']}, and root keeps 1 to {limits()['"'"'WIDTH'"'"']} crash reports")
 # And she posts to all three cats herself, whatever the keeper does.
 if rights(m).get("root", {}).get("cat", 0) < 3: sys.exit(f"{sys.argv[1]}: root has no send right for each cat, and she posts their notes")
 for name in sys.argv[2:]:

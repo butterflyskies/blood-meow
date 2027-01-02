@@ -16,7 +16,7 @@ LOADER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", 
 def limits(path=RUNTIME):
     source = open(path).read()
     found = {name: int(re.search(rf"\b{name}=(\d+)", source)[1])
-             for name in ("TASKS", "FONDS", "GRANTS", "WORKER_FUEL")}
+             for name in ("TASKS", "FONDS", "GRANTS", "WORKER_FUEL", "WIDTH")}
     # Without sys43 every life gets WORKER_FUEL and the one global quantum.
     found["PER_LIFE"] = bool(re.search(r"\bLIMIT=\d+", source))
     return found

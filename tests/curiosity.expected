@@ -7,7 +7,7 @@ pet mochi    leave her a nice note
 crash mochi  leave her a curious one
 crash shell  start a new shell
 crash keeper start a new keeper
-report       the last eight crashes
+report       the crashes root keeps
 ls           the programs in this boot
 run hello    run one until it is done
 spawn hello  run one in the background
@@ -37,20 +37,20 @@ miso is awake, naps N
 tofu is awake, naps N
 mochi is awake, naps N
 curiosity> crash tofu    mochi
-mochi crashed! line 1930 (drop): pop from empty list
+mochi crashed! line 1932 (drop): pop from empty list
 everyone else is fine. crash report 1
 curiosity> crash tofu
-tofu crashed! line 1928 (call): call stack full
+tofu crashed! line 1930 (call): call stack full
 everyone else is fine. crash report 2
 curiosity>  crash  miso
-miso crashed! line 1920 (num): stack full
+miso crashed! line 1922 (num): stack full
 everyone else is fine. crash report 3
 curiosity> pet miso
 fast asleep. start it first
 curiosity> report
-1 mochi: line 1930 (drop): pop from empty list
-2 tofu: line 1928 (call): call stack full
-3 miso: line 1920 (num): stack full
+1 mochi: line 1932 (drop): pop from empty list
+2 tofu: line 1930 (call): call stack full
+3 miso: line 1922 (num): stack full
 curiosity> cats
 miso is asleep
 tofu is asleep
