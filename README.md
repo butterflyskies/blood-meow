@@ -34,7 +34,8 @@ There is also [a Forth](furth/README.md).
 [Play in the browser](#see-it-without-building-anything) ·
 [Read the language](#read-the-cat) ·
 [Boot Curiosity](#boot-the-same-recipe-on-risc-v) ·
-[Give a cat a file](#give-a-cat-a-file)
+[Give a cat a file](#give-a-cat-a-file) ·
+[The Blood Meow Jargon File](docs/jargon.md)
 
 ## See it without building anything
 
