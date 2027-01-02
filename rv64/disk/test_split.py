@@ -85,6 +85,8 @@ with TemporaryDirectory() as tmp:
     note = b"meow from the disk\n"
     boot("first entry, twice, then spawn refused", at(1, note), None,
          turns=[(b"run memories", note), (b"run memories", note), (b"spawn memories", b"try run memories\n")])
+    # A found file used to leave its fault, 0, on root's stack, and the 28th run faulted root (Ari).
+    boot("40 runs in a row", at(1, note), None, turns=[(b"run memories", note)] * 40)
     # 35 sector requests. With the old lifetime of 4,096 the server ran out (Ari).
     full = bytes(range(32, 127)) * 5 + b"\n" * 37
     boot("512th entry, 512 bytes", at(511, full, (16224,)), full)
@@ -92,6 +94,7 @@ with TemporaryDirectory() as tmp:
     missing = at(1, note)
     missing[ROOT + 32 + 10] = ord("Z")
     boot("missing", missing, b"memories: file not found\n")
+    boot("40 misses in a row", missing, None, turns=[(b"run memories", b"memories: file not found\n")] * 40)
     boot("513 bytes", at(1, b"B" * 513, (2, 4)), b"memories: file too large\n")
     boot("no disk", None, b"memories: disk read failed\n")
     empty = at(1, note)
@@ -100,6 +103,8 @@ with TemporaryDirectory() as tmp:
         pack_into("<H", empty, fat + 4, 0)
     boot("empty", empty, b"")
     boot("no grant", at(1, note), b"memories: no file granted\n", grant=False)
+    boot("40 with no grant in a row", at(1, note), None, grant=False,
+         turns=[(b"run memories", b"memories: no file granted\n")] * 40)
 
     # The app starts with n and drops the 0 above it. She prints both, top first.
     words = recipe("words", "say\nsay\nret\n")

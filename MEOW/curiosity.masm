@@ -638,6 +638,7 @@ unless 158
 #disk num 0
 #disk lt
 #disk unless 391
+#disk # 392 takes the fault under these. Found, the fault is 0, and 391 drops it.
 #disk load 4
 #disk load 7
 #disk call 392
@@ -653,6 +654,7 @@ unless 158
 #disk jump 156
 #disk # Found: she starts with n, as she did when root read the file itself.
 #disk label 391
+#disk drop
 #disk load 4
 #disk load 7
 #disk call admit.role_foreground
