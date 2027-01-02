@@ -1783,11 +1783,11 @@ call 206
 label 251
 ret
 
-# rest() -> 1 if root has given 64 turns since its share was last refilled,
-# and now rests a tenth of a millisecond and starts the count again, or 0.
-# Called before every turn root gives, so no more than 64 come between two
-# refills. A rest whose deadline has passed, or whose timer is already due,
-# refills nothing (sys46 answers 0), so root rests again until one does (#134).
+# rest() -> 1 if root has given 64 turns since its last rest that refilled its
+# share, and now rests 0.1 ms and starts the count again, or 0. Called before
+# every turn root gives, so no more than 64 come between two such rests; other
+# waits (the idle at 306) may refill but don't reset it. A rest that refills
+# nothing (sys46 answers 0) is repeated until one does (#134).
 label 250
 num 7
 call 202

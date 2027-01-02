@@ -164,6 +164,13 @@ for call in sys15 sys22 sys47; do
         echo "AOT accepted $call" >&2; exit 1
     fi
 done
+# The kitchen has rest (sys46), but a native image has no shared share to
+# refill and nothing there clears the loader's flag, so AOT must refuse it.
+printf 'num 0\nrest\ndrop\nret\n' > "$work/rest.masm"
+"$work/meow" -a "$work/rest.masm" > "$work/rest.meow"
+if sh rv64/build.sh "$work/rest.meow" "$work/rest.elf" 2>"$work/rest.err"; then
+    echo "AOT accepted rest" >&2; exit 1
+fi
 
 # Virtual time advances on guest instructions and jumps to the timer on WFI.
 # No dependence on runner scheduling for these short deadline tests.

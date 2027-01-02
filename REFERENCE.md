@@ -659,7 +659,7 @@ These are workload instructions, not probe helpers. The clock calls are RV64 onl
 | sys8 | — | Root opts into clock mode once, before events and other clock calls |
 | sys9 | → ticks | Read hart 0's monotonic mtime, mod 2^30 |
 | sys10 | deadline → | Root idles until this tick, at most 2^29-1 ahead; now and past deadlines return immediately |
-| sys46 | deadline → 1 or 0 | `rest`: idle as `sys10`, then 1 if that wait refilled the shared budget, 0 if it didn't (deadline not ahead, already passed, or timer already due) (RV64 root, clock mode) |
+| sys46 | deadline → 1 or 0 | `rest`: idle as `sys10`, then 1 if that wait refilled the shared budget, 0 if it didn't (deadline not ahead, already passed, or timer already due) (RV64 kitchen only, root, clock mode; native AOT refuses it) |
 | sys11 | x y → bit | 1 when y is after x, across the wrap |
 | sys12 / sys13 | pid → | Record sleep / wake for a positive PID |
 | sys14 | → byte | Next input byte, or -1 if none is waiting (hosted: stdin replay; see Reading keys). On RV64 an isolated worker gets a key only while her life holds the focus (`sys44`); otherwise -1, and nothing is taken |
