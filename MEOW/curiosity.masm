@@ -1,15 +1,22 @@
 # curiosity> : the root of a prompt you can type at, written in MEOW.
 # The shell (MEOW/shell.masm, image 1) edits the line and runs the commands as
-# an isolated worker. Root keeps what needs root: the keys, the clock, the cats,
-# the jobs, the crash reports, and the admit table and the shell's limits from
-# MEOW/curiosity-split.toml, which rv64/curiosity.sh puts beside this file as
+# an isolated worker. The keeper (MEOW/keeper.masm, image 2) decides what the
+# cats do, as another. Root keeps what needs root: the keys, the clock, the
+# cats' table, the jobs, the crash reports, and the admit table and the limits
+# from MEOW/curiosity-split.toml, which rv64/curiosity.sh puts beside this file as
 # admit.masm. She asks with one word through yield_value, and root answers with
 # resume_with; shell.masm lists the requests. If she asks 64 times in a row with
 # no key waiting, root first sleeps until a key or the next second, so her
 # requests can't use up root's share of the kitchen's instructions.
 #
 # Each cat is an isolated worker. She has her own memory, and root can
-# only reach her with a note: 1 asks her to be curious, 2 is a pat.
+# only reach her with a note: 1 asks her to be curious, 2 is a pat. Root
+# keeps her fiber, her naps and the seconds she is owed, and gives her a turn,
+# a new life or a note only when the keeper asks, the same way the shell does:
+# keeper.masm lists the requests. The shell's cat requests (op 6) go to the
+# keeper as root's answer to her sleep, and her answer goes back to the shell.
+# So a keeper who dies loses nothing: root starts another, who asks root how
+# the cats are, and no cat is started again.
 #
 # Keys wait in root's queue until the shell takes them, so a new shell gets
 # the keys an old one left. When the queue is empty the shell asks to sleep,
@@ -27,27 +34,40 @@
 # taken part of a line, root drops the rest of it, up to and including its
 # Enter, so it never runs as a command of its own.
 #
+# Root runs the keeper from her sleep until she sleeps again, each second and
+# for each cat request from the shell. She is stopped after 8 turns in a row
+# cut at her quantum, or after 64 turns with no owed second used, and kept
+# like the shell if she crashes, yields or returns. A new keeper starts at
+# once; after 3 that end before they first sleep, root gives up on her, and
+# the cats sleep. If she dies before she answers the shell, the shell gets -2.
+#
 # Globals: 0 cats, 1 the shell's state, 2 the console (MEOW/lib/console.masm),
 # 3 [kept report numbers, who they are about, a handle for each job place, the
-# next job ID, the shell's generation, how many job places she may use,
-# children root doesn't count otherwise (the keeper and the file server, still
-# to come), the last note], 4 last tick, 5 ticks not yet a second, 6 seconds
-# up, 7 lives started.
-# The shell's state: 0 her handle, 1 what she waits for (1 a wakeup, 2 a plain
-# resume after a cut, 3 the answer in 14), 2 her line is empty, 3 a key is
-# waiting for her, 4 turns in a row cut since then, 5 turns since then, 6 her
-# lives in a row that ended before she took a key, 7 0 while a shell runs, 1
-# while there is no room to start one, 2 once root has given up on her, 8-10
-# the job in each place, 11-13 its image, 14 her answer, 15 turns root has
-# given any child since it last idled.
+# next job ID, how many job places she may use, children root doesn't count
+# otherwise (the file server, still to come), the last note, turns root has
+# given any child since it last idled], 4 last tick, 5 ticks not yet a second,
+# 6 seconds up, 7 the keeper's state.
+# The shell and the keeper are services, each with a state of 16 that root
+# supervises the same way. The shell's: 0 her handle, 1 what she waits for (1 a
+# wakeup, 2 a plain resume after a cut, 3 the answer in 14), 2 her line is
+# empty, 3 a key is waiting for her, 4 turns in a row cut since then, 5 turns
+# since then, 6 her lives in a row that ended early (before she took a key),
+# or -1 once she has, 7 0 while she runs, 1 while there is no room to start
+# her, 2 once root has given up on her, 3 while she is being started again,
+# 8-10 the job in each place, 11-13 its image, 14 her answer, 15 her
+# generation times 256 plus her image. The keeper's uses 0, 1 (only 2, a plain
+# resume after a cut), 4 to 7 (early: before she first slept) and 15 the same
+# way, and 8 for the cats' lives started: MEOW has 8 globals and 8 locals.
 # A kept report is a fault number and who: a cat's number, or 16 + an image.
-# The last note is the shell's generation times 256 plus its kind: 252 no room
-# to restart, 253 gave up after 3 early crashes, 254 watchdog, 255 protocol
-# error. 0 is no note yet.
+# The last note is the generation times 256 plus its kind: for the shell 252
+# no room to restart, 253 gave up after 3 early crashes, 254 watchdog, 255
+# protocol error, and 248 to 251 the same about the keeper. 0 is no note yet.
 # Root locals: 0 key, 1 the shell's word, 2 and 3 op and argument, 4 image,
 # 5 handle or cat, 6 seconds before.
-# A cat: [awake, fiber, naps, asked to crash, name, packed name, number]. Her
-# number picks her trick, and is where root keeps her right to post to her.
+# A cat: [awake, fiber, naps, asked to crash, name, packed name, number, owed
+# seconds]. Awake is 0 asleep, 1 awake, or 2 worn out: asleep until the keeper
+# wakes her again. Her number picks her trick, and is where root keeps her
+# right to post to her.
 adopt "admit"
 adopt "console"
 clock
@@ -57,30 +77,17 @@ num 0
 save 5
 num 0
 save 6
-num 0
-save 7
-vector
-save 1
-num 16
-store 0
-label zeros
-load 0
-unless zeroed
-global 1
-num 0
-append
-load 0
 num 1
-sub
-store 0
-jump zeros
-label zeroed
+call 310
+save 1
+num 2
+call 310
+save 7
 call console.new
 save 2
 # Reports, and the jobs: a handle for each place, and the next job ID. IDs
 # count up from 1, are never reused in a boot, and stop below 2^24. Three places, as the
 # manifest's job count.
-num 0
 # The next job ID.
 num 1
 num 0
@@ -90,7 +97,7 @@ num 3
 call 70
 vector
 vector
-num 5
+num 4
 call 70
 save 3
 # How many job places she may use: the manifest's job count, at most three.
@@ -107,14 +114,17 @@ drop
 num 3
 label 3
 append
-# Children root doesn't count otherwise: the keeper and the file server, still
-# to come.
+# Children root doesn't count otherwise: the file server, still to come.
 global 3
 num 0
 append
-# The last note about the shell, apart from the crash reports: her generation
-# times 256 plus its kind, or 0 for none yet. A note holds no crash record, so
-# a new one only replaces the last, and never touches a report.
+# The last note about the shell or the keeper, apart from the crash reports:
+# the generation times 256 plus its kind, or 0 for none yet. A note holds no
+# crash record, so a new one only replaces the last, and never touches a report.
+global 3
+num 0
+append
+# Turns root has given any child since it last idled.
 global 3
 num 0
 append
@@ -141,8 +151,28 @@ text "there is no shell in this boot"
 say
 ret
 label 7
+global 1
 num 0
-call 160
+call 350
+# The keeper, run to her first sleep. An archive without one has none, and the
+# cats sleep.
+images
+num 3
+lt
+unless 8
+global 7
+num 7
+num 2
+put
+jump 9
+label 8
+global 7
+num 0
+call 350
+num 0
+call 260
+drop
+label 9
 
 # One loop: let time pass, read keys, and give the shell a turn.
 label 11
@@ -157,13 +187,29 @@ jump 124
 # A new second. Jobs get their turns only while the shell sleeps on an empty
 # line, so nobody prints into the middle of what is being typed.
 label 123
+global 1
+call 345
+# A keeper started here, once there is room again, runs to her first sleep at
+# once, as one started inside serve does: otherwise the next request she gets,
+# a relayed shell command, would be taken as her first resume (Syne).
+global 7
 num 7
-call 196
+get
 num 1
 eq
-unless 226
-call 210
-label 226
+unless 386
+global 7
+call 345
+global 7
+num 7
+get
+unless 387
+jump 386
+label 387
+num 0
+call 260
+drop
+label 386
 num 1
 call 196
 num 2
@@ -193,8 +239,8 @@ load 2
 num 3
 eq
 unless 15
-num 15
-call 196
+num 7
+call 202
 num 64
 lt
 unless 15
@@ -262,15 +308,14 @@ jump 11
 # three job places and the end, and an image for each job.
 label 20
 store 3
-num 15
-call 197
+call 330
 load 3
 num 2
 eq
 unless 21
 # A take comes first, before any count: it is most of them, and taking the key
 # she owes is the progress the watchdog waits for, even on her last turn.
-# (Whether she took one this life, root asks the console when she ends.)
+# Once she has taken a key, her end isn't early.
 dup
 num 50331648
 eq
@@ -283,6 +328,12 @@ load 0
 num 1
 add
 unless 158
+global 1
+num 6
+num 0
+num 1
+sub
+put
 # The watch for the key she took is over. If another is waiting, it starts
 # again now, with her cuts reset by this request.
 global 1
@@ -306,29 +357,13 @@ label 26
 global 1
 num 3
 get
-unless 23
+unless 25
 global 1
-num 5
-get
-num 1
-add
-store 0
-global 1
-num 5
-load 0
-put
-global 1
-num 4
-num 0
-put
-num 63
-load 0
-lt
+num 2
+call 320
 unless 25
 num 254
 jump 163
-label 23
-jump 25
 
 # A cut, while a key waits, counts toward both 8 and 64.
 label 21
@@ -340,19 +375,9 @@ global 1
 num 3
 get
 unless 24
-num 5
-call 197
-num 4
-call 197
-num 7
-num 4
-call 196
-lt
-num 63
-num 5
-call 196
-lt
-add
+global 1
+num 3
+call 320
 unless 24
 num 254
 jump 163
@@ -369,13 +394,15 @@ load 3
 num 0
 lt
 unless 201
-call 199
-num 17
-call 84
-jump 165
+global 1
+call 335
+jump 11
 label 201
 num 255
-jump 163
+label 163
+global 1
+call 336
+jump 11
 
 # Any other request. (A take was answered above, before any count.)
 label 25
@@ -432,7 +459,7 @@ load 4
 call admit.may
 unless 157
 # Her place is the last free one she may use, and places are turned from the last.
-num 5
+num 4
 call 202
 store 2
 label 31
@@ -526,91 +553,20 @@ num 0
 put
 jump 156
 
-# cat * 256 + what
+# cat * 256 + what: the keeper's to answer, as her wakeup.
 label 42
 load 2
 num 6
 eq
 unless 43
 load 3
-num 768
+num 769
 lt
 unless 157
 load 3
-num 256
-call 164
-store 2
-store 3
-global 0
-load 2
-get
-store 5
-load 3
-unless 38
-load 3
-num 1
-eq
-unless 36
-load 5
-num 0
-get
-unless 35
-jump 157
-label 35
-load 5
-call 89
-unless 158
-global 7
-jump 159
-label 36
-load 5
-num 0
-get
-unless 157
-load 3
-num 2
-eq
-unless 37
-load 5
-num 2
-call 88
-store 0
-load 0
-num 2
-eq
-unless 39
-jump 158
-label 39
-load 0
-unless 55
-jump 156
-label 55
-num 2
-jump 159
-label 37
-load 3
-num 3
-eq
-unless 157
-load 5
-num 3
-num 1
-put
-load 5
-num 1
-call 88
-drop
-jump 156
-label 38
-load 5
-num 0
-get
-unless 157
-load 5
-num 2
-get
 num 1
 add
+call 260
 jump 159
 
 # uptime
@@ -663,8 +619,7 @@ call 80
 call 234
 ticks
 call 206
-num 15
-call 197
+call 330
 load 5
 resume
 # 1 she yielded, 3 she was cut at her quantum: neither is a fault, and her
@@ -768,7 +723,7 @@ num 0
 call 202
 size
 eq
-num 7
+num 6
 call 202
 dup
 store 0
@@ -814,9 +769,8 @@ num 1
 sub
 label 159
 store 0
-global 1
-num 15
-get
+num 7
+call 202
 num 64
 lt
 unless 155
@@ -836,29 +790,87 @@ num 1
 call 203
 jump 11
 
-# shell(first value) -> nothing: start her life with her limits from the
-# manifest, before her first turn. Job IDs are only for what she launches.
-label 160
+# service(image) -> a new service's state, all zeros but her image
+label 310
 store 0
-num 1
-load 0
-call admit.role_shell
-call 229
+vector
 store 1
-global 1
-num 0
+num 16
+store 2
+label 311
+load 2
+unless 312
 load 1
+num 0
+append
+load 2
+num 1
+sub
+store 2
+jump 311
+label 312
+load 1
+num 15
+load 0
 put
 load 1
-endpoint
-num 256
-call 164
+ret
+
+# start(service, first value) -> nothing: start her life with her role's
+# limits from the manifest, before her first turn. Job IDs are only for what
+# the shell launches.
+label 350
+store 1
+store 0
+load 0
+call 331
+load 1
+load 0
+call 331
+num 1
+eq
+unless 351
+call admit.role_shell
+jump 352
+label 351
+call admit.role_keeper
+label 352
+call 229
 store 2
-drop
-global 3
-num 4
+load 0
+num 0
 load 2
 put
+load 0
+num 15
+load 2
+endpoint
+dup
+num 256
+call 164
+drop
+sub
+load 0
+call 331
+add
+put
+load 0
+num 7
+num 0
+put
+load 0
+num 1
+num 0
+put
+load 0
+call 331
+num 1
+eq
+unless 353
+# The shell: a new life with the keys the old one left, less the rest of any
+# line it began.
+global 2
+call console.restart_shell
 num 3
 num 1
 call 203
@@ -871,6 +883,152 @@ call 203
 global 2
 call console.waiting
 call 198
+label 353
+ret
+
+# watch(service, status) -> 1 if she must be stopped: one more turn, and one
+# more cut in a row if it was a cut, else none. 8 cuts in a row or 64 turns.
+label 320
+store 1
+store 0
+load 0
+num 5
+load 0
+num 5
+get
+num 1
+add
+put
+load 0
+num 4
+load 1
+num 3
+eq
+unless 321
+load 0
+num 4
+get
+num 1
+add
+jump 322
+label 321
+num 0
+label 322
+put
+num 7
+load 0
+num 4
+get
+lt
+num 63
+load 0
+num 5
+get
+lt
+add
+ret
+
+# crashed(fault text, service) -> nothing: say it, keep it, and end her life.
+label 335
+store 0
+call 199
+load 0
+call 331
+num 16
+add
+call 84
+load 0
+jump 340
+
+# stop(kind, service) -> nothing: note who stopped her and which life it was,
+# then end that life. The note is kept before the kill, so nothing is lost if
+# she can't be ended.
+label 336
+store 0
+store 1
+call 199
+load 1
+load 0
+call 209
+load 0
+num 0
+get
+kill
+drop
+load 0
+
+# over(service) -> nothing: her life is over. If it ended early (the shell
+# before she took a key, the keeper before she first slept), that is one more
+# early end in a row, and after 3 root gives up on her. Otherwise a new life.
+label 340
+store 0
+load 0
+num 7
+num 3
+put
+load 0
+num 6
+load 0
+num 6
+get
+num 1
+add
+put
+load 0
+num 6
+get
+num 3
+eq
+unless 341
+load 0
+num 7
+num 2
+put
+num 253
+load 0
+jump 209
+label 341
+load 0
+
+# restart(service) -> nothing: start her again if there is room, or note that
+# there isn't, once, and try again each second.
+label 210
+store 0
+call 300
+unless 212
+load 0
+num 1
+call 350
+ret
+label 212
+load 0
+num 7
+get
+num 1
+eq
+unless 217
+ret
+label 217
+load 0
+num 7
+num 1
+put
+num 252
+load 0
+jump 209
+
+# retry(service) -> nothing: start her again if there was no room before.
+label 345
+store 0
+load 0
+num 7
+get
+num 1
+eq
+unless 346
+load 0
+call 210
+label 346
 ret
 
 # job(ID) -> its place's index 0 to 2, or -1
@@ -910,62 +1068,12 @@ num 1
 sub
 ret
 
-# stop(kind): note who stopped her and which life it was, then end that life.
-# The note is kept before the kill, so nothing is lost if she can't be ended.
-label 163
-store 2
-call 199
-load 2
-call 209
-num 0
-call 196
-kill
-drop
-
-# Her life is over. If it ended before she took a key, that is one more early
-# end in a row, and after 3 root gives up on the shell. Otherwise a new life,
-# with the keys the old one left.
-label 165
-num 1
-num 1
-call 203
-num 1
-num 2
-call 203
-global 2
-call console.taken
-unless 207
-num 0
-num 6
-call 203
-jump 208
-label 207
-num 6
-call 197
-num 6
-call 196
-num 3
-eq
-unless 208
-num 2
-num 7
-call 203
-num 253
-call 209
-jump 11
-label 208
-global 2
-call console.restart_shell
-call 210
-jump 11
-
-# restart() -> nothing: start a new shell if there is room, or note that there
-# isn't, once, and try again each second. launch would fault root if the
-# runtime had no slot or crash record for her, so root counts first: her slot
-# among those a child can have, and her record among those each live child
-# and each kept report holds. Kept reports make way for her, oldest first,
-# even if fewer than eight are left.
-label 210
+# room() -> 1 if there is a slot and a crash record for one more child, or 0.
+# launch would fault root if the runtime had none for her, so root counts
+# first: her slot among those a child can have, and her record among those
+# each live child and each kept report holds. Kept reports make way for her,
+# oldest first, even if fewer than keep_reports are left.
+label 300
 call 211
 store 0
 load 0
@@ -973,8 +1081,8 @@ call admit.tasks
 num 1
 sub
 lt
-unless 212
-label 213
+unless 302
+label 301
 load 0
 num 1
 add
@@ -984,34 +1092,21 @@ call admit.fonds
 num 1
 add
 lt
-unless 215
+unless 303
 num 1
-call 160
-num 0
-num 7
-call 203
 ret
-label 215
+label 303
 call 216
-unless 212
-jump 213
-label 212
-num 7
-call 196
-unless 217
-ret
-label 217
-num 1
-num 7
-call 203
-num 252
-call 209
+unless 302
+jump 301
+label 302
+num 0
 ret
 
-# live() -> the children root knows of: awake cats, jobs, and the keeper and
-# file server, who are still to come
+# live() -> the children root knows of: the shell and the keeper while they
+# run, awake cats, jobs, and the file server, who is still to come
 label 211
-num 6
+num 5
 call 202
 store 0
 num 3
@@ -1028,6 +1123,8 @@ load 1
 get
 num 0
 get
+num 1
+eq
 load 0
 add
 global 1
@@ -1044,6 +1141,18 @@ store 0
 jump 218
 label 219
 load 0
+global 7
+num 7
+get
+num 0
+eq
+add
+global 1
+num 7
+get
+num 0
+eq
+add
 ret
 
 # kept() -> how many crash reports are kept: each holds a crash record
@@ -1074,7 +1183,10 @@ label 222
 num 0
 ret
 
-# x d -> x mod d, x / d, for x >= 0 and d > 0
+# x d -> x mod d, x / d, for x >= 0 and d > 0. Each round takes away the largest
+# d * 2^k that x still holds, so a division costs at most about 31 * 31 steps
+# whatever the quotient: generations and endpoints grow without bound (Syne).
+# Locals: 0 x, 1 d, 2 quotient, 3 d * 2^k, 4 2^k.
 label 164
 store 1
 store 0
@@ -1089,83 +1201,143 @@ load 0
 load 2
 ret
 label 176
-load 0
 load 1
+store 3
+num 1
+store 4
+# Double while x - t >= t, which never overflows where t + t <= x might not.
+label 380
+load 0
+load 3
+sub
+load 3
+lt
+unless 381
+jump 382
+label 381
+load 3
+load 3
+add
+store 3
+load 4
+load 4
+add
+store 4
+jump 380
+label 382
+load 0
+load 3
 sub
 store 0
 load 2
-num 1
+load 4
 add
 store 2
 jump 175
 
-# generation kind -> nothing: say a note about the shell.
+# generation note -> nothing: say a note about a service. The note is 256 less
+# 4 times her image, plus its kind: 0 no room to restart, 1 gave up after 3
+# early crashes, 2 watchdog, 3 protocol error (252 to 255 for the shell).
 label 166
 store 1
 store 0
+num 259
 load 1
-num 254
+sub
+num 4
+call 164
+store 2
+store 3
+load 3
+num 1
 eq
 unless 177
-text "watchdog stopped shell, generation "
+text "watchdog stopped "
+show
+load 2
+image_name
+show
+text ", generation "
 jump 178
 label 177
-load 1
-num 255
+load 3
+num 0
 eq
 unless 179
-text "shell protocol error, generation "
+load 2
+image_name
+show
+text " protocol error, generation "
 label 178
 show
 load 0
 say
 ret
 label 179
-load 1
-num 253
+load 3
+num 2
 eq
 unless 180
-text "shell gave up after 3 early crashes"
+load 2
+image_name
+show
+text " gave up after 3 early crashes"
 say
 ret
 label 180
-text "no room to restart shell"
+text "no room to restart "
+show
+load 2
+image_name
 say
 ret
 
-# note(kind) -> nothing: keep it, with her generation, as the last note in
-# place of any before, and say it.
+# note(kind, service) -> nothing: keep it, with her generation, as the last
+# note in place of any before, and say it. The kind is the shell's, 252 to 255.
 label 209
+store 1
 store 0
+load 1
+num 15
+get
+num 256
+call 164
+store 2
+store 3
+load 0
 num 4
-call 202
+add
+load 3
 dup
 add
 dup
 add
-dup
-add
-dup
-add
-dup
-add
-dup
-add
-dup
-add
-dup
-add
+sub
+store 0
+load 1
+num 15
+get
+load 3
+sub
 load 0
 add
 store 1
 global 3
-num 7
+num 6
 load 1
 put
-num 4
-call 202
+load 2
 load 0
 call 166
+ret
+
+# image(service) -> her image. 15 is her generation times 256 plus her image.
+label 331
+num 15
+get
+num 256
+call 164
+drop
 ret
 
 # poll(deadline) -> nothing: read keys for the shell, and start the watch if
@@ -1181,10 +1353,23 @@ call 198
 label 192
 ret
 
-# file(number, who) -> nothing: keep a crash report, and let the ninth oldest go.
+# file(number, who) -> nothing: keep a crash report. When keep_reports are kept
+# already, the oldest goes first: a vector holds at most WIDTH, and the builder
+# allows keep_reports up to WIDTH (Syne).
 label 172
 store 1
 store 0
+call admit.keep_reports
+num 0
+call 202
+size
+num 1
+add
+lt
+unless 185
+call 216
+drop
+label 185
 num 0
 call 202
 load 0
@@ -1193,15 +1378,6 @@ num 1
 call 202
 load 1
 append
-num 8
-num 0
-call 202
-size
-lt
-unless 185
-call 216
-drop
-label 185
 ret
 
 # Print who a report is about.
@@ -1256,8 +1432,7 @@ num 1
 store 2
 call 250
 drop
-num 15
-call 197
+call 330
 num 2
 call 202
 load 0
@@ -1318,8 +1493,22 @@ show
 label 140
 ret
 
-# If she had taken part of a line, finish it on screen before root speaks.
+# If she had taken part of a line, finish it on screen before root speaks. During
+# the keeper's second at an empty prompt, wipe the prompt instead (label 78).
 label 199
+global 7
+num 2
+get
+num 1
+eq
+unless 384
+text "\r           \r"
+show
+global 7
+num 2
+num 2
+put
+label 384
 global 2
 call console.midline
 unless 200
@@ -1359,9 +1548,8 @@ ret
 # tenth of a millisecond and starts the count again, or 0. Called before every
 # turn root gives, so no more than 64 come between two real waits.
 label 250
-global 1
-num 15
-get
+num 7
+call 202
 num 64
 lt
 unless 252
@@ -1372,9 +1560,10 @@ ticks
 num 1000
 add
 idle
+global 3
+num 7
 num 0
-num 15
-call 203
+put
 num 1
 ret
 
@@ -1401,6 +1590,17 @@ store 1
 global 1
 load 0
 load 1
+put
+ret
+
+# turn() -> nothing: one more turn root has given since it last idled
+label 330
+global 3
+num 7
+num 7
+call 202
+num 1
+add
 put
 ret
 
@@ -1431,7 +1631,7 @@ num 5
 call 203
 ret
 
-# keep(fault text, who): say it, file it, and let the ninth oldest go.
+# keep(fault text, who): say it, and file it.
 label 84
 store 0
 store 1
@@ -1455,14 +1655,18 @@ load 0
 call 172
 ret
 
-# cat(number, packed name, name) -> a new cat, asleep
+# cat(number, packed name, name) -> a new cat, asleep, owed nothing
 label 69
 num 0
 num 0
 num 0
 num 0
 num 7
-jump 70
+call 70
+dup
+num 0
+append
+ret
 
 # collect(..., n) -> a vector of the n values below it, top first.
 label 70
@@ -1487,7 +1691,8 @@ ret
 
 # Count the time since last time. The clock starts again at 2^30. That has
 # happened if it was in its upper half before and isn't now. Each full second,
-# every awake cat gets a turn and naps through it.
+# every awake cat is owed one more turn, and if any second passed the keeper
+# gives out what is owed.
 label 80
 ticks
 store 0
@@ -1514,11 +1719,53 @@ save 5
 label 79
 load 0
 save 4
+global 6
+store 3
 label 81
 global 5
 num 10000000
 after
 unless 82
+global 6
+load 3
+eq
+unless 78
+ret
+label 78
+# While the shell sits at an empty prompt, whatever root says about the keeper's
+# second wipes that prompt first (label 199) and draws it again after, as the
+# jobs' turns do (Callisto). Keeper state 2: 1 at an empty prompt, 2 once wiped.
+global 1
+num 7
+get
+num 0
+eq
+unless 385
+global 1
+num 2
+get
+unless 385
+global 7
+num 2
+num 1
+put
+label 385
+num 0
+call 260
+drop
+global 7
+num 2
+get
+num 2
+eq
+unless 383
+text "curiosity> "
+show
+label 383
+global 7
+num 2
+num 0
+put
 ret
 label 82
 global 5
@@ -1546,56 +1793,58 @@ store 2
 load 2
 num 0
 get
+num 1
+eq
 unless 83
 load 2
-num 2
+num 7
 load 2
-num 2
+num 7
 get
 num 1
 add
 put
-load 2
-call 85
-drop
 jump 83
 
-# turn(cat) -> 1 if she got to her next nap, or 0. A fault ends that life only. It comes back as a text and -1. If
-# she was asked, she crashed: keep the report, and let the ninth oldest go. If
-# not, she used up her 4096 instructions: let that report go and wake her.
+# turn(cat) -> 1 if she got to her next nap, 3 if she is still mid-turn after
+# every cut she may have (the next resume goes on where she was), 5 if she
+# crashed when asked (the report is kept), or 4 if she used up her 4096
+# instructions: that report is let go, and she is worn out. A fault ends that
+# life only, and she owes nothing after it.
 label 85
 store 0
 load 0
 call 238
-# Still mid-turn after every cut she may have: she had her turn, and the next
-# resume goes on where she was.
 dup
 num 3
 eq
 unless 253
-drop
-num 1
 ret
 label 253
+dup
 num 1
 eq
 unless 86
-num 1
 ret
 label 86
+drop
+load 0
+num 0
+num 0
+put
+load 0
+num 7
+num 0
+put
 load 0
 num 3
 get
 unless 87
 load 0
-num 0
-num 0
-put
-load 0
 num 6
 get
 call 84
-num 0
+num 5
 ret
 label 87
 fault_info
@@ -1603,41 +1852,25 @@ drop
 drop
 retire
 load 0
-call 89
 num 0
-eq
-dup
-add
+num 2
+put
+num 4
 ret
 
-# keep(fault text, name): say it, file it, and let the ninth oldest go.
-
-# note(cat, number) -> 1 if it was posted and she read it and napped again, or
-# 0. Her next nap is her answer.
-label 88
-store 1
-store 0
-load 0
-num 6
-get
-load 1
-post
-unless 119
-load 0
-call 85
-ret
-label 119
-num 0
-ret
-
-# wake(cat): start a new life and get the right to post to it. Her first turn gets her
-# to her first nap.
+# wake(cat) -> 1, or 0 if that life ended before her first nap: start a new
+# life and get the right to post to it. Her first turn gets her to her first
+# nap. She owes nothing yet.
 label 89
 store 0
 global 7
+num 8
+global 7
+num 8
+get
 num 1
 add
-save 7
+put
 load 0
 num 1
 num 90
@@ -1664,6 +1897,10 @@ endpoint
 grant
 load 0
 num 3
+num 0
+put
+load 0
+num 7
 num 0
 put
 load 0
@@ -1699,6 +1936,303 @@ call 84
 num 0
 ret
 
+# serve(value) -> the keeper's answer: run her from her sleep, with that value,
+# through her requests until she sleeps again, and give what she sleeps with:
+# -2 if her life ended first (a new keeper has run to her first sleep), or -3
+# if there is no keeper. Root checks its count before each of her turns, as
+# before every turn it gives, and watches her as it watches the shell with a
+# key waiting: her turns count from each owed second she gives out.
+# keeper.masm lists her requests.
+# Locals: 0 the value she goes on with, 1 status, 4 1 once a life of hers has
+# ended, 5 and 6 cat and op, 7 the cat, 3 awake.
+label 260
+store 0
+num 0
+store 4
+label 281
+global 7
+num 4
+num 0
+put
+global 7
+num 5
+num 0
+put
+label 261
+global 7
+num 7
+get
+unless 262
+num 0
+num 3
+sub
+ret
+label 262
+call 250
+drop
+call 330
+global 7
+num 0
+get
+global 7
+num 1
+get
+unless 264
+resume
+jump 265
+label 264
+load 0
+resume_with
+label 265
+store 1
+global 7
+num 1
+num 0
+put
+# A crash is kept. A plain yield or a return is a protocol error.
+load 1
+num 0
+lt
+unless 282
+global 7
+call 335
+jump 283
+label 282
+num 255
+load 1
+num 2
+lt
+unless 284
+label 285
+global 7
+call 336
+# Her life is over, and a new one has run from her start, or there is none.
+label 283
+num 1
+store 4
+num 0
+store 0
+jump 281
+label 284
+drop
+num 254
+global 7
+load 1
+call 320
+unless 286
+# The watch says stop. But a request for a turn she is owed is the progress the
+# watch waits for, and it starts her count over: let it through, as the shell's
+# take on turn 64 is (Syne). A cut is never progress.
+load 1
+num 3
+eq
+unless 388
+jump 285
+label 388
+drop
+dup
+store 2
+num 254
+load 2
+num 16777216
+call 164
+num 1
+eq
+unless 389
+dup
+num 3
+lt
+unless 389
+store 2
+global 0
+load 2
+get
+num 7
+get
+unless 285
+jump 286
+label 389
+drop
+jump 285
+label 286
+drop
+load 1
+num 3
+eq
+unless 287
+global 7
+num 1
+num 1
+put
+jump 261
+label 287
+# A request starts her cuts over, and is answered 0 unless it says otherwise.
+num 16777216
+call 164
+store 6
+store 5
+num 0
+store 0
+load 6
+num 6
+eq
+unless 267
+# sleep, answering: she has answered, so her next end isn't early.
+global 7
+num 6
+num 0
+num 1
+sub
+put
+load 4
+unless 268
+num 0
+num 2
+sub
+ret
+label 268
+load 5
+num 1
+sub
+ret
+label 267
+load 5
+num 3
+lt
+num 0
+num 1
+sub
+load 5
+lt
+add
+num 2
+eq
+unless 261
+global 0
+load 5
+get
+dup
+store 7
+num 0
+get
+store 3
+# wake: lives so far, 0 if she is awake, or -1 if the new life ended before
+# her first nap.
+load 6
+num 2
+eq
+unless 271
+load 3
+num 1
+eq
+unless 272
+jump 261
+label 272
+num 0
+num 1
+sub
+store 0
+load 7
+call 89
+unless 261
+global 7
+num 8
+get
+store 0
+jump 261
+# status: naps + 1 while awake, 0 asleep, -2 worn out
+label 271
+load 6
+num 3
+eq
+unless 274
+num 0
+load 3
+sub
+store 0
+load 3
+num 1
+eq
+unless 261
+load 7
+num 2
+get
+num 1
+add
+store 0
+jump 261
+# The rest answer 0 unless she is awake.
+label 274
+load 3
+num 1
+eq
+unless 261
+load 6
+num 1
+eq
+unless 275
+# turn: 2 if she is owed none. Otherwise one owed second is used up, which is
+# what the watchdog waits for, and she naps through it.
+num 2
+store 0
+load 7
+num 7
+get
+unless 261
+load 7
+num 7
+load 7
+num 7
+get
+num 1
+sub
+put
+load 7
+num 2
+load 7
+num 2
+get
+num 1
+add
+put
+global 7
+num 5
+num 0
+put
+jump 276
+# pat 4 or crash 5: 6 if root couldn't post it. Root notes she was asked to
+# crash only once the note is in her mailbox, then gives her the turn that
+# reads it, all before the keeper goes on.
+label 275
+load 6
+num 4
+eq
+load 6
+num 5
+eq
+add
+unless 261
+num 6
+store 0
+load 7
+num 6
+get
+num 6
+load 6
+sub
+post
+unless 261
+load 7
+num 3
+load 6
+num 5
+eq
+put
+label 276
+load 7
+call 85
+store 0
+jump 261
 # cat turn(cat) -> 1 if she got to her next nap, 3 if she is still mid-turn,
 # or her resume's status, with the diagnostic under -1. A cut at her quantum
 # isn't a fault: root resumes her again, so a turn runs to her nap, her crash
@@ -1712,8 +2246,7 @@ store 1
 label 240
 call 250
 drop
-num 15
-call 197
+call 330
 load 0
 num 1
 get

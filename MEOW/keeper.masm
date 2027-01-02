@@ -1,0 +1,231 @@
+# The keeper of curiosity> : she decides what the cats do, as an isolated
+# worker. Root (MEOW/curiosity.masm) starts her as image 2 and keeps everything
+# that needs root: the cats' fibers, their naps, the seconds each is owed, and
+# the right to post to them. She asks root with one word, op * 2^24 + cat
+# (0 mochi, 1 tofu, 2 miso), through yield_value, and root's answer is the
+# value she goes on with:
+#   1 turn: 1 she napped, 3 she is still mid-turn, 2 she is owed no turn,
+#     4 she wore out (the report is let go, and she sleeps until woken),
+#     5 she crashed as asked (root kept the report), 0 she is asleep
+#   2 wake: lives so far, 0 if she is already awake, or -1 if the new life
+#     ended before her first nap (root kept it, and she sleeps)
+#   3 status: naps + 1, 0 asleep, -2 worn out and not woken yet
+#   4 pat, 5 crash: root posts the note, and only if that worked gives her the
+#     turn that reads it, before answering as for turn; 6 if the post failed,
+#     0 asleep. Root notes she was asked to crash only once the note is in.
+#   6 sleep, argument the answer + 1 to what woke her: 0 for a new second, or
+#     the shell's cat request + 1, cat * 256 + what (shell.masm's op 6), to
+#     which root hands her answer back
+#   anything else: 0
+# Her first value is 0 on root's first start and 1 on a restart, and the first
+# resume puts a 0 above it. She knows nothing root doesn't, so a new keeper
+# asks: she wakes a cat left worn out, and gives out every second owed.
+# Root stops her after 8 turns in a row cut at her quantum, or 64 turns without
+# a turn given out, a new second or a shell request (each starts the count again);
+# a crash is kept like any other. Either way a new keeper starts.
+# Locals: 0 answer, 1 what woke her, 2 cat, 3 what, 4 scratch.
+drop
+drop
+num 3
+store 2
+label 1
+load 2
+unless 2
+load 2
+num 1
+sub
+store 2
+num 50331648
+load 2
+add
+yield_value
+num 0
+num 2
+sub
+eq
+unless 1
+load 2
+call 40
+drop
+jump 1
+label 2
+num 0
+store 0
+
+# Each wakeup: every second owed first, then the request.
+label 10
+call 30
+num 100663296
+load 0
+num 1
+add
+add
+yield_value
+store 1
+num 0
+store 0
+load 1
+unless 10
+# crash keeper: fall over on purpose, and root starts a new one.
+load 1
+num 769
+eq
+unless 11
+drop
+label 11
+load 1
+num 1
+sub
+store 3
+num 0
+store 2
+label 12
+load 3
+num 256
+lt
+unless 13
+jump 14
+label 13
+load 3
+num 256
+sub
+store 3
+load 2
+num 1
+add
+store 2
+jump 12
+label 14
+load 2
+num 3
+lt
+unless 10
+
+# status: naps + 1, or 0
+load 3
+unless 15
+# start
+load 3
+num 1
+eq
+unless 16
+load 2
+call 40
+store 0
+jump 10
+# status
+label 15
+num 50331648
+load 2
+add
+yield_value
+store 0
+load 0
+num 0
+lt
+unless 10
+num 0
+store 0
+jump 10
+# pet: 1 prrr, 2 worn out and woke again, -1 if that life ended before her
+# first nap, 0 asleep
+label 16
+load 3
+num 2
+eq
+unless 17
+num 67108864
+load 2
+add
+yield_value
+store 4
+num 1
+store 0
+load 4
+num 1
+eq
+load 4
+num 3
+eq
+add
+unless 18
+jump 10
+label 18
+num 0
+store 0
+load 4
+num 4
+eq
+unless 10
+num 2
+store 0
+load 2
+call 40
+num 0
+lt
+unless 10
+num 0
+num 1
+sub
+store 0
+jump 10
+# crash: 1, or 0 asleep
+label 17
+num 83886080
+load 2
+add
+yield_value
+num 0
+eq
+num 0
+eq
+store 0
+jump 10
+
+# turns() -> nothing: for each awake cat, a turn for every second she is owed.
+# One worn out on a turn is woken again.
+label 30
+num 3
+store 2
+label 31
+load 2
+unless 32
+load 2
+num 1
+sub
+store 2
+label 33
+num 16777216
+load 2
+add
+yield_value
+store 4
+load 4
+num 1
+eq
+load 4
+num 3
+eq
+add
+unless 34
+jump 33
+label 34
+load 4
+num 4
+eq
+unless 31
+load 2
+call 40
+drop
+jump 31
+label 32
+ret
+
+# wake(cat) -> root's answer
+label 40
+store 0
+num 33554432
+load 0
+add
+yield_value
+ret

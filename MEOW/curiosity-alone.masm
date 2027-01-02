@@ -331,7 +331,7 @@ load 1
 num 267664
 eq
 unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the crashes root keeps\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
 jump 9
 
 # uptime

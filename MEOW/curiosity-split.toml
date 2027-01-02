@@ -1,8 +1,8 @@
 # Curiosity after the split in #100. tools/manifest.py checks that it fits the
 # runtime. MEOW/curiosity.toml explains the fields. The shell is out of root
-# (MEOW/shell.masm); the keeper and the file server are still to come, and until
-# the keeper takes the cats' reports root keeps eight. Root's admit table and
-# the shell's limits come from here (rv64/curiosity.sh).
+# (MEOW/shell.masm), and so is the cats' policy (MEOW/keeper.masm); the file
+# server is still to come. Root keeps keep_reports crash reports. Root's admit
+# table and the shell's and keeper's limits come from here (rv64/curiosity.sh).
 
 keep_reports = 8
 

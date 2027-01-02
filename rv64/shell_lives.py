@@ -5,9 +5,9 @@ many times over, maybe with a typo or a pause halfway through. A model of the sh
 must be on the screen, byte for byte. Cats and programs are run by a second, smaller kitchen
 below, straight from their recipes, so the model knows when each one's 4,096 instructions end.
 
-Curiosity is two images, her root and her shell, built here with rv64/curiosity.sh. The shell
-asks root for every key, and root keeps the cats and the jobs, so the screen must come out as
-it did when root did everything.
+Curiosity is three images, her root, her shell and her keeper, built here with rv64/curiosity.sh.
+The shell asks root for every key, root keeps the cats' table and the jobs, and the keeper says
+when each cat has her turn, so the screen must come out as it did when root did everything.
 
 She is fragile here: one added line of hers breaks when she takes a certain key. An evening can slip
 that key in anywhere, and she crashes, yields with no request, returns, or never asks again. Then the
@@ -32,11 +32,11 @@ from manifest import check, limits, load
 SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity-split.toml"))
 if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity-split.toml: "+"; ".join(bad))
 CATS = ["mochi", "tofu", "miso"]
-# These evenings know one shell, three cats by name and one program in front. They can't vouch
-# for more. The keeper and the file server come later.
-declared = {name: role["count"] for name, role in SYSTEM["role"].items() if name not in ("keeper", "files")}
+# These evenings know one shell, one keeper, three cats by name and one program in front. They
+# can't vouch for more. The file server comes later.
+declared = {name: role["count"] for name, role in SYSTEM["role"].items() if name != "files"}
 JOBS = declared.get("job", 0)
-played = {"root": 1, "shell": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
+played = {"root": 1, "shell": 1, "keeper": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
 if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared}, but these evenings play {played}")
 # Root gives every role its limits from the manifest, and a cut is a turn, not a fault. These
 # evenings model only the stock manifest: cats, jobs and the app in front with the runtime's
@@ -44,12 +44,15 @@ if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared},
 # for one request. So nobody here is ever cut.
 if (SYSTEM["role"]["shell"]["lifetime"], SYSTEM["role"]["shell"]["quantum"]) != ("unlimited", 4096):
     sys.exit("MEOW/curiosity-split.toml gives the shell limits of her own, and these evenings model only the stock ones")
+# The keeper too (Syne): a smaller quantum would cut her, and these evenings model no cuts.
+if (SYSTEM["role"]["keeper"]["lifetime"], SYSTEM["role"]["keeper"]["quantum"]) != ("unlimited", 4096):
+    sys.exit("MEOW/curiosity-split.toml gives the keeper limits of her own, and these evenings model only the stock ones")
 for name in "cat", "job", "foreground":
     life, quantum = (SYSTEM["role"][name][key] for key in ("lifetime", "quantum"))
     if life != limits()["WORKER_FUEL"] or 0 < quantum < life:
         sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of {life} in turns of {quantum}, and these evenings model only the stock one")
-# Root keeps eight reports, as help says, until the keeper takes them.
-LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], 8, 32, 8
+# Root keeps as many reports as the manifest says.
+LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], SYSTEM["keep_reports"], 32, 8
 LAST = "curiosity> "
 # How she breaks, by the key that does it. Root says the same about a plain yield and a return.
 BREAKS = {"crashes": (2, ["drop"]), "yields": (3, ["yield"]), "returns": (4, ["ret"]), "hangs": (5, ["label 900", "jump 900"])}
@@ -60,8 +63,10 @@ def fragile(shell):
     shell = edit(shell, "label 13\n", "\n".join(lines)+"\n")
     return edit(shell, "drop\nstore 3\n", "drop\nstore 3\nload 3\nnum 1\neq\nunless 909\ndrop\nlabel 909\n")
 def counted(root):
-    """Root, telling each new shell 1 if her generation is a multiple of 3, and 2 or 3 if not."""
-    return edit(root, "num 1\ncall 160\n", "num 4\ncall 202\nnum 1\nadd\nnum 3\ncall 164\ndrop\nnum 1\nadd\ncall 160\n")
+    """Root, telling each new shell 1 if her generation is a multiple of 3, and 2 or 3 if not. A new
+    keeper is told the same, and pays it no mind."""
+    return edit(root, "load 0\nnum 1\ncall 350\n", "load 0\nload 0\nnum 15\nget\nnum 256\ncall 164\nstore 1\ndrop\nload 1\n"
+                "num 1\nadd\nnum 3\ncall 164\ndrop\nnum 1\nadd\ncall 350\n")
 def edit(text, old, new):
     assert text.count(old) == 1, f"expected one {old!r}"
     return text.replace(old, new)
@@ -212,7 +217,7 @@ class Shell:
         for number, name, how in self.reports: self.put(f"{number} {name}: {how}\n")
         if self.note: self.put(f"note: {self.note}\n")
         elif not self.reports: self.put("no crashes yet\n")
-    def do_ls(self): self.put("shell\n", *(f"{name}\n" for name in self.programs))
+    def do_ls(self): self.put("shell\nkeeper\n", *(f"{name}\n" for name in self.programs))
     def do_ps(self):
         self.put(*(f"{cat.name} is napping\n" for cat in reversed(self.cats) if cat.life))
         self.put(*(f"job {job[0]}, {job[1]}\n" for job in reversed(self.jobs) if job))
@@ -327,6 +332,7 @@ def main(kitchen, meow, failure=None):
         broken_lines = [drops[1][1], next(line for n, line in drops if n > at)]
         subprocess.run([sys.executable, os.path.join(here, "..", "tools", "pack_archive.py"), boot,
                         f"curiosity={os.path.join(work, 'curiosity.meow')}", f"shell={os.path.join(work, 'shell.meow')}",
+                        f"keeper={os.path.join(work, 'keeper.meow')}",
                         *(f"{name}={os.path.join(work, name)}" for name in sources)], check=True, stdout=subprocess.DEVNULL)
         edges = evening(shell, library, broken_lines, EVERYTHING)[0].seen
         assert all(edges[name] for name in RARE), edges
