@@ -33,14 +33,18 @@ with tempfile.TemporaryDirectory() as work:
     run = subprocess.run([sys.executable, os.path.join(root, "tools", "pack_archive.py"), at("boot"), f"root={at('root.meow')}",
                           "--needs", at("empty.toml")], capture_output=True, text=True)
     assert run.returncode == 2 and "keep_reports: needs a whole number" in run.stderr and not os.path.exists(at("boot")), run
-    # Root keeps eight reports whatever the manifest says, so one that asks for room for fewer is refused.
+    # Root keeps eight reports and pats three cats whatever the manifest says, so one that asks for less room is refused.
     stock = open(os.path.join(root, "MEOW", "curiosity-split.toml")).read()
     assert stock.count("keep_reports = 8\n") == 1
-    for kept in 5, 9:
-        open(at("kept.toml"), "w").write(stock.replace("keep_reports = 8\n", f"keep_reports = {kept}\n"))
+    last = stock.rindex("[[asks]]")
+    assert 'from = "keeper"\nto = "cat"' in stock[last:]
+    for text, why in ((stock.replace("keep_reports = 8\n", "keep_reports = 5\n"), "keep_reports is 5, and Curiosity keeps 8"),
+                      (stock.replace("keep_reports = 8\n", "keep_reports = 9\n"), "keep_reports is 9, and Curiosity keeps 8"),
+                      (stock[:last], "nobody has more than 2 send rights, and root needs 3 for the cats")):
+        open(at("short.toml"), "w").write(text)
         run = subprocess.run(["sh", "rv64/curiosity.sh", meow, "MEOW/curiosity.masm", at("built")], cwd=root, capture_output=True, text=True,
-                             env={**os.environ, "MANIFEST": at("kept.toml")})
-        assert run.returncode and f"keep_reports is {kept}, and Curiosity keeps 8" in run.stderr, run
+                             env={**os.environ, "MANIFEST": at("short.toml")})
+        assert run.returncode and why in run.stderr, run
     plain = pack([f"root={at('root.meow')}"])
     newer = bytearray(plain); newer[5] = 4
     cases = [("no needs", plain, None), ("the split", split, None), ("exactly full", sized(T, F, G), None),
