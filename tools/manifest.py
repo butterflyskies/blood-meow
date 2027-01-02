@@ -9,7 +9,7 @@ The limits are read from runtime.c, so raising one there is all it takes.
 --admit writes the library root asks before she launches anything for somebody else.
 """
 import os, re, sys, tomllib
-IMAGE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,30}")    # as tools/pack_archive.py has it
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,30}")    # of an image, as tools/pack_archive.py has it, or of a role
 RUNTIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "runtime.c")
 
 def limits(path=RUNTIME):
@@ -33,6 +33,7 @@ def shape(m):
     if root != {"count": 1} or not whole(root["count"]): bad.append("root: there is exactly one, and nothing limits her")
     for name, role in roles.items():
         if name == "root": continue
+        if not NAME.fullmatch(name): bad.append(f"{name!r} can't be a role's name")
         if set(role)-{"launches", "images"} != {"count", "lifetime", "quantum"}:
             bad.append(f"{name}: needs count, lifetime and quantum, and may have launches and images"); continue
         if not whole(role["count"]) or not role["count"]: bad.append(f"{name}: count is how many, from 1")
@@ -44,7 +45,7 @@ def shape(m):
                                     and len(set(role[key])) == len(role[key])):
                 bad.append(f"{name}: {key} is a list of names, each once"); break
         else:
-            bad += [f"{name}: {image!r} can't be an image's name" for image in role.get("images", []) if not IMAGE.fullmatch(image)]
+            bad += [f"{name}: {image!r} can't be an image's name" for image in role.get("images", []) if not NAME.fullmatch(image)]
             for other in role.get("launches", []):
                 if other == "root" or other not in roles: bad.append(f"{name}: launches {other}, and nobody here can be that")
                 elif "images" not in roles[other]: bad.append(f"{name}: launches {other}, who has no images")
@@ -114,18 +115,26 @@ def may(m, asker, role, image):
 def admit(m, source="a manifest"):
     """may() for root, in MEOW, and each role's count. Roles are numbered as they appear, and root is 0."""
     roles = ["root", *(name for name in m["role"] if name != "root")]
-    out = [f"# Made by tools/manifest.py --admit from {source}. Change that, not this.",
+    out = [f"# Made by tools/manifest.py --admit from {source!r}. Change that, not this.",
            "# "+", ".join(f"{n} {name}" for n, name in enumerate(roles)), "",
            "# asker role image -> 1 if root may launch it for her, else 0", "label admit.may", "store 2", "store 1", "store 0",
            "# Image 0 is root herself, and past the last one there is no name to read.",
            "num 0", "load 2", "lt", "unless none", "load 2", "images", "lt", "unless none"]
     for a, asker in enumerate(roles):
+        launches = m["role"][asker].get("launches", [])
+        if not launches: continue
+        out += [f"# {asker}", "load 0", f"num {a}", "eq", f"unless past_{a}"]
         for r, role in enumerate(roles):
-            if role not in m["role"][asker].get("launches", []): continue
-            out += [f"# {asker} -> {role}", "load 0", f"num {a}", "eq", f"unless no_{a}_{r}", "load 1", f"num {r}", "eq", f"unless no_{a}_{r}"]
-            for i, image in enumerate(m["role"][role]["images"]):
-                out += ["load 2", "image_name", f'text "{image}"', "call spells", f"unless not_{a}_{r}_{i}", "num 1", "ret", f"label not_{a}_{r}_{i}"]
-            out += ["num 0", "ret", f"label no_{a}_{r}"]
+            if role in launches: out += ["load 1", f"num {r}", "eq", f"unless not_{a}_{r}", f"jump as_{r}", f"label not_{a}_{r}"]
+        out += ["jump none", f"label past_{a}"]
+    out += ["jump none"]
+    # Once for each role, however many may launch it: a program has at most 2,048 instructions.
+    for r, role in enumerate(roles):
+        if not any(role in asker.get("launches", []) for asker in m["role"].values()): continue
+        out += [f"# as {role}", f"label as_{r}"]
+        for i, image in enumerate(m["role"][role]["images"]):
+            out += ["load 2", "image_name", f'text "{image}"', "call spells", f"unless other_{r}_{i}", "num 1", "ret", f"label other_{r}_{i}"]
+        out += ["jump none"]
     out += ["label none", "num 0", "ret", "", "# role -> how many of it can be alive at once, or 0 for no such role", "label admit.room", "store 0"]
     for r, role in enumerate(roles):
         out += ["load 0", f"num {r}", "eq", f"unless other_{r}", f"num {m['role'][role]['count']}", "ret", f"label other_{r}"]
