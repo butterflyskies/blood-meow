@@ -29,6 +29,11 @@ with tempfile.TemporaryDirectory() as work:
     open(at("root.masm"), "w").write('text "root is up"\nsay\nret\n')
     open(at("root.meow"), "wb").write(subprocess.run([meow, "-a", at("root.masm")], check=True, capture_output=True).stdout)
     open(at("none"), "wb").close()
+    # An empty manifest says nothing about what it needs, so it must not pass for one that does.
+    open(at("empty.toml"), "w").write("# nothing here\n")
+    run = subprocess.run([sys.executable, os.path.join(root, "tools", "pack_archive.py"), at("boot"), f"root={at('root.meow')}",
+                          "--needs", at("empty.toml")], capture_output=True, text=True)
+    assert run.returncode == 2 and "keep_reports: needs a whole number" in run.stderr and not os.path.exists(at("boot")), run
     plain = pack([f"root={at('root.meow')}"])
     newer = bytearray(plain); newer[5] = 4
     cases = [("no needs", plain, None), ("the split", split, None), ("exactly full", sized(T, F, G), None),

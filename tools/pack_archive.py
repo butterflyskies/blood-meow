@@ -51,11 +51,11 @@ def pack(entries, grants=(), file_apps=(), manifest=None):
         if files.get(name):
             raise ValueError(f"two grants for {name}")
         files[name] = short_name(path)
-    version = 3 if manifest else 2 if files else 1
+    version = 3 if manifest is not None else 2 if files else 1
     archive = bytearray(b"\0MEOW")
     archive.append(version)
     archive.append(len(entries))
-    if manifest:
+    if manifest is not None:
         if bad := shape(manifest):
             raise ValueError("; ".join(bad))
         for name, n in needs(manifest).items():
