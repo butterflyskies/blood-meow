@@ -1783,9 +1783,11 @@ call 206
 label 251
 ret
 
-# rest() -> 1 if root has given 64 turns since it last waited, and now idles a
-# tenth of a millisecond and starts the count again, or 0. Called before every
-# turn root gives, so no more than 64 come between two real waits.
+# rest() -> 1 if root has given 64 turns since it last asked to idle, and now
+# asks to idle a tenth of a millisecond and starts the count again, or 0.
+# Called before every turn root gives, so no more than 64 come between two
+# idle requests. Only a real wait refills root's share; an idle whose timer is
+# already due refills nothing (#134).
 label 250
 num 7
 call 202
