@@ -62,7 +62,7 @@ her answer under 2.
 - **Boot:** up to eight images in one 64 KiB input. Decoded storage is
   reserved per image slot, not per launch. See the [reference](../REFERENCE.md)
   for instruction and text limits. A saved program counter identifies the image too.
-- **Life:** eight task slots **including root**. Yield preserves frames,
+- **Life:** twelve task slots **including root**. Yield preserves frames,
   mail, rights and remaining fuel. A replacement gets a new generation,
   no mail or rights and a fresh worker arena. An old handle resumes to 0.
 - **Time:** 4,096 instructions per isolated life on either path. Kitchen

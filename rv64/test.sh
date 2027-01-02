@@ -443,10 +443,10 @@ printf '%s\n' \
 printf '%s\n' \
     -1 'line 25 (resume): only the root may control an isolated worker' \
     -1 'line 31 (sys7): only the root may control an isolated worker' 57 0 > "$work/shed-control.expected"
-# Six parked siblings force FAULT -> DONE -> FAULT into the same slot.
+# Ten parked siblings force FAULT -> DONE -> FAULT into the same slot.
 # Each occupant starts empty and fills all 16 private collection slots.
 underflow='line 63 (drop): pop from empty list'
-printf '%s\n' 0 -1 "$underflow" 1 7 1 0 0 0 -1 "$underflow" 3 7 2 > "$work/shed-reuse.expected"
+printf '%s\n' 0 -1 "$underflow" 1 11 1 0 0 0 -1 "$underflow" 3 11 2 > "$work/shed-reuse.expected"
 printf '%s\n' 0 0 0 -1 'line 32 (sys7): expected inactive live fiber' 57 0 > "$work/shed-stale.expected"
 printf '%s\n' 2048 7 > "$work/endurance.expected"
 for name in shed shed-isolation shed-control shed-reuse shed-stale endurance; do
@@ -506,7 +506,11 @@ printf '%s\n' 0 7 'still here' > "$work/ret.expected"
 printf '%s\n' 0 0 -1 2 1 1 0 0 fresh 0 'still here' > "$work/reuse.expected"
 "$work/meow" -a tests/reserved.masm > "$work/reserved.meow"
 printf '%s\n' -1 'line 46 (fail): parent gives up' 'line 50 (fiber): out of tasks' 'line 46 (fail): parent gives up' 0 > "$work/reserved.expected"
-for name in yield ret nested nestedfail reuse reserved; do
+# Twelve slots, root included: the thirteenth is refused (#100).
+"$work/meow" -a tests/slot-full.masm > "$work/full.meow"
+{ for i in 1 2 3 4 5 6 7 8 9 10; do echo 1; done
+  printf '%s\n' -1 'line 34 (fiber): out of tasks' 'still here'; } > "$work/full.expected"
+for name in yield ret nested nestedfail reuse reserved full; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"
     cmp "$work/$name.expected" "$work/serial"
     sh rv64/build.sh "$work/$name.meow" "$work/$name.elf"

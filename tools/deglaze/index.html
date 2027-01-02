@@ -103,8 +103,8 @@ function parse(text) {
   if (marker < 0) throw Error("Unknown or truncated capture. Expected ! followed by a Fond header.");
   if (data.indexOf("!\n@fond",marker+1) >= 0) throw Error("Multiple dumps. Select one incident.");
   const dump = data.slice(marker+2);
-  // Header + line + eight task/stack pairs, including a full 32-word stack per slot.
-  if (dump.length > 8192) throw Error("Oversized dump or extra serial output.");
+  // Header + line + twelve task/stack pairs, including a full 32-word stack per slot.
+  if (dump.length > 12288) throw Error("Oversized dump or extra serial output.");
   const lines = dump.split("\n");
   let cursor = 0;
   function next() {
@@ -132,7 +132,7 @@ function parse(text) {
         throw Error("Unexpected record; expected @task or @task*.");
       const [slot,pid,sp,fp,active,closed] = fields.slice(1).map(uint);
       // call_at increments fp before checking overflow; 8 is observable at panic.
-      if (slot !== BigInt(tasks.length) || slot >= 8n || sp > 32n || fp > 8n || active > 1n || closed > 1n)
+      if (slot !== BigInt(tasks.length) || slot >= 12n || sp > 32n || fp > 8n || active > 1n || closed > 1n)
         throw Error("Bad slot sequence, stack size, frame index or flags.");
       if (current && starred) throw Error("More than one current slot.");
       const stack = next().split(":");
