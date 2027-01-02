@@ -38,7 +38,7 @@ def pack(*, files=None, app=None, grant=True, built="built"):
                     "--needs", "MEOW/curiosity-split.toml"], check=True)
 
 
-def boot(name, image, answer, *, turns=None, **packing):
+def boot(name, image, answer, *, turns=None, full=False, **packing):
     """turns: (command, what it prints) in order; by default one `run memories`."""
     turns = turns or [(b"run memories", answer)]
     pack(**packing)
@@ -60,9 +60,13 @@ def boot(name, image, answer, *, turns=None, **packing):
     # The kitchen counts the children root really entered between two of its
     # rests, the file server and the app's give included. Whether a rest
     # refilled is #134's question; this is root's own count.
+    # full: a run long enough that root must reach 64 and rest, so a dead
+    # counter (always 0) or a rest taken early can't pass (Ari).
     peak = re.search(rb"^@turns:(\d+)$", out, re.M)
-    if not peak or int(peak[1]) > 64:
-        raise SystemExit(f"{name}: root gave {peak and int(peak[1])} turns between two rests, more than 64")
+    peak = peak and int(peak[1])
+    if not peak or peak > 64 or (full and peak != 64):
+        raise SystemExit(f"{name}: root gave at most {peak} turns between two rests, "
+                         f"{'not exactly 64' if full else 'outside 1 to 64'}")
     print(f"PASS split: {name}")
 
 
@@ -93,7 +97,7 @@ with TemporaryDirectory() as tmp:
     boot("first entry, twice, then spawn refused", at(1, note), None,
          turns=[(b"run memories", note), (b"run memories", note), (b"spawn memories", b"try run memories\n")])
     # A found file used to leave its fault, 0, on root's stack, and the 28th run faulted root (Ari).
-    boot("40 runs in a row", at(1, note), None, turns=[(b"run memories", note)] * 40)
+    boot("40 runs in a row", at(1, note), None, full=True, turns=[(b"run memories", note)] * 40)
     # 35 sector requests. With the old lifetime of 4,096 the server ran out (Ari).
     full = bytes(range(32, 127)) * 5 + b"\n" * 37
     boot("512th entry, 512 bytes", at(511, full, (16224,)), full)
