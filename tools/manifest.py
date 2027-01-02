@@ -124,8 +124,10 @@ def keys(m, role, image):
     """Does that image get the keyboard when it runs as that role?"""
     return role in m["role"] and image in m["role"][role].get("console_input", [])
 
-def admit(m, source="a manifest"):
-    """may() for root, in MEOW, and each role's count and limits. Roles are numbered as they appear, and root is 0."""
+def admit(m, source="a manifest", room=True):
+    """may() for root, in MEOW, and each role's count and limits. Roles are numbered as they appear, and root is 0.
+    room can name the roles admit.room answers for, and it says 0 for the rest: a root that asks about only
+    those saves the instructions."""
     roles = ["root", *(name for name in m["role"] if name != "root")]
     out = [f"# Made by tools/manifest.py --admit from {source!r}. Change that, not this.",
            "# "+", ".join(f"{n} {name}" for n, name in enumerate(roles)), "",
@@ -147,10 +149,14 @@ def admit(m, source="a manifest"):
         for i, image in enumerate(m["role"][role]["images"]):
             out += ["load 2", "image_name", f'text "{image}"', "call spells", f"unless other_{r}_{i}", "num 1", "ret", f"label other_{r}_{i}"]
         out += ["jump none"]
-    out += ["label none", "num 0", "ret", "", "# role -> how many of it can be alive at once, or 0 for no such role", "label admit.room", "store 0"]
-    for r, role in enumerate(roles):
-        out += ["load 0", f"num {r}", "eq", f"unless other_{r}", f"num {m['role'][role]['count']}", "ret", f"label other_{r}"]
-    out += ["num 0", "ret", "", "# role -> quantum lifetime, in the order limit takes them, with 0 for an unlimited life.",
+    out += ["label none", "num 0", "ret", ""]
+    if room:
+        out += ["# role -> how many of it can be alive at once, or 0 for no such role", "label admit.room", "store 0"]
+        for r, role in enumerate(roles):
+            if room is not True and role not in room: continue
+            out += ["load 0", f"num {r}", "eq", f"unless other_{r}", f"num {m['role'][role]['count']}", "ret", f"label other_{r}"]
+        out += ["num 0", "ret", ""]
+    out += ["# role -> quantum lifetime, in the order limit takes them, with 0 for an unlimited life.",
             "# -1 -1 for root or no such role, and limit refuses that.", "label admit.limits", "store 0"]
     for r, role in enumerate(roles):
         if role == "root": continue

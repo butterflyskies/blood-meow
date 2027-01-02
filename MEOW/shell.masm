@@ -1,0 +1,1003 @@
+# The shell of curiosity> : the line editor and the commands, as an isolated
+# worker. Root (MEOW/curiosity.masm) starts her as image 1 and keeps everything
+# that needs root: the keys, the clock, the cats, the jobs and the crash reports.
+# She asks for each of those with one word, op * 2^24 + argument, through
+# yield_value, and root's answer is the value she goes on with:
+#   1 launch image as a job, 2^24 + 5 * 2^16 + image: a job ID, 0 not
+#     allowed, -2 no room for another job, -3 no job ID left
+#   3 take a key: the byte, or -1 if none is waiting
+#   4 sleep, argument 1 if the line is empty: 0 once a key is waiting
+#   5 kill job ID: 1, or 0 if there is no such job
+#   6 cat, argument cat * 256 + what (cats 0 mochi, 1 tofu, 2 miso):
+#     0 status: 0 asleep, else naps + 1
+#     1 start: lives so far, or 0 if she was already awake
+#     2 pet: 1 prrr, 2 she was worn out and woke again, 0 asleep
+#     3 crash: 1, or 0 asleep. Root says what happened.
+#   7 uptime: seconds
+#   8 run image: 1 done, 0 crashed (root said so), -1 not allowed
+#   9 the job at place k, in the order root gives jobs turns: its ID, 0 for an
+#     empty place, -1 past the last
+#   10 image of job ID, or 0
+#   11 report line i: root says it and answers 1, or 0 past the last
+#   13 quit: root ends the boot and never answers
+# She can't use globals, and a life has 16 collections, so she makes hers once.
+# Her first value is 0 on the first life of a boot and 1 after a restart.
+# Locals: 0 key, 1 command, 2 name, 3 and 5 scratch, 4 index, 6 the typed line,
+# 7 [letters to o, letters from p].
+#
+# The line holds letter numbers: a is 1, z is 26, a space is 0. A word is
+# compared as one number: 32 times what came before, plus the next letter.
+# Six letters fit, so a command or a cat has at most six. A program's name is
+# compared letter by letter and can be longer.
+drop
+store 3
+vector
+store 6
+
+# No instruction turns a number into a letter, so keep one text for each.
+text "o"
+text "n"
+text "m"
+text "l"
+text "k"
+text "j"
+text "i"
+text "h"
+text "g"
+text "f"
+text "e"
+text "d"
+text "c"
+text "b"
+text "a"
+text " "
+num 16
+call 70
+store 5
+text "?"
+text "z"
+text "y"
+text "x"
+text "w"
+text "v"
+text "u"
+text "t"
+text "s"
+text "r"
+text "q"
+text "p"
+num 12
+call 70
+load 5
+num 2
+call 70
+store 7
+load 3
+unless 8
+jump 10
+label 8
+text "the kitchen is warm. type help"
+
+# Print the text on the stack, then ask again.
+label 9
+say
+label 10
+text "curiosity> "
+show
+
+# Take a key. With none waiting, ask root to wake her when one comes.
+# Add one to the key, so that every key is one higher than its byte.
+label 11
+num 50331648
+yield_value
+dup
+num 1
+add
+unless 12
+num 1
+add
+store 0
+jump 13
+label 12
+drop
+load 6
+size
+num 0
+eq
+num 67108864
+add
+yield_value
+drop
+jump 11
+
+# Enter is 10 or 13, so 11 or 14 here. Read two words, forget the rest,
+# then find the command.
+label 13
+load 0
+num 11
+eq
+load 0
+num 14
+eq
+add
+unless 21
+text ""
+say
+load 6
+call 60
+store 1
+
+# run PROGRAM
+load 1
+num 19118
+eq
+unless 141
+load 6
+call 100
+store 4
+load 4
+unless 10
+num 134217728
+load 4
+add
+yield_value
+num 0
+num 1
+sub
+eq
+unless 10
+text "i'm not allowed to run that"
+jump 9
+
+# spawn PROGRAM
+label 141
+load 1
+num 20449006
+eq
+unless 142
+load 6
+call 100
+store 4
+load 4
+unless 10
+# A file app runs in the foreground only.
+load 4
+image_grant
+dup
+num 1
+eq
+unless 172
+drop
+drop
+num 1
+label 172
+unless 171
+text "try run "
+show
+load 4
+image_name
+jump 9
+label 171
+# Launch, in role 5 (job): 2^24 + 5 * 2^16 + image.
+num 17104896
+load 4
+add
+yield_value
+store 3
+num 0
+load 3
+lt
+unless 143
+text "job "
+show
+load 3
+show
+text ", "
+show
+load 4
+image_name
+jump 9
+label 143
+load 3
+unless 144
+load 3
+num 3
+add
+unless 145
+text "three jobs is all i can watch"
+jump 9
+label 145
+text "that was the last job number"
+jump 9
+label 144
+text "i'm not allowed to run that"
+jump 9
+
+# kill NUMBER. An ID is below 2^24, or it would spill into the op.
+label 142
+load 1
+num 370060
+eq
+unless 30
+load 6
+call 128
+store 4
+load 4
+unless 147
+load 4
+num 16777216
+lt
+unless 147
+num 167772160
+load 4
+add
+yield_value
+store 5
+load 5
+unless 147
+num 83886080
+load 4
+add
+yield_value
+unless 147
+text "job "
+show
+load 4
+show
+text ", "
+show
+load 5
+image_name
+show
+text " stopped"
+jump 9
+label 147
+text "no such job. try ps"
+jump 9
+
+label 30
+load 6
+call 60
+store 2
+label 31
+load 6
+size
+unless 32
+load 6
+call 60
+drop
+jump 31
+label 32
+load 1
+unless 10
+
+# help
+load 1
+num 267664
+eq
+unless 41
+text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
+jump 9
+
+# uptime
+label 41
+load 1
+num 722085285
+eq
+unless 42
+text "up "
+show
+num 117440512
+yield_value
+show
+text " seconds"
+jump 9
+
+# cats
+label 42
+load 1
+num 99987
+eq
+unless 43
+num 3
+store 4
+label 48
+load 4
+unless 10
+load 4
+num 1
+sub
+store 4
+load 4
+call 68
+load 4
+num 0
+call 67
+dup
+unless 51
+text " is awake, naps "
+show
+num 1
+sub
+say
+jump 48
+label 51
+drop
+text " is asleep"
+say
+jump 48
+
+# quit
+label 43
+load 1
+num 578868
+eq
+unless 44
+text "goodnight!"
+say
+num 218103808
+yield_value
+ret
+
+# ps
+label 44
+load 1
+num 531
+eq
+unless 149
+num 3
+store 4
+label 150
+load 4
+unless 152
+load 4
+num 1
+sub
+store 4
+load 4
+num 0
+call 67
+unless 150
+load 4
+call 68
+text " is napping"
+say
+jump 150
+label 152
+num 0
+store 4
+label 153
+num 150994944
+load 4
+add
+yield_value
+store 3
+load 4
+num 1
+add
+store 4
+load 3
+num 0
+lt
+unless 154
+jump 10
+label 154
+load 3
+unless 153
+num 167772160
+load 3
+add
+yield_value
+store 5
+text "job "
+show
+load 3
+show
+text ", "
+show
+load 5
+image_name
+say
+jump 153
+
+# ls: every program, not root.
+label 149
+load 1
+num 403
+eq
+unless 58
+num 1
+store 4
+label 59
+load 4
+images
+after
+unless 10
+load 4
+image_name
+say
+load 4
+num 1
+add
+store 4
+jump 59
+
+# report: the last eight crashes, oldest first. Root says each line.
+label 58
+load 1
+num 609762900
+eq
+unless 56
+num 0
+store 4
+label 50
+num 184549376
+load 4
+add
+yield_value
+unless 54
+load 4
+num 1
+add
+store 4
+jump 50
+label 54
+load 4
+unless 55
+jump 10
+label 55
+text "no crashes yet"
+jump 9
+
+# start, pet and crash need a cat.
+label 56
+load 1
+num 20579924
+eq
+load 1
+num 16564
+eq
+add
+load 1
+num 3737192
+eq
+add
+unless 47
+# find it by name
+num 0
+store 3
+load 2
+num 14126345
+eq
+unless 62
+jump 65
+label 62
+num 1
+store 3
+load 2
+num 670933
+eq
+unless 63
+jump 65
+label 63
+num 2
+store 3
+load 2
+num 435823
+eq
+unless 53
+label 65
+
+# start
+load 1
+num 20579924
+eq
+unless 46
+load 3
+num 1
+call 67
+store 5
+load 5
+unless 52
+load 3
+call 68
+text " wakes up. lives so far: "
+show
+load 5
+jump 9
+label 52
+text "already awake"
+jump 9
+
+label 46
+load 1
+num 16564
+eq
+unless 57
+# pet: root leaves the note and gives her a turn to read it.
+load 3
+num 2
+call 67
+store 5
+load 5
+unless 39
+load 3
+call 68
+load 5
+num 1
+eq
+unless 98
+text ": prrr"
+jump 9
+label 98
+text " was worn out, and has just woken up again. pet her now"
+jump 9
+# crash
+label 57
+load 3
+num 3
+call 67
+unless 39
+jump 10
+label 53
+text "which cat? try cats"
+jump 9
+label 39
+text "fast asleep. start it first"
+jump 9
+label 47
+text "i don't know that one. try help"
+jump 9
+
+# Backspace is 8 or 127, so 9 or 128 here.
+label 21
+load 0
+num 9
+eq
+load 0
+num 128
+eq
+add
+unless 22
+load 6
+size
+unless 11
+load 6
+dup
+size
+num 1
+sub
+delete
+text "\u0008 \u0008"
+show
+jump 11
+# A space goes in the line as 0.
+label 22
+load 0
+num 33
+eq
+unless 23
+num 97
+store 0
+jump 26
+# Ignore control keys. Small letters are 98 to 123 here, and digits are 49 to
+# 58. Any other key goes in as letter 27, shown as ?, so that the line can't match anything by leaving
+# out what was typed.
+label 23
+load 0
+num 33
+after
+unless 120
+jump 11
+label 120
+num 97
+load 0
+after
+unless 121
+load 0
+num 124
+after
+unless 121
+jump 26
+# A digit goes in as its byte less 96, so that adding 96 gives the byte back.
+label 121
+num 48
+load 0
+after
+unless 126
+load 0
+num 59
+after
+unless 126
+load 6
+size
+num 16
+after
+unless 122
+load 6
+load 0
+num 97
+sub
+append
+load 0
+num 49
+sub
+show
+jump 11
+label 126
+num 124
+store 0
+# The line holds sixteen. Past that, its last place becomes a ? too.
+label 26
+load 6
+size
+num 16
+after
+unless 122
+load 6
+load 0
+num 97
+sub
+dup
+store 0
+append
+load 0
+num 16
+after
+unless 24
+load 7
+num 0
+get
+load 0
+jump 25
+label 24
+load 7
+num 1
+get
+load 0
+num 16
+sub
+label 25
+get
+show
+jump 11
+
+label 122
+load 6
+num 15
+num 27
+put
+text "\u0008?"
+show
+jump 11
+
+# word(line) -> the next word as one number, or 0. Local 2 counts its letters.
+# after compares around the clock's circle, so it is only asked about small
+# numbers here, never about a whole word.
+label 60
+store 3
+num 0
+store 0
+num 0
+store 2
+label 61
+load 3
+size
+unless 64
+load 3
+shift
+store 1
+load 1
+unless 163
+load 1
+num 48
+add
+num 10
+after
+unless 127
+jump 162
+label 127
+load 2
+num 6
+after
+unless 162
+load 0
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+load 1
+add
+store 0
+load 2
+num 1
+add
+store 2
+jump 61
+# Too long. No word starts with letter 27, so this matches nothing.
+label 162
+num 27
+store 0
+num 6
+store 2
+jump 61
+# Skip spaces in front of a word.
+label 163
+load 0
+unless 61
+label 64
+load 0
+ret
+
+# number(line) -> the number on the line, or 0 if there is anything else. Up to
+# nine digits always fit in an integer.
+label 128
+store 5
+num 0
+store 0
+num 0
+store 2
+num 0
+store 4
+label 129
+load 5
+size
+unless 156
+load 5
+shift
+num 48
+add
+store 1
+load 1
+num 48
+eq
+unless 164
+# A space: skip it in front. After the number, only more spaces may follow.
+load 2
+store 4
+jump 129
+label 164
+load 4
+unless 159
+jump 155
+label 159
+load 1
+num 10
+after
+unless 155
+load 2
+num 9
+after
+unless 155
+load 0
+dup
+add
+store 3
+load 3
+dup
+add
+dup
+add
+load 3
+add
+load 1
+add
+store 0
+load 2
+num 1
+add
+store 2
+jump 129
+label 155
+num 0
+store 0
+label 156
+load 5
+call 112
+load 0
+ret
+
+# cat(number, what) -> root's answer about that cat: number * 256 + what.
+label 67
+store 1
+store 0
+num 100663296
+load 0
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+dup
+add
+add
+load 1
+add
+yield_value
+ret
+
+# Print a cat's name.
+label 68
+store 0
+load 0
+unless 166
+load 0
+num 1
+eq
+unless 167
+text "tofu"
+show
+ret
+label 166
+text "mochi"
+show
+ret
+label 167
+text "miso"
+show
+ret
+
+# collect(..., n) -> a vector of the n values below it, top first.
+label 70
+store 0
+vector
+store 1
+label 71
+load 0
+unless 72
+store 2
+load 1
+load 2
+append
+load 0
+num 1
+sub
+store 0
+jump 71
+label 72
+load 1
+ret
+
+# program(line) -> the index of the program named on the line, or 0 once it
+# has said why not. A name can be longer than a word, so compare it letter by
+# letter with what is left of the line, without the spaces around it. Image 0 is
+# root, who isn't a program, and image 1 is this shell.
+label 100
+store 1
+label 101
+load 1
+size
+unless 105
+load 1
+num 0
+get
+unless 102
+jump 103
+label 102
+load 1
+shift
+drop
+jump 101
+label 103
+load 1
+load 1
+size
+num 1
+sub
+get
+unless 104
+jump 106
+label 104
+load 1
+load 1
+size
+num 1
+sub
+delete
+jump 103
+label 106
+images
+store 0
+label 107
+load 0
+num 1
+eq
+unless 108
+jump 105
+label 108
+load 0
+num 1
+sub
+store 0
+load 0
+image_name
+load 1
+call 110
+unless 107
+load 1
+call 112
+load 0
+num 1
+eq
+unless 109
+text "that's me"
+say
+num 0
+ret
+label 109
+load 0
+ret
+label 105
+load 1
+call 112
+text "no such program. try ls"
+say
+num 0
+ret
+
+# same(name, line) -> 1 if the line spells it, else 0
+label 110
+store 2
+store 0
+num 0
+store 1
+label 111
+load 1
+load 2
+size
+after
+unless 113
+load 2
+load 1
+get
+num 96
+add
+load 0
+load 1
+text_byte
+eq
+unless 114
+load 1
+num 1
+add
+store 1
+jump 111
+label 113
+load 0
+load 1
+text_byte
+num 0
+eq
+ret
+label 114
+num 0
+ret
+
+# forget(line)
+label 112
+store 0
+label 115
+load 0
+size
+unless 116
+load 0
+shift
+drop
+jump 115
+label 116
+ret

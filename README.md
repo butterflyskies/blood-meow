@@ -26,7 +26,7 @@ come in. Nothing to install.
 **MEOW** is Lacuna’s case-sensitive stack language. **Blood Meow** is its
 implementation in [Blood](https://github.com/anomalyco/blood).
 **Curiosity** is the experimental OS that runs MEOW on bare-metal RISC-V
-in QEMU. Its [scheduler](MEOW/julia.masm), [shell](MEOW/curiosity.masm)
+in QEMU. Its [scheduler](MEOW/julia.masm), [shell](MEOW/shell.masm)
 and [FAT16 reader](MEOW/lib/fat16.masm) are all written in MEOW.
 
 There is also [a Forth](furth/README.md).
@@ -121,19 +121,25 @@ The [MEOW scheduler](MEOW/clock.masm) wakes the sleepers in order **2, 3, 1**.
 ### Type at it
 
 ```sh
-sh rv64/boot.sh out/kitchen.bin MEOW/curiosity.meow
+sh rv64/curiosity.sh ./meow MEOW/curiosity.masm out/curiosity
+python3 tools/pack_archive.py out/curiosity.cat curiosity=out/curiosity/curiosity.meow \
+    shell=out/curiosity/shell.meow
+sh rv64/boot.sh out/kitchen.bin out/curiosity.cat
 ```
 
-The [prompt is a recipe too](MEOW/curiosity.masm): reading keys, editing the
-line and finding the command are all MEOW. `help` lists what it knows. Wake
-mochi, tofu and miso, pet one, then crash her and watch the others keep
-napping.
+The prompt is two recipes. [Root](MEOW/curiosity.masm) reads the keys, keeps
+time, looks after the cats and the jobs, and keeps the crash reports. [The
+shell](MEOW/shell.masm) edits the line and finds the command. She is an
+isolated worker like the cats, and asks root for each key and everything
+else, so if she crashes or hangs, root starts a new shell and nothing else
+stops. `help` lists what she knows. Wake mochi, tofu and miso, pet one, then
+crash her and watch the others keep napping.
 
 ```text
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 1269 (drop): pop from empty list
+mochi crashed! line 1488 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -150,14 +156,17 @@ happens then depends on what she was doing:
 - **Being crashed:** that is her crash. It goes in the report and she stays
   asleep.
 
-Pack other programs beside the prompt and run them by name. Each is a separate
-recipe with its own labels and text.
+Pack other programs after the prompt and run them by name. Each is a separate
+recipe with its own labels and text. The shell may run only what the `job` and
+`foreground` roles in [the manifest](MEOW/curiosity-split.toml) list, and root
+checks each one; `rv64/curiosity.sh` takes more names for a test.
 
 For this example, build the Linux CLI above and have Python 3 on your PATH.
 
 ```sh
 ./meow -a tests/archive/hello.masm > out/hello.meow
-python3 tools/pack_archive.py out/boot.cat shell=MEOW/curiosity.meow hello=out/hello.meow
+python3 tools/pack_archive.py out/boot.cat curiosity=out/curiosity/curiosity.meow \
+    shell=out/curiosity/shell.meow hello=out/hello.meow
 sh rv64/boot.sh out/kitchen.bin out/boot.cat
 ```
 
@@ -261,19 +270,26 @@ workers stay in machine mode. Root still decides which file bytes to send.
 
 A nap costs four instructions. A pet costs seven. After 584 pets in a
 row, Mochi has four instructions left. Pet her again and she wears out.
-Let her nap once and she spends the last four. Let her nap twice and the
-shell quietly starts her next life. Now pet 585 gets a `prrr`.
+Let her nap once and she spends the last four. Let her nap twice and
+root quietly starts her next life. Now pet 585 gets a `prrr`.
 
 The [shell tests](rv64/shell_lives.py) generate both the commands and the
 waits between them. When a generated example fails, they shrink both.
 Give the script a `FAILURE` path to save the keystrokes, pauses and boot
 archive. Replay them with `host_kitchen FAILURE.boot FAILURE`.
+[`rv64/check_shell.py`](rv64/check_shell.py) checks what root promises the
+shell: a key that comes just before she sleeps still wakes her, keys wait for
+the next shell across a restart, and a watchdog stops a shell that leaves a
+key untaken but never one waiting for an app. See
+[Curiosity's shell and root](REFERENCE.md#curiositys-shell-and-root).
 
 [`MEOW/curiosity.toml`](MEOW/curiosity.toml) lists who can be alive in
 Curiosity at once and who may ask whom for what. `python3 tools/manifest.py
 MEOW/curiosity.toml` adds it up against the runtime's limits, and refuses roles
-that could wait for each other in a circle. The shell tests take their counts
-from the same file.
+that could wait for each other in a circle.
+[`MEOW/curiosity-split.toml`](MEOW/curiosity-split.toml) is Curiosity with the
+shell, and later the cats and the file reader, moved out of root. Root's admit
+table and the shell's limits come from it, and so do the shell tests' counts.
 
 ## Meet the cat
 

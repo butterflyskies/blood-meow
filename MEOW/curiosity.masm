@@ -1,22 +1,51 @@
-# curiosity> : a prompt you can type at, written in MEOW.
-# Commands: help, uptime, cats, start, pet or crash NAME, report, ls, run
-# or spawn PROGRAM, ps, kill NUMBER, quit.
+# curiosity> : the root of a prompt you can type at, written in MEOW.
+# The shell (MEOW/shell.masm, image 1) edits the line and runs the commands as
+# an isolated worker. Root keeps what needs root: the keys, the clock, the cats,
+# the jobs, the crash reports, and the admit table and the shell's limits from
+# MEOW/curiosity-split.toml, which rv64/curiosity.sh puts beside this file as
+# admit.masm. She asks with one word through yield_value, and root answers with
+# resume_with; shell.masm lists the requests. If she asks 64 times in a row with
+# no key waiting, root first sleeps until a key or the next second, so her
+# requests can't use up root's share of the kitchen's instructions.
 #
-# Each cat is an isolated worker. She has her own memory, and the prompt can
+# Each cat is an isolated worker. She has her own memory, and root can
 # only reach her with a note: 1 asks her to be curious, 2 is a pat.
 #
-# Globals: 0 cats, 1 the typed line, 2 [letters to o, letters from p],
-# 3 [kept report numbers, names, jobs, last job number], 4 last tick, 5 ticks not yet a
-# second, 6 seconds up, 7 lives started.
-# Root locals: 0 key, 1 command, 2 name, 3 cat, 4 index, 5 index when finding
-# a name.
-# A cat: [awake, fiber, naps, asked to crash, name, packed name, number]. Her
-# number picks her trick, and is where the prompt keeps its right to post to her.
+# Keys wait in root's queue until the shell takes them, so a new shell gets
+# the keys an old one left. When the queue is empty the shell asks to sleep,
+# and the answer is her wakeup: root checks the queue as it takes that
+# request, so a key that came after she found it empty still wakes her at once.
+# Nothing is posted to her, so a full mailbox can't hold a key back.
 #
-# The line holds letter numbers: a is 1, z is 26, a space is 0. A word is
-# compared as one number: 32 times what came before, plus the next letter.
-# Six letters fit, so a command or a cat has at most six. A program's name is
-# compared letter by letter and can be longer.
+# A watchdog stops a shell that owes root something: from the moment a key
+# lands in an empty queue until her next take, she is stopped after 8 turns
+# in a row cut at her quantum (a request starts that count again), or after 64
+# turns of any kind. While she waits for an app in front, root never resumes
+# her, so no turn counts. A stop, or a turn she ends with a plain yield or a
+# return, is noted in the report list with her generation. A crash is kept like
+# any other. Either way a new life starts with the same limits, and if she had
+# taken part of a line, root drops the rest of it, up to and including its
+# Enter, so it never runs as a command of its own.
+#
+# Globals: 0 cats, 1 the shell's state, 2 the key queue, 3 [kept report numbers,
+# who they are about, a handle for each job place, the next job ID, the shell's
+# generation, how many job places she may use], 4 last tick, 5 ticks not yet a second, 6 seconds up, 7 lives
+# started.
+# The shell's state: 0 her handle, 1 what she waits for (1 a wakeup, 2 a plain
+# resume after a cut, 3 the answer in 14), 2 her line is empty, 3 a key is
+# waiting for her, 4 turns in a row cut since then, 5 turns since then, 6 the
+# last key she took, 7 drop keys up to the next Enter, 8-10 the job in
+# each place, 11-13 its image, 14 her answer, 15 her turns since root last
+# waited.
+# A kept report is a fault number and who: a cat's number, or 16 + an image.
+# A note has minus the shell's generation, and who 254 (watchdog) or 255
+# (protocol error).
+# Root locals: 0 key, 1 the shell's word, 2 and 3 op and argument, 4 image,
+# 5 handle or cat, 6 seconds before.
+# A cat: [awake, fiber, naps, asked to crash, name, packed name, number]. Her
+# number picks her trick, and is where root keeps her right to post to her.
+adopt "admit"
+adopt "console"
 clock
 ticks
 save 4
@@ -28,69 +57,58 @@ num 0
 save 7
 vector
 save 1
-
-# No instruction turns a number into a letter, so keep one text for each.
-text "o"
-text "n"
-text "m"
-text "l"
-text "k"
-text "j"
-text "i"
-text "h"
-text "g"
-text "f"
-text "e"
-text "d"
-text "c"
-text "b"
-text "a"
-text " "
 num 16
-call 70
 store 0
-text "?"
-text "z"
-text "y"
-text "x"
-text "w"
-text "v"
-text "u"
-text "t"
-text "s"
-text "r"
-text "q"
-text "p"
-num 12
-call 70
+label zeros
 load 0
-num 2
-call 70
+unless zeroed
+global 1
+num 0
+append
+load 0
+num 1
+sub
+store 0
+jump zeros
+label zeroed
+call console.new
 save 2
-# The last job number, then three jobs: [number or 0, fiber, name].
+# Reports, and the jobs: a handle for each place, and the next job ID. IDs
+# count up from 1, are never reused in a boot, and stop below 2^24. Three places, as the
+# manifest's job count: twelve tasks and sixteen crash records hold root, the
+# shell, three cats, one app in front, three jobs and eight kept reports.
+num 0
+# The next job ID.
+num 1
 num 0
 num 0
 num 0
-num 0
-num 3
-call 70
-num 0
-num 0
-num 0
-num 3
-call 70
-num 0
-num 0
-num 0
-num 3
-call 70
 num 3
 call 70
 vector
 vector
-num 4
+num 5
 call 70
 save 3
+# How many job places she may use: the manifest's job count, at most three.
+global 3
+num 5
+call admit.room
+dup
+num 3
+lt
+unless 2
+jump 3
+label 2
+drop
+num 3
+label 3
+append
+# Children root doesn't count otherwise: the keeper and the file server, still
+# to come.
+global 3
+num 0
+append
 num 3
 num 435823
 text "miso"
@@ -106,21 +124,18 @@ call 69
 num 3
 call 70
 save 0
-# The disk shell keeps one reusable sector in root local 7.
-#disk num 512
-#disk bytes
-#disk store 7
-text "the kitchen is warm. type help"
-
-# Print the text on the stack, then ask again.
-label 9
+images
+num 2
+lt
+unless 7
+text "there is no shell in this boot"
 say
-label 10
-text "curiosity> "
-show
+ret
+label 7
+num 0
+call 160
 
-# One loop: let time pass, then sleep until a key or the next full second.
-# wait_key says -1 for no key. Add one, so that is 0 and every key is one higher.
+# One loop: let time pass, read keys, and give the shell a turn.
 label 11
 global 6
 store 6
@@ -130,65 +145,513 @@ load 6
 eq
 unless 123
 jump 124
-# A new second. Jobs get their turns only while the line is empty, so nobody
-# prints into the middle of what is being typed.
+# A new second. Jobs get their turns only while the shell sleeps on an empty
+# line, so nobody prints into the middle of what is being typed.
 label 123
-global 1
-size
-unless 125
-jump 124
-label 125
+num 7
+call 196
+num 1
+eq
+unless 226
+call 210
+label 226
+num 1
+call 196
+num 2
+call 196
+add
+num 2
+eq
+unless 124
 call 130
 label 124
+num 1
+call 196
+store 2
+global 2
+call console.waiting
+unless 12
+load 2
+num 3
+eq
+unless 14
+ticks
+call 206
+jump 14
+label 12
+load 2
+num 3
+eq
+unless 15
+num 15
+call 196
+num 64
+lt
+unless 15
+jump 14
+label 15
+num 0
+num 15
+call 203
 global 4
 num 10000000
 add
 global 5
 sub
-wait_key
+call 206
+
+# The shell's turn: wake her if a key is waiting, go on after a cut, or answer.
+label 14
+num 7
+call 196
+num 0
+eq
+unless 225
+load 2
+num 1
+eq
+unless 17
+global 2
+call console.waiting
+unless 11
+num 0
+jump 19
+label 17
+load 2
+num 2
+eq
+unless 18
+num 0
+call 196
+resume
+jump 20
+label 18
+num 14
+call 196
+label 19
+store 0
+num 0
+call 196
+load 0
+resume_with
+jump 20
+
+# With no shell, root idles to the next second: keys wait in the queue or the UART.
+label 225
+global 4
+num 10000000
+add
+global 5
+sub
+idle
+jump 11
+
+# After her turn. A request comes first: it is most of them. While a key waits
+# for her, count her turn toward 64 and start her cuts over; otherwise count it
+# toward root's next wait.
+# 64 turns: MEOW has no named numbers, so it is written out here and in the cut
+# check below (as 63 <). Every command fits well inside it: report is one
+# request a line, 9 for eight kept reports, and ps at most 10: three cats,
+# three job places and the end, and an image for each job.
+label 20
+store 3
+load 3
+num 2
+eq
+unless 21
+global 1
+num 3
+get
+unless 23
+global 1
+num 5
+get
 num 1
 add
 store 0
+global 1
+num 5
 load 0
-unless 11
+put
+global 1
+num 4
+num 0
+put
+num 63
+load 0
+lt
+unless 25
+num 254
+jump 163
+label 23
+global 1
+num 15
+global 1
+num 15
+get
+num 1
+add
+put
+jump 25
 
-# Enter is 10 or 13, so 11 or 14 here. Read two words, forget the rest,
-# then find the command.
-load 0
-num 11
+# A cut, while a key waits, counts toward both 8 and 64.
+label 21
+load 3
+num 3
 eq
+unless 22
+global 1
+num 3
+get
+unless 24
+num 5
+call 197
+num 4
+call 197
+num 7
+num 4
+call 196
+lt
+num 63
+num 5
+call 196
+lt
+add
+unless 24
+num 254
+jump 163
+label 24
+global 1
+num 1
+num 2
+put
+jump 11
+# A crash is kept. A plain yield or a return is a broken promise, because
+# root would fault if it sent a value to either.
+label 22
+load 3
+num 0
+lt
+unless 201
+call 199
+num 17
+call 84
+jump 165
+label 201
+num 255
+jump 163
+
+# Taking a key. (Whether she took one this life, root asks the console when she ends.)
+label 25
+store 1
+load 1
+num 50331648
+eq
+unless 27
+global 2
+call console.take
+store 0
+num 0
 load 0
-num 14
+lt
+unless 158
+# The watch for the key she took is over. If another is waiting, it starts
+# again now (this request already reset her cuts).
+global 1
+num 3
+global 2
+num 0
+get
+size
+put
+global 1
+num 5
+num 0
+put
+load 0
+jump 159
+# sleep: answered at once if a key is already waiting.
+label 27
+load 1
+num 67108864
+eq
+load 1
+num 67108865
 eq
 add
-unless 21
-text ""
-say
-call 60
-store 1
-
-# run PROGRAM
+unless 29
+global 1
+num 2
 load 1
-num 19118
+num 67108864
+sub
+put
+global 2
+call console.waiting
+unless 28
+jump 157
+label 28
+global 1
+num 1
+num 1
+put
+jump 11
+label 29
+load 1
+num 0
+lt
+unless 30
+jump 157
+label 30
+load 1
+num 16777216
+call 164
+store 2
+store 3
+
+# launch: only as a job, role 5, and only what admit allows.
+load 2
+num 1
 eq
-unless 141
-call 100
+unless 41
+num 327679
+load 3
+lt
+load 3
+num 393216
+lt
+add
+num 2
+eq
+unless 157
+load 3
+num 327680
+sub
 store 4
+num 1
+num 5
 load 4
-unless 10
-# The disk demo splices in a foreground-only transfer here.
-#disk
+call admit.may
+unless 157
+# Her place is the last free one she may use, and places are turned from the last.
+num 5
+call 202
+store 2
+label 31
+load 2
+unless 53
+load 2
+num 1
+sub
+store 2
+global 1
+num 8
+load 2
+add
+get
+unless 33
+jump 31
+label 33
+num 3
+call 202
+store 0
+load 0
+num 16777216
+lt
+unless 54
+global 1
+num 8
+load 2
+add
+load 0
+put
+global 1
+num 11
+load 2
+add
+load 4
+put
+num 2
+call 202
+load 2
+load 4
+num 0
+launch
+put
+global 3
+num 3
+load 0
+num 1
+add
+put
+label 32
+load 0
+jump 159
+# No place, or no ID left.
+label 53
+num 0
+num 2
+sub
+jump 159
+label 54
+num 0
+num 3
+sub
+jump 159
+
+# kill
+label 41
+load 2
+num 5
+eq
+unless 42
+load 3
+call 162
+store 2
+load 2
+num 0
+lt
+unless 34
+jump 157
+label 34
+num 2
+call 202
+load 2
+get
+kill
+drop
+global 1
+num 8
+load 2
+add
+num 0
+put
+jump 156
+
+# cat * 256 + what
+label 42
+load 2
+num 6
+eq
+unless 43
+load 3
+num 768
+lt
+unless 157
+load 3
+num 256
+call 164
+store 2
+store 3
+global 0
+load 2
+get
+store 5
+load 3
+unless 38
+load 3
+num 1
+eq
+unless 36
+load 5
+num 0
+get
+unless 35
+jump 157
+label 35
+load 5
+call 89
+global 7
+jump 159
+label 36
+load 5
+num 0
+get
+unless 157
+load 3
+num 2
+eq
+unless 37
+load 5
+num 2
+call 88
+unless 39
+jump 156
+label 39
+num 2
+jump 159
+label 37
+load 3
+num 3
+eq
+unless 157
+load 5
+num 3
+num 1
+put
+load 5
+num 1
+call 88
+drop
+jump 156
+label 38
+load 5
+num 0
+get
+unless 157
+load 5
+num 2
+get
+num 1
+add
+jump 159
+
+# uptime
+label 43
+load 2
+num 7
+eq
+unless 44
+global 6
+jump 159
+
+# run image, in front: time passes for the cats while it runs. 4096
+# instructions is its whole life, so this loop always ends. The shell isn't
+# resumed meanwhile.
+label 44
+load 2
+num 8
+eq
+unless 45
+load 3
+store 4
+num 1
+num 6
+load 4
+call admit.may
+unless 158
 load 4
 num 0
 launch
 store 5
-# Time passes for the cats while it runs. 4096 instructions is its whole life,
-# so this loop always ends.
+# The keyboard is hers while she runs if the manifest says so. Otherwise root
+# goes on reading keys for the shell. Either way, what was typed before she
+# started is the shell's: read it into the queue first, while there is room.
+ticks
+call 206
+num 6
+load 4
+call admit.keys
+unless 108
+global 2
+load 5
+call console.handoff_to
 label 108
 call 80
+ticks
+call 206
 load 5
 resume
-#disk label 181
 dup
 num 1
 eq
@@ -196,725 +659,579 @@ unless 109
 drop
 jump 108
 label 109
-unless 10
+global 2
+call console.handoff_back
+unless 156
 load 4
-image_name
+num 16
+add
 call 84
-jump 10
+jump 157
 
-# spawn PROGRAM
-label 141
-load 1
-num 20449006
-eq
-unless 142
-call 100
-store 4
-load 4
-unless 10
-# A file app runs in the foreground only.
-#disk load 4
-#disk image_grant
-#disk dup
-#disk num 1
-#disk eq
-#disk unless 172
-#disk drop
-#disk drop
-#disk num 1
-#disk label 172
-#disk unless 171
-#disk text "try run "
-#disk show
-#disk load 4
-#disk image_name
-#disk jump 9
-#disk label 171
-# kill reads nine digits, so stop there: every job can be stopped by number.
-global 3
-num 3
-get
-num 999999999
-eq
-unless 160
-text "that was the last job number"
-jump 9
-label 160
-num 0
-call 145
-unless 143
-store 3
-load 3
-num 1
-load 4
-num 0
-launch
-put
-load 3
-num 2
-load 4
-image_name
-put
-global 3
-num 3
-global 3
-num 3
-get
-num 1
-add
-put
-load 3
-num 0
-global 3
-num 3
-get
-put
-load 3
-call 146
-jump 9
-label 143
-text "three jobs is all i can watch"
-jump 9
-
-# kill NUMBER
-label 142
-load 1
-num 370060
-eq
-unless 30
-call 128
-store 4
-load 4
-unless 147
-load 4
-call 145
-unless 147
-store 3
-load 3
-num 1
-get
-kill
-drop
-load 3
-call 146
-show
-load 3
-num 0
-num 0
-put
-text " stopped"
-jump 9
-label 147
-text "no such job. try ps"
-jump 9
-
-label 30
-call 60
-store 2
-label 31
-global 1
-size
-unless 32
-call 60
-drop
-jump 31
-label 32
-load 1
-unless 10
-
-# help
-load 1
-num 267664
-eq
-unless 41
-text "uptime       how long i've been awake\ncats         who is here\nstart mochi  wake a cat, also after a crash\npet mochi    leave her a nice note\ncrash mochi  leave her a curious one\nreport       the last eight crashes\nls           the programs in this boot\nrun hello    run one until it is done\nspawn hello  run one in the background\nps           who is running\nkill 1       stop a job\nquit         lights out"
-jump 9
-
-# uptime
-label 41
-load 1
-num 722085285
-eq
-unless 42
-text "up "
-show
-global 6
-show
-text " seconds"
-jump 9
-
-# cats
-label 42
-load 1
-num 99987
-eq
-unless 43
-global 0
-size
-store 4
-label 48
-load 4
-unless 10
-load 4
-num 1
-sub
-store 4
-global 0
-load 4
-get
-store 3
-load 3
-call 68
-load 3
-num 0
-get
-unless 51
-text " is awake, naps "
-show
-load 3
-num 2
-get
-say
-jump 48
-label 51
-text " is asleep"
-say
-jump 48
-
-# quit
-label 43
-load 1
-num 578868
-eq
-unless 44
-text "goodnight!"
-say
-ret
-
-# ps
-label 44
-load 1
-num 531
-eq
-unless 149
-global 0
-size
-store 4
-label 150
-load 4
-unless 152
-load 4
-num 1
-sub
-store 4
-global 0
-load 4
-get
-store 3
-load 3
-num 0
-get
-unless 150
-load 3
-call 68
-text " is napping"
-say
-jump 150
-label 152
-num 3
-store 4
-label 153
-load 4
-unless 10
-load 4
-num 1
-sub
-store 4
-global 3
-num 2
-get
-load 4
-get
-store 3
-load 3
-num 0
-get
-unless 153
-load 3
-call 146
-say
-jump 153
-
-# ls
-label 149
-load 1
-num 403
-eq
-unless 58
-num 0
-store 4
-label 59
-load 4
-images
-after
-unless 10
-load 4
-image_name
-say
-load 4
-num 1
-add
-store 4
-jump 59
-
-# report: the last eight crashes, oldest first.
-label 58
-load 1
-num 609762900
-eq
-unless 56
-global 3
-num 0
-get
-size
-unless 54
-num 0
-store 4
-label 50
-load 4
-global 3
-num 0
-get
-size
-after
-unless 10
-global 3
-num 0
-get
-load 4
-get
-store 5
-load 5
-show
-text " "
-show
-global 3
-num 1
-get
-load 4
-get
-show
-text ": "
-show
-load 5
-fault_text
-say
-load 4
-num 1
-add
-store 4
-jump 50
-label 54
-text "no crashes yet"
-jump 9
-
-# start, pet and crash need a cat.
-label 56
-load 1
-num 20579924
-eq
-load 1
-num 16564
-eq
-add
-load 1
-num 3737192
-eq
-add
-unless 47
-# find it by name
-global 0
-size
-store 5
-label 65
-load 5
-unless 53
-load 5
-num 1
-sub
-store 5
-global 0
-load 5
-get
-store 3
-load 3
-num 5
-get
+# the job at place k
+label 45
 load 2
-eq
-unless 65
-
-# start
-load 1
-num 20579924
+num 9
 eq
 unless 46
 load 3
-num 0
-get
-unless 52
-text "already awake"
-jump 9
-label 52
-load 3
-call 89
-load 3
-call 68
-text " wakes up. lives so far: "
-show
-global 7
-jump 9
-
-label 46
-load 3
-num 0
-get
-unless 55
-# pet: leave the note, then give her a turn to read it.
-load 1
-num 16564
-eq
-unless 57
-load 3
-num 2
-call 88
-store 4
-load 3
-call 68
-load 4
-unless 98
-text ": prrr"
-jump 9
-label 98
-text " was worn out, and has just woken up again. pet her now"
-jump 9
-# crash
-label 57
-load 3
 num 3
-num 1
-put
-load 3
-num 1
-call 88
-drop
-jump 10
-label 53
-text "which cat? try cats"
-jump 9
-label 55
-text "fast asleep. start it first"
-jump 9
-label 47
-text "i don't know that one. try help"
-jump 9
-
-# Backspace is 8 or 127, so 9 or 128 here.
-label 21
-load 0
-num 9
-eq
-load 0
-num 128
-eq
-add
-unless 22
-global 1
-size
-unless 11
-global 1
-dup
-size
-num 1
-sub
-delete
-text "\u0008 \u0008"
-show
-jump 11
-# A space goes in the line as 0.
-label 22
-load 0
-num 33
-eq
-unless 23
-num 97
-store 0
-jump 26
-# Ignore control keys. Small letters are 98 to 123 here, and digits are 49 to
-# 58. Any other key goes in as letter 27, shown as ?, so that the line can't match anything by leaving
-# out what was typed.
-label 23
-load 0
-num 33
-after
-unless 120
-jump 11
-label 120
-num 97
-load 0
-after
-unless 121
-load 0
-num 124
-after
-unless 121
-jump 26
-# A digit goes in as its byte less 96, so that adding 96 gives the byte back.
-label 121
-num 48
-load 0
-after
-unless 126
-load 0
-num 59
-after
-unless 126
-global 1
-size
-num 16
-after
-unless 122
-global 1
-load 0
-num 97
-sub
-append
-load 0
-num 49
-sub
-show
-jump 11
-label 126
-num 124
-store 0
-# The line holds sixteen. Past that, its last place becomes a ? too.
-label 26
-global 1
-size
-num 16
-after
-unless 122
-global 1
-load 0
-num 97
-sub
-dup
-store 0
-append
-load 0
-num 16
-after
-unless 24
-global 2
-num 0
-get
-load 0
-jump 25
-label 24
-global 2
-num 1
-get
-load 0
-num 16
-sub
-label 25
-get
-show
-jump 11
-
-label 122
-global 1
-num 15
-num 27
-put
-text "\u0008?"
-show
-jump 11
-
-# word() -> the next word as one number, or 0. Local 2 counts its letters.
-# after compares around the clock's circle, so it is only asked about small
-# numbers here, never about a whole word.
-label 60
-num 0
-store 0
-num 0
-store 2
-label 61
-global 1
-size
-unless 64
-global 1
-shift
-store 1
-load 1
-unless 63
-load 1
-num 48
-add
-num 10
-after
-unless 127
-jump 62
-label 127
-load 2
-num 6
-after
-unless 62
-load 0
-dup
-add
-dup
-add
-dup
-add
-dup
-add
-dup
-add
-load 1
-add
-store 0
-load 2
-num 1
-add
-store 2
-jump 61
-# Too long. No word starts with letter 27, so this matches nothing.
-label 62
-num 27
-store 0
-num 6
-store 2
-jump 61
-# Skip spaces in front of a word.
-label 63
-load 0
-unless 61
-label 64
-load 0
-ret
-
-# number() -> the number on the line, or 0 if there is anything else. Up to nine
-# digits always fit in an integer.
-label 128
-num 0
-store 0
-num 0
-store 2
-num 0
-store 4
-label 129
-global 1
-size
-unless 156
-global 1
-shift
-num 48
-add
-store 1
-load 1
-num 48
-eq
-unless 154
-# A space: skip it in front. After the number, only more spaces may follow.
-load 2
-store 4
-jump 129
-label 154
-load 4
-unless 159
-jump 155
-label 159
-load 1
-num 10
-after
-unless 155
-load 2
-num 9
-after
-unless 155
-load 0
-dup
-add
-store 3
-load 3
-dup
-add
-dup
-add
-load 3
-add
-load 1
-add
-store 0
-load 2
-num 1
-add
-store 2
-jump 129
-label 155
-num 0
-store 0
-label 156
-call 112
-load 0
-ret
-
-# job(number) -> the job with that number and 1, or just 0. Job 0 is a free place.
-label 145
-store 0
-num 3
-store 1
-label 157
-load 1
+lt
 unless 158
-load 1
-num 1
+global 1
+num 10
+load 3
 sub
-store 1
-global 3
-num 2
 get
-load 1
-get
+jump 159
+
+# image of job
+label 46
+load 2
+num 10
+eq
+unless 47
+load 3
+call 162
 store 2
 load 2
 num 0
+lt
+unless 48
+jump 157
+label 48
+global 1
+num 11
+load 2
+add
 get
+jump 159
+
+# say report line i: its number (- for a note), who, and what happened
+label 47
+load 2
+num 11
+eq
+unless 52
+load 3
+num 0
+call 202
+size
+lt
+unless 157
+num 0
+call 202
+load 3
+get
+store 0
+num 1
+call 202
+load 3
+get
+store 2
+num 0
 load 0
+lt
+unless 49
+load 0
+show
+text " "
+show
+load 2
+call 188
+text ": "
+show
+load 0
+fault_text
+say
+jump 156
+label 49
+text "- shell: "
+show
+num 0
+load 0
+sub
+load 2
+call 166
+jump 156
+
+# quit
+label 52
+load 2
+num 13
 eq
 unless 157
+ret
+
+# Answers: 1, 0, -1, or the one on the stack. Root gives it at once, unless
+# the shell has had 64 turns since root last waited: then the loop waits first.
+label 156
+num 1
+jump 159
+label 157
+num 0
+jump 159
+label 158
+num 0
+num 1
+sub
+label 159
+store 0
+global 1
+num 15
+get
+num 64
+lt
+unless 155
+global 1
+num 0
+get
+load 0
+resume_with
+jump 20
+label 155
+global 1
+num 14
+load 0
+put
+num 3
+num 1
+call 203
+jump 11
+
+# shell(first value) -> nothing: start her life with her limits from the
+# manifest, before her first turn. Job IDs are only for what she launches.
+label 160
+store 0
+num 1
+load 0
+launch
+store 1
+load 1
+num 1
+call admit.limits
+limit
+drop
+global 1
+num 0
+load 1
+put
+load 1
+endpoint
+num 256
+call 164
+store 2
+drop
+global 3
+num 4
+load 2
+put
+num 3
+num 1
+call 203
+num 0
+num 14
+call 203
+num 1
+num 2
+call 203
+global 2
+call console.waiting
+call 198
+ret
+
+# job(ID) -> its place's index 0 to 2, or -1
+label 162
+store 0
+load 0
+num 1
+lt
+unless 168
+num 0
+num 1
+sub
+ret
+label 168
+num 3
+store 1
+label 169
+load 1
+unless 171
+load 1
+num 1
+sub
+store 1
+global 1
+num 8
+load 1
+add
+get
+load 0
+eq
+unless 169
+load 1
+ret
+label 171
+num 0
+num 1
+sub
+ret
+
+# stop(kind): note who stopped her and which life it was, then end that life.
+# The note is kept before the kill, so nothing is lost if she can't be ended.
+label 163
+store 2
+call 199
+load 2
+call 209
+num 0
+call 196
+kill
+drop
+
+# Her life is over. If it ended before she took a key, that is one more early
+# end in a row, and after 3 root gives up on the shell. Otherwise a new life,
+# with the keys the old one left.
+label 165
+num 1
+num 1
+call 203
+num 1
+num 2
+call 203
+global 2
+call console.taken
+unless 207
+num 0
+num 6
+call 203
+jump 208
+label 207
+num 6
+call 197
+num 6
+call 196
+num 3
+eq
+unless 208
+num 2
+num 7
+call 203
+num 253
+call 209
+jump 11
+label 208
+global 2
+call console.restart_shell
+call 210
+jump 11
+
+# restart() -> nothing: start a new shell if there is room, or note that there
+# isn't, once, and try again each second. launch would fault root if the
+# runtime had no slot or crash record for her, so root counts first: her slot
+# among the 11 a child can have, and her record among the 16 each live child
+# and each kept report holds. Kept reports make way for her, oldest first,
+# even if fewer than eight are left.
+label 210
+call 211
+store 0
+load 0
+num 11
+lt
+unless 212
+label 213
+load 0
+num 1
+add
+call 214
+add
+num 17
+lt
+unless 215
+num 1
+call 160
+num 0
+num 7
+call 203
+ret
+label 215
+call 216
+unless 212
+jump 213
+label 212
+num 7
+call 196
+unless 217
+ret
+label 217
+num 1
+num 7
+call 203
+num 252
+call 209
+ret
+
+# live() -> the children root knows of: awake cats, jobs, and the keeper and
+# file server, who are still to come
+label 211
+num 6
+call 202
+store 0
+num 3
+store 1
+label 218
+load 1
+unless 219
+load 1
+num 1
+sub
+store 1
+global 0
+load 1
+get
+num 0
+get
+load 0
+add
+global 1
+num 8
+load 1
+add
+get
+num 0
+eq
+num 0
+eq
+add
+store 0
+jump 218
+label 219
+load 0
+ret
+
+# kept() -> how many kept reports hold a crash record: notes don't
+label 214
+num 0
+store 0
+num 0
+call 202
+store 1
+num 0
+store 2
+label 220
+load 2
+load 1
+size
+lt
+unless 221
+num 0
+load 1
+load 2
+get
+lt
+load 0
+add
+store 0
 load 2
 num 1
+add
+store 2
+jump 220
+label 221
+load 0
 ret
-label 158
+
+# evict() -> 1 if the oldest kept report with a crash record is let go, or 0
+# if there is none
+label 216
+num 0
+store 0
+label 222
+load 0
+num 0
+call 202
+size
+lt
+unless 223
+num 0
+num 0
+call 202
+load 0
+get
+lt
+unless 224
+num 0
+call 202
+load 0
+get
+retire
+num 0
+call 202
+load 0
+delete
+num 1
+call 202
+load 0
+delete
+num 1
+ret
+label 224
+load 0
+num 1
+add
+store 0
+jump 222
+label 223
 num 0
 ret
 
-# Print a job's number, and leave its name for the caller to say.
-label 146
+# x d -> x mod d, x / d, for x >= 0 and d > 0
+label 164
+store 1
 store 0
-text "job "
-show
-load 0
 num 0
-get
-show
-text ", "
+store 2
+label 175
+load 0
+load 1
+lt
+unless 176
+load 0
+load 2
+ret
+label 176
+load 0
+load 1
+sub
+store 0
+load 2
+num 1
+add
+store 2
+jump 175
+
+# generation kind -> nothing: say a note about the shell.
+label 166
+store 1
+store 0
+load 1
+num 254
+eq
+unless 177
+text "watchdog stopped shell, generation "
+jump 178
+label 177
+load 1
+num 255
+eq
+unless 179
+text "shell protocol error, generation "
+label 178
 show
 load 0
-num 2
+say
+ret
+label 179
+load 1
+num 253
+eq
+unless 180
+text "shell gave up after 3 early crashes"
+say
+ret
+label 180
+text "no room to restart shell"
+say
+ret
+
+# note(kind) -> nothing: keep a note about her last life in the report list,
+# with minus her generation, and say it.
+label 209
+store 0
+num 0
+num 4
+call 202
+sub
+load 0
+call 172
+num 4
+call 202
+load 0
+call 166
+ret
+
+# poll(deadline) -> nothing: read keys for the shell, and start the watch if
+# one lands in an empty queue.
+label 206
+store 0
+global 2
+load 0
+call console.poll
+unless 192
+num 1
+call 198
+label 192
+ret
+
+# file(number, who) -> nothing: keep a report, and let the ninth oldest go.
+label 172
+store 1
+store 0
+num 0
+call 202
+load 0
+append
+num 1
+call 202
+load 1
+append
+num 8
+num 0
+call 202
+size
+after
+unless 185
+num 0
+call 202
+shift
+dup
+num 0
+lt
+unless 186
+drop
+jump 187
+label 186
+retire
+label 187
+num 1
+call 202
+shift
+drop
+label 185
+ret
+
+# Print who a report is about.
+label 188
+store 0
+load 0
+num 16
+lt
+unless 189
+global 0
+load 0
+num 1
+sub
 get
+num 4
+get
+show
+ret
+label 189
+load 0
+num 16
+sub
+image_name
+show
 ret
 
 # Give every job a turn. Wipe the empty prompt first and draw it again after,
@@ -931,22 +1248,21 @@ load 0
 num 1
 sub
 store 0
-global 3
-num 2
-get
+global 1
+num 8
 load 0
+add
 get
 store 1
 load 1
-num 0
-get
 unless 131
 text "\r           \r"
 show
 num 1
 store 2
-load 1
-num 1
+num 2
+call 202
+load 0
 get
 resume
 dup
@@ -957,20 +1273,36 @@ drop
 jump 131
 label 132
 unless 133
-load 1
-num 2
+global 1
+num 11
+load 0
+add
 get
+num 16
+add
 call 84
 jump 134
 label 133
+text "job "
+show
 load 1
-call 146
+show
+text ", "
+show
+global 1
+num 11
+load 0
+add
+get
+image_name
 show
 text " is done"
 say
 label 134
-load 1
-num 0
+global 1
+num 8
+load 0
+add
 num 0
 put
 jump 131
@@ -982,11 +1314,91 @@ show
 label 140
 ret
 
-# Print a cat's name.
-label 68
-num 4
+# If she had taken part of a line, finish it on screen before root speaks.
+label 199
+global 2
+call console.midline
+unless 200
+text ""
+say
+label 200
+ret
+
+# state(k) -> the shell's state k
+label 196
+store 0
+global 1
+load 0
 get
+ret
+
+# reports(k) -> [kept report numbers, who, job handles, next job ID, the shell's generation, job places][k]
+label 202
+store 0
+global 3
+load 0
+get
+ret
+
+# set(value, k) -> nothing: the shell's state k is now value
+label 203
+store 0
+store 1
+global 1
+load 0
+load 1
+put
+ret
+
+# inc(k) -> nothing: one more in the shell's state k
+label 197
+store 0
+global 1
+load 0
+load 0
+call 196
+num 1
+add
+put
+ret
+
+# watch(flag) -> nothing: a key is waiting for her or not, and the counts start over.
+label 198
+store 0
+global 1
+num 3
+load 0
+put
+num 0
+num 4
+call 203
+num 0
+num 5
+call 203
+ret
+
+# keep(fault text, who): say it, file it, and let the ninth oldest go.
+label 84
+store 0
+store 1
+load 0
+call 188
+text " crashed! "
 show
+load 1
+say
+load 1
+fault_info
+drop
+drop
+store 2
+text "everyone else is fine. crash report "
+show
+load 2
+say
+load 2
+load 0
+call 172
 ret
 
 # cat(number, packed name, name) -> a new cat, asleep
@@ -1118,7 +1530,7 @@ num 0
 num 0
 put
 load 0
-num 4
+num 6
 get
 call 84
 num 0
@@ -1134,166 +1546,6 @@ num 0
 ret
 
 # keep(fault text, name): say it, file it, and let the ninth oldest go.
-label 84
-store 0
-store 1
-load 0
-show
-text " crashed! "
-show
-load 1
-say
-load 1
-fault_info
-drop
-drop
-store 2
-text "everyone else is fine. crash report "
-show
-load 2
-say
-global 3
-num 0
-get
-load 2
-append
-global 3
-num 1
-get
-load 0
-append
-num 8
-global 3
-num 0
-get
-size
-after
-unless 99
-global 3
-num 0
-get
-shift
-retire
-global 3
-num 1
-get
-shift
-drop
-label 99
-ret
-
-# program() -> the index of the program named on the line, or 0 once it has said
-# why not. A name can be longer than a word, so compare it letter by letter with
-# what is left of the line, without the spaces around it.
-label 100
-global 1
-size
-unless 105
-global 1
-num 0
-get
-unless 101
-jump 102
-label 101
-global 1
-shift
-drop
-jump 100
-label 102
-global 1
-global 1
-size
-num 1
-sub
-get
-unless 103
-jump 104
-label 103
-global 1
-global 1
-size
-num 1
-sub
-delete
-jump 102
-label 104
-images
-store 0
-label 106
-load 0
-unless 105
-load 0
-num 1
-sub
-store 0
-load 0
-image_name
-call 110
-unless 106
-call 112
-load 0
-unless 107
-load 0
-ret
-label 105
-call 112
-text "no such program. try ls"
-say
-num 0
-ret
-label 107
-text "that's me"
-say
-num 0
-ret
-
-# same(name) -> 1 if the line spells it, else 0
-label 110
-store 0
-num 0
-store 1
-label 111
-load 1
-global 1
-size
-after
-unless 113
-global 1
-load 1
-get
-num 96
-add
-load 0
-load 1
-text_byte
-eq
-unless 114
-load 1
-num 1
-add
-store 1
-jump 111
-label 113
-load 0
-load 1
-text_byte
-num 0
-eq
-ret
-label 114
-num 0
-ret
-# forget the line
-label 112
-global 1
-size
-unless 115
-global 1
-shift
-drop
-jump 112
-label 115
-ret
 
 # note(cat, number) -> 1 if it was posted and she read it and napped again, or
 # 0. Her next nap is her answer.
@@ -1379,4 +1631,4 @@ label 94
 call 94
 label 97
 drop
-#disk ret
+ret

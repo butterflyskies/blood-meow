@@ -5,13 +5,17 @@ many times over, maybe with a typo or a pause halfway through. A model of the sh
 must be on the screen, byte for byte. Cats and programs are run by a second, smaller kitchen
 below, straight from their recipes, so the model knows when each one's 4,096 instructions end.
 
+Curiosity is two images, her root and her shell, built here with rv64/curiosity.sh. The shell
+asks root for every key, and root keeps the cats and the jobs, so the screen must come out as
+it did when root did everything.
+
 A failure shrinks to a short evening in words. With FAILURE, its keys, pauses and all, are
 saved there and its boot archive beside them: `host_kitchen FAILURE.boot FAILURE` plays it again.
 
 This is 🦋's idea: make the delays part of the input, and shrink both. Lain started it, and
 Ari suggested the repeat counts.
 
-usage: shell_lives.py HOST_KITCHEN CURIOSITY.masm CURIOSITY.meow [FAILURE]
+usage: shell_lives.py HOST_KITCHEN MEOW [FAILURE]
 """
 import os, shutil, subprocess, sys, tempfile
 from collections import Counter
@@ -20,19 +24,22 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [here, os.path.join(here, "..", "tools")]
 
 from manifest import check, limits, load
-SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity.toml"))
-if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity.toml: "+"; ".join(bad))
+SYSTEM = load(os.path.join(here, "..", "MEOW", "curiosity-split.toml"))
+if bad := check(SYSTEM, limits())[0]: sys.exit("MEOW/curiosity-split.toml: "+"; ".join(bad))
 CATS = ["mochi", "tofu", "miso"]
-# These evenings know three cats by name and one program in front. They can't vouch for more.
-declared = {name: role["count"] for name, role in SYSTEM["role"].items()}
+# These evenings know one shell, three cats by name and one program in front. They can't vouch
+# for more. The keeper and the file server come later.
+declared = {name: role["count"] for name, role in SYSTEM["role"].items() if name not in ("keeper", "files")}
 JOBS = declared.get("job", 0)
-played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
-if declared != played: sys.exit(f"MEOW/curiosity.toml declares {declared}, but these evenings play {played}")
-# Curiosity never calls limit, so everybody lives the same and no turn is cut.
-for name, role in SYSTEM["role"].items():
-    if name != "root" and (role["lifetime"], role["quantum"]) != (limits()["WORKER_FUEL"], 0):
-        sys.exit(f"MEOW/curiosity.toml gives {name} limits of her own, and the prompt doesn't")
-LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], SYSTEM["keep_reports"], 32, 8
+played = {"root": 1, "shell": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
+if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared}, but these evenings play {played}")
+# Root gives the shell her limits from the manifest and everybody else the runtime's: a life of
+# 4,096 and no cut. The shell never needs a whole quantum for one request, so none of hers is cut.
+for name in "cat", "job", "foreground":
+    if SYSTEM["role"][name]["lifetime"] != limits()["WORKER_FUEL"]:
+        sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of her own, and root doesn't")
+# Root keeps eight reports, as help says, until the keeper takes them.
+LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], 8, 32, 8
 LAST = "curiosity> "
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
 SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
@@ -40,7 +47,7 @@ SHARED = 960_000   # of the prompt's 1,000,000 instructions between real waits
 def recipe(text):
     """[(line in the .meow, instruction, operand)]. Whole-line comments have no line there."""
     rows = [row.strip() for row in text.splitlines()]
-    rows = [row for row in rows if not row.startswith("#")]
+    rows = [row for row in rows if not row.startswith(("#", "adopt "))]
     return [(n, *(row.split(None, 1)+[""])[:2]) for n, row in enumerate(rows, 1) if row]
 
 class Worker:
@@ -247,9 +254,9 @@ def evening(shell, library, steps):
     for command in ("cats", "ps", "report", "uptime", "quit"): model.type(command)
     return model, "\n".join(words)
 
-def main(kitchen, masm, meow, failure=None):
+def main(kitchen, meow, failure=None):
     from mail_lives import assemble
-    shell = recipe(open(masm).read())
+    shell = recipe(open(os.path.join(here, "..", "MEOW", "curiosity.masm")).read())
     sources = {name: open(f"tests/archive/{name}.masm").read() for name in programs[:3]}
     sources["nap"] = "label 1\nyield\njump 1\n"   # a job that only ends by wearing out
     library = {name: recipe(text) for name, text in sources.items()}
@@ -259,7 +266,10 @@ def main(kitchen, masm, meow, failure=None):
         for name, text in sources.items():
             with open(os.path.join(work, name), "w") as f:
                 f.write(assemble([row for row in text.splitlines() if row and not row.startswith("#")]))
-        subprocess.run([sys.executable, os.path.join(here, "..", "tools", "pack_archive.py"), boot, f"shell={meow}",
+        subprocess.run(["sh", os.path.join(here, "curiosity.sh"), meow, os.path.join(here, "..", "MEOW", "curiosity.masm"),
+                        work, *sources], check=True, cwd=os.path.join(here, ".."))
+        subprocess.run([sys.executable, os.path.join(here, "..", "tools", "pack_archive.py"), boot,
+                        f"curiosity={os.path.join(work, 'curiosity.meow')}", f"shell={os.path.join(work, 'shell.meow')}",
                         *(f"{name}={os.path.join(work, name)}" for name in sources)], check=True, stdout=subprocess.DEVNULL)
         edges = evening(shell, library, EVERYTHING)[0].seen
         assert all(edges[name] for name in RARE), edges
