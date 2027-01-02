@@ -2020,6 +2020,39 @@ global 7
 load 1
 call 320
 unless 286
+# The watch says stop. But a request for a turn she is owed is the progress the
+# watch waits for, and it starts her count over: let it through, as the shell's
+# take on turn 64 is (Syne). A cut is never progress.
+load 1
+num 3
+eq
+unless 388
+jump 285
+label 388
+drop
+dup
+store 2
+num 254
+load 2
+num 16777216
+call 164
+num 1
+eq
+unless 389
+dup
+num 3
+lt
+unless 389
+store 2
+global 0
+load 2
+get
+num 7
+get
+unless 285
+jump 286
+label 389
+drop
 jump 285
 label 286
 drop

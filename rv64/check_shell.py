@@ -694,6 +694,20 @@ def main(kitchen, meow):
               screen.count("keeper crashed!") == 1 and naps == ["1"] * 3 + ["2"] * 3
               and re.search("curiosity> " + fell + "cats\n", screen)
               and re.sub(fell, "", screen) == plain, screen)
+        # Syne: the watch's boundary, as the shell's. When a new second woke her (her main loop
+        # hands turns() the flag on the stack) and mochi is awake, she asks for mochi's status n
+        # times before mochi's turn. Cats go 2, 1, 0, so with 61 that turn is request 64 and uses
+        # the owed second: she lives. With 62, request 64 is a status: she is stopped.
+        for n, halted in (61, False), (62, True):
+            statuses = "".join(f"num {3 << 24}\nyield_value\ndrop\n" for _ in range(n - 1))
+            asking = edit(edit(edit(KEEPER, "\nlabel 10\ncall 30\n", "\nnum 1\nstore 1\nlabel 10\nload 1\nnum 0\neq\ncall 30\n"),
+                               "\nlabel 30\n", "\nlabel 30\nstore 5\n"),
+                          "\nlabel 33\n", f"\nlabel 33\nload 2\nunless 9401\njump 9402\nlabel 9401\nload 5\nunless 9402\n"
+                          f"num {3 << 24}\nyield_value\nunless 9402\n{statuses}label 9402\n")
+            screen, _ = k.boot(SHELL, b"start mochi\n\0cats\nquit\n", keeper=k.assemble(f"asks-{n}", asking))
+            check(f"{n} status requests, then mochi's owed turn: the keeper is {'stopped' if halted else 'not stopped'}",
+                  ("watchdog stopped keeper, generation 1\n" in screen) == halted
+                  and (halted or "mochi is awake, naps 1" in screen) and screen.endswith("goodnight!\n"), screen)
         # The keeper can only ask about cats. Asking as the shell would to launch hello, run it in
         # front or quit gets 0, and nothing runs. She says each answer.
         asker = "drop\ndrop\n" + "".join(f"num {w}\nyield_value\nsay\n" for w in ((1 << 24) + 3, (8 << 24) + 3, (7 << 24) + 3, 13 << 24)) \
