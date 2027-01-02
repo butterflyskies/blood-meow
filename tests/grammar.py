@@ -75,7 +75,7 @@ for kitchen in KITCHEN:
             filler = [b"MEOW meow"] * (count - 3)
             SOURCE.write_bytes(b"\n".join([FIRST, b"MeOW", b"MeOw", *filler]) + end)
             ran = subprocess.run([kitchen, SOURCE], capture_output=True, timeout=20)
-            want = (0, b"65\n") if fits else (1, b"image main, line 2049: more instructions than an image can hold\n!\n@line:0\n")
+            want = (0, b"65\n") if fits else (1, f"image main, line {MAX_CODE + 1}: more instructions than an image can hold\n!\n@line:0\n".encode())
             assert (ran.returncode, ran.stdout) == want, (count, end, ran)
 
 # Whatever else the loader refuses, it names the line and says why. The CLI has its own limits.
