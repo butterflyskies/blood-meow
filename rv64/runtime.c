@@ -65,6 +65,12 @@ static Frame globals;
 // children is the highest slot ever admitted; live counts admitted slots not
 // yet released. Each live child holds one reserved crash record (see admit).
 static word current, children, live;
+#if MEOW_TEST_TURNS
+// Tests only: the most children root entered between two of its rests
+// (`idle`, sys10, opcode 41), whether or not the kitchen refilled at the
+// rest. Root promises 64.
+word test_turns, test_peak;
+#endif
 // Keyboard focus (sys44): the root, or one isolated life, named by slot and
 // generation so a new life in the slot never inherits it.
 static word focus_slot, focus_generation;
@@ -541,6 +547,9 @@ void op(word opcode, word arg, word line) {
         if (opcode==40) push(serial(kitchen_now()));
         else if (opcode==41) {
             if (current) trip("only the root may idle");
+#if MEOW_TEST_TURNS
+            test_turns=0;
+#endif
             word now=kitchen_now();
             word ahead=serial(small(pop())-serial(now));
             if (ahead && ahead<SERIAL_HALF) kitchen_idle(now+ahead);
@@ -817,6 +826,9 @@ static word enter(word next, int valued, word value) {
     word child=inactive_child(pop(),&finished);
     Task *parent=task(), *t=&tasks[child];
     if (finished) { push(0); return next; }
+#if MEOW_TEST_TURNS
+    if (!current && ++test_turns>test_peak) test_peak=test_turns;
+#endif
     if (valued && (t->waits==PLAIN || t->waits==CUT))
         trip("child is not waiting for a value");
     parent->resumed_at=kitchen_line;

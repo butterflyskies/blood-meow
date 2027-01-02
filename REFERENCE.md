@@ -369,9 +369,11 @@ queue, as do jobs, which never get the keyboard.
 wait, when the hart sleeps. Keys typed ahead or a long app in front could
 keep root from ever sleeping, so root counts every turn it gives the shell,
 an app in front (a `give` included), a job, a cat or, in the disk build, the
-file server during a lookup. At 64 since it last idled, it idles for a
-tenth of a millisecond, which refills its share, and then reads what was
-typed. A cut at a child's quantum (status 3) is a turn like any other, never
+file server during a lookup. At 64 since it last idled, it asks to idle for
+a tenth of a millisecond and then reads what was
+typed. Only an actual wait refills the share: if that idle's deadline has
+already passed, or its timer is already due, nothing is refilled, and root
+still starts its count again (#134). A cut at a child's quantum (status 3) is a turn like any other, never
 a fault: root resumes her where she was cut.
 
 **Watchdog.** From the moment a key lands in an empty queue until her next
