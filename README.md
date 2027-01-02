@@ -139,7 +139,7 @@ crash her and watch the others keep napping.
 curiosity> pet mochi
 mochi: prrr
 curiosity> crash mochi
-mochi crashed! line 1582 (drop): pop from empty list
+mochi crashed! line 1584 (drop): pop from empty list
 everyone else is fine. crash report 1
 ```
 
@@ -198,7 +198,7 @@ job 1, hello stopped
 
 **Kill the shell.** The shell is a program like any other, so it can crash
 while the rest carries on. [nap](MEOW/nap.masm) is a job that naps for about
-17 minutes:
+8 minutes:
 
 ```text
 curiosity> spawn nap

@@ -18,11 +18,17 @@ enum { MAX_KEYS=65536 };
 
 // Root's instructions, and the most turns it gave children (resume, resume_with,
 // give) between two real waits: the ones that refill its share.
+// HOST_KITCHEN_TURN_TICKS=N moves the clock N ticks at each turn root gives, as
+// if the child's work took that long. Without it the clock moves only at waits.
 static unsigned long root_instructions, turns, peak;
+static word now, turn_ticks;
 void begin_instruction(word line, word opcode, word *shared_fuel, word here) {
     if (!current) {
         ++root_instructions;
-        if ((opcode==28 || opcode==52 || opcode==72) && ++turns>peak) peak=turns;
+        if (opcode==28 || opcode==52 || opcode==72) {
+            if (++turns>peak) peak=turns;
+            now+=turn_ticks;
+        }
     }
     runtime_begin_instruction(line,opcode,shared_fuel,here);
 }
@@ -53,7 +59,6 @@ void event(word kind, word pid) { (void)kind; (void)pid; }
 void clock_mode(void) {}
 static byte keys[MAX_KEYS];
 static size_t typed, taken;
-static word now;
 word kitchen_waited; // set after a wait that no key cut short, as on the board
 word kitchen_now(void) { return now; }
 void kitchen_idle(word deadline) {
@@ -89,6 +94,7 @@ int main(int argc, char **argv) {
         fclose(f);
     }
     if (getenv("HOST_KITCHEN_ROOT")) atexit(count_root);
+    if (getenv("HOST_KITCHEN_TURN_TICKS")) turn_ticks=strtoul(getenv("HOST_KITCHEN_TURN_TICKS"),0,10);
     julia(0);
     return 0;
 }

@@ -194,7 +194,7 @@ class Kitchen:
             self.built[text, manifest] = os.path.join(out, "curiosity.meow")
         return self.built[text, manifest]
 
-    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n"):
+    def boot(self, shell, keys, root=ROOT, timeout=20, alleycat="ret\n", manifest=None, short="ret\n", env=None, nap=None):
         """-> (what the screen says, root's instructions), or None if it never ends. The archive is
         root, the shell, hello, nap, thief (a job that reads keys), alleycat, the one program
         the manifest gives the keyboard, and short, a program in front without it: those two
@@ -204,12 +204,12 @@ class Kitchen:
         boot, typed = os.path.join(self.work, name), os.path.join(self.work, name + ".keys")
         with open(typed, "wb") as f: f.write(keys)
         subprocess.run([sys.executable, "tools/pack_archive.py", boot, f"curiosity={self.root(root, manifest)}", f"shell={shell}",
-                        f"hello={self.hello}", f"nap={self.nap}", f"thief={self.thief}",
+                        f"hello={self.hello}", f"nap={nap or self.nap}", f"thief={self.thief}",
                         f"alleycat={self.assemble(name + '-alleycat', alleycat)}",
                         f"short={self.assemble(name + '-short', short)}"], check=True, cwd=top, stdout=subprocess.DEVNULL)
         try:
             ran = subprocess.run([self.kitchen, boot, typed], capture_output=True, timeout=timeout,
-                                 env={**os.environ, "HOST_KITCHEN_ROOT": "1"})
+                                 env={**os.environ, "HOST_KITCHEN_ROOT": "1", **(env or {})})
         except subprocess.TimeoutExpired: return None
         assert ran.returncode == 0, f"exit {ran.returncode}: {ran.stdout.decode(errors='replace')[-400:]!r}"
         # The most turns root gave between two real waits, for tests that bound it.
@@ -574,6 +574,22 @@ def main(kitchen, meow):
         screen, _ = k.boot(SHELL, b"start miso\ncrash miso\n" * 25 + b"quit\n")
         check(f"start and crash miso 25 times: at most {k.peak} turns between root's waits",
               k.peak <= PEAK and screen.count("miso crashed!") == 25, screen[-400:])
+        # Work takes time: with the clock moving at each turn root gives, a second can pass
+        # between root's check and the cats' turns the clock gives, just before an app's turn.
+        # Root checks again before hers. Which step lines them up depends on the archive, so
+        # try 61 of them (46 to 94 ms gave 65 before the second check).
+        worst = 0
+        for ticks in range(40000, 100001, 1000):
+            screen, _ = k.boot(SHELL, b"start mochi\nrun nap\nquit\n", env={"HOST_KITCHEN_TURN_TICKS": str(ticks)})
+            assert "nap crashed!" in screen and screen.endswith("goodnight!\n"), screen[-400:]
+            worst = max(worst, k.peak)
+        check(f"an app in front while the clock gives cats turns: at most {worst} turns between root's waits",
+              worst <= PEAK, screen[-400:])
+        # The README's nap ends on her own: 500 naps, then gone from ps, and nothing in the report.
+        with open(os.path.join(top, "MEOW/nap.masm")) as f: readme_nap = k.assemble("readme-nap", f.read())
+        screen, _ = k.boot(SHELL, b"spawn nap\nps\n" + b"\0" * 620 + b"ps\nreport\nquit\n", nap=readme_nap, timeout=60)
+        check("the README's nap ends on her own before her fuel does, and leaves no crash",
+              "curiosity> ps\njob 1, nap\n" in screen and "curiosity> ps\ncuriosity> report\nno crashes yet\n" in screen, screen[-400:])
         # A cat whose life ends before her first nap can never nap: root keeps what happened and
         # leaves her asleep, and doesn't start her again and again. Neither start nor a pet says
         # she woke.

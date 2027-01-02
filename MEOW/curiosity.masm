@@ -662,6 +662,9 @@ call 234
 call 80
 ticks
 call 206
+# The clock may have had cats' turns to give: check again before hers.
+call 250
+drop
 num 15
 call 197
 load 5
