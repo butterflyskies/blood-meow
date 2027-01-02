@@ -28,6 +28,10 @@ declared = {name: role["count"] for name, role in SYSTEM["role"].items()}
 JOBS = declared.get("job", 0)
 played = {"root": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
 if declared != played: sys.exit(f"MEOW/curiosity.toml declares {declared}, but these evenings play {played}")
+# Curiosity never calls limit, so everybody lives the same and no turn is cut.
+for name, role in SYSTEM["role"].items():
+    if name != "root" and (role["lifetime"], role["quantum"]) != (limits()["WORKER_FUEL"], 0):
+        sys.exit(f"MEOW/curiosity.toml gives {name} limits of her own, and the prompt doesn't")
 LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], SYSTEM["keep_reports"], 32, 8
 LAST = "curiosity> "
 ENOUGH = 60_000    # keys: host_kitchen takes 65,536, and the last step and `quit` have to fit
