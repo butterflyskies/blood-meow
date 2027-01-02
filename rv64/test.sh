@@ -152,7 +152,7 @@ for bad in 'mew' 'MEOW MEOW meow' 'mEOW meow' 'meow meow' 'MEOW meoW'; do
 done
 
 # The unused call must fail during decode, before the first say.
-for call in sys15 sys22; do
+for call in sys15 sys22 sys46; do
     printf 'num 7\nsay\n%s\nret\n' "$call" > "$work/hole.masm"
     "$work/meow" -a "$work/hole.masm" > "$work/hole.meow"
     rc=0
@@ -373,6 +373,22 @@ printf 'num 0\nnum 0\nnum 0\nnum 0\ngive\nret\n' > "$work/give-host.masm"
 "$work/meow" -a "$work/give-host.masm" > "$work/give-host.meow"
 "$work/meow" "$work/give-host.meow" 2>&1 | grep -q 'unsupported system instruction'
 echo "PASS give: copy, refusals, stale handle and root-only on the kitchen and AOT"
+# give_back: the place is used again, every copy of the old handle faults, and the others stay.
+"$work/meow" -a tests/give-back.masm > "$work/give-back.meow"
+dead='byte buffer was given back'
+printf '%s\n' 0 -1 "line 180 (size): $dead" -1 "line 186 (get): $dead" -1 "line 193 (put): $dead" \
+    -1 "line 198 (give_back): $dead" -1 'line 203 (give_back): invalid object or index' \
+    5 66 6 67 67 -1 "line 208 (size): $dead" -1 'line 222 (bytes): out of byte buffers' \
+    2 70 2 71 2 72 2 73 2 74 2 75 -1 "line 269 (size): $dead" \
+    2 3 0 -1 "line 289 (size): $dead" 2 6 75 -1 "line 309 (size): $dead" > "$work/give-back.expected"
+timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/give-back.meow" > "$work/serial"
+cmp "$work/give-back.expected" "$work/serial"
+for opt in -O0 -O2; do
+    sh rv64/build.sh "$work/give-back.meow" "$work/give-back.elf" "$opt"
+    timeout 10 sh rv64/boot.sh "$work/give-back.elf" > "$work/serial"
+    cmp "$work/give-back.expected" "$work/serial"
+done
+echo "PASS give_back: one place for six gives, and a dead handle stays dead, on the kitchen and AOT"
 # Adopted libraries are ordinary MEOW once assembled. bytes.match needs sys35, so it's tested here.
 "$work/meow" -a tests/adopt/main.masm > "$work/adopt.meow"
 printf '%s\n' 6 30 10 0 > "$work/adopt.expected"
@@ -462,6 +478,12 @@ timeout 120 python3 -B tests/needs.py "$work/meow" "$work/host_kitchen" "$work/k
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"
+# A place that has had its last generation isn't used again, here after three instead of 2^48.
+clang -std=c11 -O2 -Wall -Wextra -Werror -DGENERATION_BITS=2 rv64/host_kitchen.c -o "$work/short_kitchen"
+"$work/meow" -a tests/give-back-last.masm > "$work/last.meow"
+printf '%s\n' -1 'line 52 (bytes): out of byte buffers' 5 6 4 0 8 9 > "$work/last.expected"
+"$work/short_kitchen" "$work/last.meow" | cmp "$work/last.expected" -
+echo "PASS give_back: a used-up place is skipped, and the full pool faults as usual"
 timeout 120 python3 -B rv64/slice_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/pet_naps.py "$work/host_kitchen" "$work/curiosity.boot"
 timeout 240 python3 -B rv64/shell_lives.py "$work/host_kitchen" "$work/meow"

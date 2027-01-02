@@ -1,0 +1,73 @@
+# give_back in a kitchen built with GENERATION_BITS=2: a place can hold three buffers, ever.
+# Three stay. The fourth place is used up, and then the pool is full as usual.
+num 7
+bytes
+save 0
+num 8
+bytes
+save 1
+num 9
+bytes
+save 2
+num 1
+bytes
+give_back
+num 1
+bytes
+give_back
+num 1
+bytes
+give_back
+num 10
+num 0
+fiber
+resume
+say
+say
+# The first place still has two left, and it's found before the used-up one.
+global 0
+give_back
+num 5
+bytes
+dup
+size
+say
+give_back
+num 6
+bytes
+size
+say
+# The worker's own places are another pool. She uses up the first and gets the second.
+num 11
+num 0
+worker
+resume
+say
+global 1
+size
+say
+global 2
+size
+say
+ret
+label 10
+drop
+num 1
+bytes
+ret
+label 11
+drop
+num 1
+bytes
+give_back
+num 1
+bytes
+give_back
+num 1
+bytes
+give_back
+num 4
+bytes
+size
+say
+ret
