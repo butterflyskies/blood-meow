@@ -1,11 +1,15 @@
 """Check a system manifest against the runtime it has to boot on.
 
 usage: manifest.py MANIFEST.toml [RUNTIME.c]
+       manifest.py --admit MANIFEST.toml > admit.masm
 
 Prints every reason the system can't keep its promises, or what it uses at its fullest.
 The limits are read from runtime.c, so raising one there is all it takes.
+
+--admit writes the library root asks before she launches anything for somebody else.
 """
 import os, re, sys, tomllib
+IMAGE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,30}")    # as tools/pack_archive.py has it
 RUNTIME = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rv64", "runtime.c")
 
 def limits(path=RUNTIME):
@@ -29,12 +33,21 @@ def shape(m):
     if root != {"count": 1} or not whole(root["count"]): bad.append("root: there is exactly one, and nothing limits her")
     for name, role in roles.items():
         if name == "root": continue
-        if set(role) != {"count", "lifetime", "quantum"}:
-            bad.append(f"{name}: needs count, lifetime and quantum, and nothing else"); continue
+        if set(role)-{"launches", "images"} != {"count", "lifetime", "quantum"}:
+            bad.append(f"{name}: needs count, lifetime and quantum, and may have launches and images"); continue
         if not whole(role["count"]) or not role["count"]: bad.append(f"{name}: count is how many, from 1")
         if not whole(role["quantum"]): bad.append(f"{name}: quantum is a whole number, or 0 for no limit")
         if role["lifetime"] != "unlimited" and not (whole(role["lifetime"]) and role["lifetime"]):
             bad.append(f'{name}: lifetime is a whole number from 1, or "unlimited"')
+        for key in "launches", "images":
+            if key in role and not (isinstance(role[key], list) and role[key] and all(isinstance(x, str) for x in role[key])
+                                    and len(set(role[key])) == len(role[key])):
+                bad.append(f"{name}: {key} is a list of names, each once"); break
+        else:
+            bad += [f"{name}: {image!r} can't be an image's name" for image in role.get("images", []) if not IMAGE.fullmatch(image)]
+            for other in role.get("launches", []):
+                if other == "root" or other not in roles: bad.append(f"{name}: launches {other}, and nobody here can be that")
+                elif "images" not in roles[other]: bad.append(f"{name}: launches {other}, who has no images")
     for ask in asks:
         what = f"{ask.get('from')} -> {ask.get('to')} ({ask.get('for')})"
         fields = {"from", "to", "for", "waits"} | ({"if_full"} if ask.get("waits") is False else set())
@@ -93,10 +106,70 @@ def check(m, limit):
     if ring := circle(asks): bad.append("waiting in a circle: "+" -> ".join(ring))
     return bad, used
 
+def may(m, asker, role, image):
+    """May a child with the first role have root start that image as the second?"""
+    roles = m["role"]
+    return asker in roles and role in roles[asker].get("launches", []) and image in roles[role]["images"]
+
+def admit(m, source="a manifest"):
+    """may() for root, in MEOW, and each role's count. Roles are numbered as they appear, and root is 0."""
+    roles = ["root", *(name for name in m["role"] if name != "root")]
+    out = [f"# Made by tools/manifest.py --admit from {source}. Change that, not this.",
+           "# "+", ".join(f"{n} {name}" for n, name in enumerate(roles)), "",
+           "# asker role image -> 1 if root may launch it for her, else 0", "label admit.may", "store 2", "store 1", "store 0",
+           "# Image 0 is root herself, and past the last one there is no name to read.",
+           "num 0", "load 2", "lt", "unless none", "load 2", "images", "lt", "unless none"]
+    for a, asker in enumerate(roles):
+        for r, role in enumerate(roles):
+            if role not in m["role"][asker].get("launches", []): continue
+            out += [f"# {asker} -> {role}", "load 0", f"num {a}", "eq", f"unless no_{a}_{r}", "load 1", f"num {r}", "eq", f"unless no_{a}_{r}"]
+            for i, image in enumerate(m["role"][role]["images"]):
+                out += ["load 2", "image_name", f'text "{image}"', "call spells", f"unless not_{a}_{r}_{i}", "num 1", "ret", f"label not_{a}_{r}_{i}"]
+            out += ["num 0", "ret", f"label no_{a}_{r}"]
+    out += ["label none", "num 0", "ret", "", "# role -> how many of it can be alive at once, or 0 for no such role", "label admit.room", "store 0"]
+    for r, role in enumerate(roles):
+        out += ["load 0", f"num {r}", "eq", f"unless other_{r}", f"num {m['role'][role]['count']}", "ret", f"label other_{r}"]
+    return "\n".join(out+["num 0", "ret", "", """# name text -> 1 if they spell the same
+label spells
+store 1
+store 0
+num 0
+store 2
+label letter
+load 0
+load 2
+text_byte
+store 3
+load 3
+load 1
+load 2
+text_byte
+eq
+unless differ
+load 3
+unless same
+load 2
+num 1
+add
+store 2
+jump letter
+label same
+num 1
+ret
+label differ
+num 0
+ret
+"""])
+
 def load(path):
     with open(path, "rb") as f: return tomllib.load(f)
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--admit":
+        m = load(sys.argv[2])
+        # A file that is right but doesn't fit yet still has a table.
+        if bad := shape(m): sys.exit("\n".join(bad))
+        sys.exit(print(admit(m, os.path.basename(sys.argv[2])), end=""))
     if len(sys.argv) not in (2, 3): sys.exit(__doc__)
     bad, used = check(load(sys.argv[1]), limits(*sys.argv[2:]))
     print("\n".join(["DOESN'T FIT", *bad] if bad else ["FITS", *used]))
