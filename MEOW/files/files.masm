@@ -1,0 +1,34 @@
+# Curiosity's file server, the files role. Root starts her with the app's
+# image number and resumes her with the disk's sector count. She finds the
+# app's granted file with fat16, asking root for every sector, and answers
+# with one word through yield_value:
+#   131072 + n   found, n bytes (0..512); root already has the data sector
+#   -1 / -2 / -3 not found / bad volume or name / longer than 512 bytes
+# See MEOW/lib/files.masm for root's half.
+adopt "fat16"
+store 1
+image_grant
+num 1
+eq
+unless no_grant
+store 0
+num 512
+bytes
+load 0
+load 1
+call fat16.find
+dup
+num 0
+lt
+unless found
+yield_value
+ret
+label found
+num 131072
+add
+yield_value
+ret
+# Root starts her only for an app with a grant.
+label no_grant
+text "no grant"
+fail
