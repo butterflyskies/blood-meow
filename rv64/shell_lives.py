@@ -40,10 +40,12 @@ played = {"root": 1, "shell": 1, "cat": len(CATS), "job": JOBS, "foreground": 1}
 if declared != played: sys.exit(f"MEOW/curiosity-split.toml declares {declared}, but these evenings play {played}")
 # Root gives every role its limits from the manifest, and a cut is a turn, not a fault. These
 # evenings model only the stock manifest: cats, jobs and the app in front with the runtime's
-# life of 4,096. The shell never needs a whole quantum for one request, so none of hers is cut.
+# life of 4,096, which fits in one quantum. The shell never needs a whole quantum for one request.
+# So nobody here is ever cut.
 for name in "cat", "job", "foreground":
-    if SYSTEM["role"][name]["lifetime"] != limits()["WORKER_FUEL"]:
-        sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of her own, and these evenings model only the stock one")
+    life, quantum = (SYSTEM["role"][name][key] for key in ("lifetime", "quantum"))
+    if life != limits()["WORKER_FUEL"] or 0 < quantum < life:
+        sys.exit(f"MEOW/curiosity-split.toml gives {name} a life of {life} in turns of {quantum}, and these evenings model only the stock one")
 # Root keeps eight reports, as help says, until the keeper takes them.
 LIFE, KEPT, STACK, FRAMES = limits()["WORKER_FUEL"], 8, 32, 8
 LAST = "curiosity> "

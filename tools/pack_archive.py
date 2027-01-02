@@ -8,12 +8,22 @@ Version 2, written only when some entry is a file app: as version 1, but
 each entry has a grant length byte after the payload length and its grant
 after the name. Grant length 0: the entry takes no file. 11: a file app
 granted that padded 8.3 short name. 255: a file app with no grant (no bytes
-follow). No padding, terminators or trailing data. The loader checks the
+follow).
+
+Version 3, written with --needs MANIFEST: as version 2, with three bytes after
+the count byte: the task slots, the crash records and the send rights in one
+life that the system in MANIFEST uses at its fullest. A kitchen with fewer
+refuses the archive and says which. A kitchen from before version 3 refuses it
+without saying why.
+
+No padding, terminators or trailing data. The loader checks the
 MEOW itself.
 """
 import argparse
 from pathlib import Path
 import re
+
+from manifest import load, needs, shape
 
 LIMIT = 65536
 NO_GRANT = 255
@@ -27,7 +37,8 @@ def short_name(text):
     return (base.ljust(8) + ext.ljust(3)).encode("ascii")
 
 
-def pack(entries, grants=(), file_apps=()):
+def pack(entries, grants=(), file_apps=(), manifest=None):
+    """manifest is a loaded system manifest, for an archive that says what it needs."""
     if not 1 <= len(entries) <= 8:
         raise ValueError("expected 1 to 8 images")
     files = {}
@@ -40,10 +51,17 @@ def pack(entries, grants=(), file_apps=()):
         if files.get(name):
             raise ValueError(f"two grants for {name}")
         files[name] = short_name(path)
-    version = 2 if files else 1
+    version = 3 if manifest else 2 if files else 1
     archive = bytearray(b"\0MEOW")
     archive.append(version)
     archive.append(len(entries))
+    if manifest:
+        if bad := shape(manifest):
+            raise ValueError("; ".join(bad))
+        for name, n in needs(manifest).items():
+            if n > 255:
+                raise ValueError(f"{name}: needs {n}, and an archive can ask for 255")
+            archive.append(n)
     names = set()
     for entry in entries:
         name, _, path = entry.partition("=")
@@ -59,7 +77,7 @@ def pack(entries, grants=(), file_apps=()):
         grant = files.get(name, b"")
         length = NO_GRANT if name in files and grant is None else len(grant or b"")
         head = [len(name), *len(payload).to_bytes(2, "little")]
-        if version == 2:
+        if version >= 2:
             head.append(length)
         archive.extend(head)
         archive.extend(name.encode("ascii"))
@@ -81,8 +99,10 @@ if __name__ == "__main__":
                         help="make NAME a file app granted FILE.EXT on the disk")
     parser.add_argument("--file-app", metavar="NAME", action="append", default=[],
                         help="make NAME a file app; without --grant it gets no file")
+    parser.add_argument("--needs", metavar="MANIFEST.toml", type=Path,
+                        help="say what this system needs, so a smaller kitchen can refuse it in words")
     args = parser.parse_args()
     try:
-        args.output.write_bytes(pack(args.entries, args.grant, args.file_app))
+        args.output.write_bytes(pack(args.entries, args.grant, args.file_app, args.needs and load(args.needs)))
     except (OSError, ValueError) as error:
         parser.error(str(error))

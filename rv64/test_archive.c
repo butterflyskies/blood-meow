@@ -36,7 +36,7 @@ int main(void) {
         assert(!image_name(0)); // no partial or stale directory
     }
     const byte bad[][2]={
-        {1,'m'},{5,3},{6,0},{6,9}, // magic, version, count
+        {1,'m'},{5,0},{5,4},{6,0},{6,9}, // magic, version, count
         {7,0},{8,0},{9,255},        // missing name, empty image, too long
         {10,'9'},{16,0},{16,'/'},{16,255}
     };
@@ -74,6 +74,20 @@ int main(void) {
     }
     for (word i=0;i<m;i++) assert(!unpack(v2,i));
     assert(unpack(v2,m)==3 && unpack(pair,n)==2 && !image_grant(1));
+
+    // v3: v2 with what the system needs. Only an archive that says so has any.
+    byte v3[sizeof v2+NEEDS];
+    memcpy(v3,v2,7); v3[5]=3;
+    memcpy(v3+7,(byte[]){12,0,255},NEEDS);
+    memcpy(v3+7+NEEDS,v2+7,sizeof v2-7);
+    assert(unpack(v3,m+NEEDS)==3 && archive_version==3);
+    assert(archive_needs[NEED_TASKS]==12 && !archive_needs[NEED_FONDS] && archive_needs[NEED_GRANTS]==255);
+    assert(!strcmp((const char *)image_grant(1),"2026    TXT") && *starts[2]=='z');
+    for (word i=0;i<m+NEEDS;i++) assert(!unpack(v3,i));
+    v3[5]=4;
+    assert(!unpack(v3,m+NEEDS) && archive_version==4); // newer: refused, and the loader can say so
+    assert(unpack(v2,m)==3 && archive_version==2 && !archive_needs[NEED_TASKS]);
+    assert(unpack(raw,sizeof raw-1)==1 && !archive_version);
 
     byte eight[]={0,'M','E','O','W',1,8,
         1,1,0,'A',1, 1,1,0,'a',2, 1,1,0,'b',3, 1,1,0,'c',4,

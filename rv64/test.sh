@@ -90,7 +90,7 @@ cmp "$work/keys.expected" "$work/serial"
 cmp "$work/alone.meow" MEOW/curiosity-alone.meow
 sh rv64/curiosity.sh "$work/meow" MEOW/curiosity.masm "$work/curiosity"
 python3 tools/pack_archive.py "$work/curiosity.boot" curiosity="$work/curiosity/curiosity.meow" \
-    shell="$work/curiosity/shell.meow"
+    shell="$work/curiosity/shell.meow" --needs MEOW/curiosity-split.toml
 # NUL is a byte like any other. The shell takes s, then NUL, and falls: she was part way
 # through a line, so root drops the rest of it, quit and all, and help runs.
 sed '/^label 13$/a load 0\nnum 1\neq\nunless 14\ndrop\nlabel 14' MEOW/shell.masm > "$work/nul-shell.masm"
@@ -451,6 +451,7 @@ printf '%s\n' 107 -1 1 | cmp - "$work/host.out"
 timeout 120 python3 -B tests/grammar.py "$work/meow" "$work/host_kitchen"
 sh furth/test.sh "$work/meow" "$work/host_kitchen"
 timeout 60 python3 -B tests/admit.py "$work/meow" "$work/host_kitchen"
+timeout 120 python3 -B tests/needs.py "$work/meow" "$work/host_kitchen" "$work/kitchen.bin"
 timeout 120 python3 -B rv64/mail_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/talk_lives.py "$work/host_kitchen"
 timeout 120 python3 -B rv64/buffer_lives.py "$work/host_kitchen"

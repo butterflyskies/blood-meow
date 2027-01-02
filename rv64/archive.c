@@ -9,6 +9,8 @@ static char image_names[MAX_IMAGES][NAME_BYTES+1];
 static char image_grants[MAX_IMAGES][GRANT_BYTES+1];
 static byte consumers[MAX_IMAGES];
 static word named_images;
+// The version is 0 for a raw recipe, and stays set when a newer one is refused.
+byte archive_version, archive_needs[NEEDS];
 
 word image_name(word index) {
     return index<named_images ? (word)image_names[index] : 0;
@@ -56,7 +58,8 @@ static int save_name(word index, const byte *p, word n) {
 word unpack_images(const byte *begin, const byte *end,
                    const byte **starts, const byte **ends, word capacity) {
     static const byte header[]={0,'M','E','O','W'};
-    named_images=0;
+    named_images=archive_version=0;
+    for (word i=0;i<NEEDS;i++) archive_needs[i]=0;
     for (word i=0;i<MAX_IMAGES;i++) { consumers[i]=0; image_grants[i][0]=0; }
     if (!capacity || !starts || !ends || !begin || (word)end<=(word)begin ||
         (word)end-(word)begin>ARCHIVE_BYTES) return 0;
@@ -69,15 +72,19 @@ word unpack_images(const byte *begin, const byte *end,
     if ((word)(end-begin)<sizeof header+2) return 0;
     for (word i=0;i<sizeof header;i++) if (begin[i]!=header[i]) return 0;
     const byte *p=begin+sizeof header;
-    word version=*p++;
-    if (version!=1 && version!=2) return 0;
-    word n=*p++, fixed=version==2 ? 4 : 3;
+    word version=archive_version=*p++;
+    if (!version || version>NEWEST_ARCHIVE) return 0;
+    word n=*p++, fixed=version>=2 ? 4 : 3;
+    if (version==3) {
+        if ((word)(end-p)<NEEDS) return 0;
+        for (word i=0;i<NEEDS;i++) archive_needs[i]=*p++;
+    }
     if (!n || n>MAX_IMAGES || n>capacity) return 0;
     for (word i=0;i<n;i++) {
         if ((word)(end-p)<fixed) return 0;
-        word name=p[0], size=p[1]+256UL*p[2], grant=version==2 ? p[3] : 0;
+        word name=p[0], size=p[1]+256UL*p[2], grant=version>=2 ? p[3] : 0;
         p+=fixed;
-        // v2 grant length: 0 takes no file, 11 a granted file, 255 a file
+        // v2 and v3 grant length: 0 takes no file, 11 a granted file, 255 a file
         // consumer with no grant (no bytes follow).
         word bytes=grant==GRANT_BYTES ? GRANT_BYTES : 0;
         if (grant && grant!=GRANT_BYTES && grant!=CONSUMER) return 0;

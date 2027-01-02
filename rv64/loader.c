@@ -133,12 +133,35 @@ extern word integer(word x);
 #include "disk/buffer.h"
 #endif
 
+// An archive this kitchen can't run is refused before its root starts, in words.
+extern void uart(word);
+extern const word kitchen_has[NEEDS];
+static void say_text(const char *s) { while (*s) uart((byte)*s++); }
+static void say_number(word n) { if (n>9) say_number(n/10); uart('0'+n%10); }
+static _Noreturn void refuse(const char *needs, word n, const char *what, word has) {
+    say_text("this archive "); say_text(needs); say_number(n); say_text(what);
+    say_number(has); uart('\n');
+    panic();
+}
+static void check_needs(void) {
+    static const char *const what[NEEDS]={
+        " task slots, and this kitchen has ",
+        " crash records, and this kitchen has ",
+        " send rights in one life, and this kitchen has ",
+    };
+    if (archive_version>NEWEST_ARCHIVE)
+        refuse("is version ",archive_version,", and this kitchen reads up to ",NEWEST_ARCHIVE);
+    for (word i=0;i<NEEDS;i++)
+        if (archive_needs[i]>kitchen_has[i]) refuse("needs ",archive_needs[i],what[i],kitchen_has[i]);
+}
+
 void julia(const void *dtb) {
     const byte *begin=0, *end=0;
     initrd(dtb,&begin,&end);
     if (!begin || (word)end<=(word)begin || (word)end-(word)begin>MAX_SOURCE) panic();
     const byte *starts[MAX_IMAGES], *ends[MAX_IMAGES];
     loaded=unpack_images(begin,end,starts,ends,MAX_IMAGES);
+    check_needs();
     if (!loaded || loaded>MAX_IMAGES) panic();
     for (selected=0; selected<loaded; ++selected)
         decode(starts[selected],ends[selected]);
