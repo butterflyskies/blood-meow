@@ -1,0 +1,144 @@
+# Bounded FIFO. One owner, two vectors: [head, count, slots] and slots.
+# Keep the handle private. Only new allocates; a full push never overwrites.
+# capacity -> queue, or 0 outside 1..16
+label queue.new
+store 0
+load 0
+num 1
+lt
+unless positive
+jump refused
+label positive
+num 16
+load 0
+lt
+unless valid
+jump refused
+label valid
+vector
+store 1
+label fill
+load 1
+num 0
+append
+load 1
+size
+load 0
+eq
+unless fill
+vector
+dup
+num 0
+append
+dup
+num 0
+append
+dup
+load 1
+append
+ret
+
+# queue -> number of live entries
+label queue.count
+num 1
+get
+ret
+
+# queue value -> 1 if stored, 0 if full
+label queue.push
+store 1
+store 0
+load 0
+call queue.count
+store 2
+load 0
+num 2
+get
+store 3
+load 2
+load 3
+size
+eq
+unless room
+label refused
+num 0
+ret
+label room
+load 3
+load 0
+num 0
+get
+load 2
+add
+load 3
+size
+call wrap
+load 1
+put
+load 0
+num 1
+load 2
+num 1
+add
+put
+num 1
+ret
+
+# queue -> oldest value then 1, or 0 then 0 if empty
+label queue.pop
+store 0
+load 0
+call queue.count
+store 1
+load 1
+unless empty
+load 0
+num 2
+get
+store 2
+load 0
+num 0
+get
+store 3
+load 2
+load 3
+get
+# Release the queue's reference even if this slot isn't reused.
+load 2
+load 3
+num 0
+put
+load 0
+num 0
+load 3
+num 1
+add
+load 2
+size
+call wrap
+put
+load 0
+num 1
+load 1
+num 1
+sub
+put
+num 1
+ret
+label empty
+num 0
+num 0
+ret
+
+# index capacity -> index modulo capacity. Both callers pass index < 2*capacity.
+label wrap
+store 1
+dup
+load 1
+lt
+unless reduce
+ret
+label reduce
+load 1
+sub
+ret
