@@ -577,7 +577,8 @@ def main(kitchen, meow):
         # Work takes time: with the clock moving at each turn root gives, a second can pass
         # between root's check and the cats' turns the clock gives, just before an app's turn.
         # Root checks after the clock, right before hers. Which step lines them up depends on the
-        # archive, so try 61 of them (46 to 94 ms gave 65 with the check before the clock).
+        # archive, so try 61 of them, 40,000 to 100,000 ticks (4 to 10 ms at 10 MHz); with the
+        # check before the clock, 46,000 to 94,000 gave 65.
         worst = 0
         for ticks in range(40000, 100001, 1000):
             screen, _ = k.boot(SHELL, b"start mochi\nrun nap\nquit\n", env={"HOST_KITCHEN_TURN_TICKS": str(ticks)})
