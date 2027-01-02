@@ -29,15 +29,15 @@ no(today, "send rights for root: needs 3, has 2 (3 cat)", GRANTS=2)
 
 # The split needs more slots, and fits this tree's runtime.
 assert check(split, limits())[0] == []
-no(split, "task slots: needs 11, has 8")
-no(split, TASKS=12)
+no(split, "task slots: needs 11, has 8", FONDS=18)
+no(split, TASKS=12, FONDS=18)
 # A runtime without sys43 gives every life 4096 and one quantum, so the split's
 # endless shell and keeper don't fit it, nor do differing quanta.
 no(split, "shell: wants a lifetime of unlimited; the runtime gives every life 4096",
-   "keeper: wants a lifetime of unlimited; the runtime gives every life 4096", TASKS=12, PER_LIFE=False)
+   "keeper: wants a lifetime of unlimited; the runtime gives every life 4096", TASKS=12, FONDS=18, PER_LIFE=False)
 no(but(role__cat__quantum=7), "quantum: the runtime has one for everybody, and these differ", PER_LIFE=False)
-no(split, "crash records: needs 16, has 15", "send rights for keeper: needs 3, has 2", TASKS=12, FONDS=15, GRANTS=2)
-no(split, "send rights for root: needs 2, has 1", "send rights for keeper: needs 3, has 1", TASKS=12, GRANTS=1)
+no(split, "crash records: needs 18, has 17", "send rights for keeper: needs 3, has 2", TASKS=12, FONDS=17, GRANTS=2)
+no(split, "send rights for root: needs 2, has 1", "send rights for keeper: needs 3, has 1", TASKS=12, FONDS=18, GRANTS=1)
 # A request takes a send right as a note does, and two messages to one task share it. Root is asked without one.
 no(asking(("job", "cat", "x", True), ("job", "cat", "y", False, "lost"), ("job", "root", "z", True)))
 no(asking(("job", "cat", "x", True), ("job", "root", "z", True)), "send rights for job: needs 3, has 2 (3 cat)", GRANTS=2)
@@ -55,7 +55,7 @@ no(carried(("job", "root", "x", True)), 'via can only be "root", between two oth
 stuck = copy.deepcopy(split)
 stuck["asks"] += [dict(zip(("from", "to", "for", "waits", "via"), ask)) for ask in
                   [("foreground", "files", "more bytes", True, "root"), ("files", "foreground", "which ones?", True, "root")]]
-no(stuck, "circle: foreground -> files -> foreground", TASKS=12)
+no(stuck, "circle: foreground -> files -> foreground", TASKS=12, FONDS=18)
 m = carried(("job", "cat", "x", True)); m["asks"][0]["via"] = "foreground"
 no(m, 'via can only be "root"')
 

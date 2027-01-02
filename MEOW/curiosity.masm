@@ -79,8 +79,7 @@ call console.new
 save 2
 # Reports, and the jobs: a handle for each place, and the next job ID. IDs
 # count up from 1, are never reused in a boot, and stop below 2^24. Three places, as the
-# manifest's job count: twelve tasks and sixteen crash records hold root, the
-# shell, three cats, one app in front, three jobs and eight kept reports.
+# manifest's job count.
 num 0
 # The next job ID.
 num 1
@@ -963,7 +962,7 @@ jump 11
 # restart() -> nothing: start a new shell if there is room, or note that there
 # isn't, once, and try again each second. launch would fault root if the
 # runtime had no slot or crash record for her, so root counts first: her slot
-# among the 11 a child can have, and her record among the 16 each live child
+# among those a child can have, and her record among those each live child
 # and each kept report holds. Kept reports make way for her, oldest first,
 # even if fewer than eight are left.
 label 210

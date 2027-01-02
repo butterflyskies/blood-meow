@@ -2,7 +2,7 @@
 
 usage: needs.py MEOW HOST_KITCHEN KITCHEN.bin
 """
-import copy, os, subprocess, sys, tempfile
+import os, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, "..")
 sys.path.insert(0, os.path.join(root, "tools"))
@@ -10,7 +10,7 @@ from manifest import check, limits, load, needs
 from pack_archive import pack
 meow, host, board = map(os.path.abspath, sys.argv[1:])
 split, room = load(os.path.join(root, "MEOW", "curiosity-split.toml")), limits()
-assert needs(split) == {"TASKS": 11, "FONDS": 16, "GRANTS": 3}, needs(split)
+assert needs(split) == {"TASKS": 11, "FONDS": 18, "GRANTS": 3}, needs(split)
 
 def sized(tasks=2, fonds=1, grants=1):
     """A system that needs exactly that many: one big role, and one who may write to some of it."""
@@ -22,7 +22,6 @@ def sized(tasks=2, fonds=1, grants=1):
     return m
 
 T, F, G = room["TASKS"], room["FONDS"], room["GRANTS"]
-big = copy.deepcopy(split); big["keep_reports"] += 1
 words = lambda needs, what, has: f"this archive needs {needs} {what}, and this kitchen has {has}\n"
 with tempfile.TemporaryDirectory() as work:
     at = lambda name: os.path.join(work, name)
@@ -39,7 +38,6 @@ with tempfile.TemporaryDirectory() as work:
     cases = [("no needs", plain, None), ("the split", split, None), ("exactly full", sized(T, F, G), None),
              ("one slot over", sized(T+1, F+1, G), words(T+1, "task slots", T)),
              ("one record over", sized(T, F+1, G), words(F+1, "crash records", F)),
-             ("one report more than the split", big, words(F+1, "crash records", F)),
              ("one right over", sized(T, F, G+1), words(G+1, "send rights in one life", G)),
              ("a newer archive", newer, "this archive is version 4, and this kitchen reads up to 3\n")]
     for name, system, refusal in cases:

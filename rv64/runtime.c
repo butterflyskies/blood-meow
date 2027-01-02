@@ -13,9 +13,9 @@ extern _Noreturn void panic(void);
 extern _Noreturn void kitchen_throw(word resume);
 extern word resolve(word label);
 
-enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=12, OBJECTS=16, WIDTH=16 };
+enum { STACK=32, SLOTS=8, FRAMES=8, TASKS=32, OBJECTS=16, WIDTH=16 };
 enum { ENQUEUE, RESUME, CANCEL, YIELD, FAULT, DONE };
-enum { FONDS=16, WORKER_FUEL=4096 };
+enum { FONDS=32, WORKER_FUEL=4096 };
 enum { KEY=45 }; // sys14
 enum { BYTE=66, END_LIFE=67, SLICE=68, LIMIT=74, FOCUS=75 }; // sys35, sys36, sys37, sys43, sys44
 enum { EMIT=69, LT=70 }; // sys38, sys39

@@ -81,7 +81,7 @@ printf hi | timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/keys.meow" > "
 cmp "$work/keys.expected" "$work/serial"
 
 # A prompt written in MEOW. Nap counts and uptime depend on the host's typing
-# speed, so only those become N. 20 crashes need more than 16 report slots.
+# speed, so only those become N. Root keeps the last 8 of 20 crashes.
 # The split-shell test: Curiosity's root and her shell, two images in one archive
 # on the kitchen. AOT has no archive, so the one-image prompt in
 # MEOW/curiosity-alone.masm stays as a check of the compiler. Its cats crash at
@@ -484,7 +484,7 @@ for opt in -O0 -O2; do
     timeout 10 sh rv64/boot.sh "$work/retained.elf" > "$work/serial"
     cmp "$work/retained.expected" "$work/serial"
 done
-# Retirement: 40 crashes through 16 records in one boot, keeping fault 1.
+# Retirement: 40 crashes through 32 records in one boot, keeping fault 1.
 # Then the root reads a message it retired, which must stop it at that line.
 "$work/meow" -a tests/retire.masm > "$work/retire.meow"
 printf '%s\n' "line 59 (drop): pop from empty list" 0 \
@@ -578,9 +578,9 @@ printf '%s\n' 0 7 'still here' > "$work/ret.expected"
 printf '%s\n' 0 0 -1 2 1 1 0 0 fresh 0 'still here' > "$work/reuse.expected"
 "$work/meow" -a tests/reserved.masm > "$work/reserved.meow"
 printf '%s\n' -1 'line 46 (fail): parent gives up' 'line 50 (fiber): out of tasks' 'line 46 (fail): parent gives up' 0 > "$work/reserved.expected"
-# Twelve slots, root included: the thirteenth is refused (#100).
+# 32 slots, root included: one more is refused (#100).
 "$work/meow" -a tests/slot-full.masm > "$work/full.meow"
-{ for i in 1 2 3 4 5 6 7 8 9 10; do echo 1; done
+{ for i in $(seq 30); do echo 1; done
   printf '%s\n' -1 'line 34 (fiber): out of tasks' 'still here'; } > "$work/full.expected"
 for name in yield ret nested nestedfail reuse reserved full; do
     timeout 10 sh rv64/boot.sh "$work/kitchen.bin" "$work/$name.meow" > "$work/serial"

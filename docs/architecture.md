@@ -62,7 +62,7 @@ her answer under 2.
 - **Boot:** up to eight images in one 64 KiB input. Decoded storage is
   reserved per image slot, not per launch. See the [reference](../REFERENCE.md)
   for instruction and text limits. A saved program counter identifies the image too.
-- **Life:** twelve task slots **including root**. Yield preserves frames,
+- **Life:** 32 task slots **including root**. Yield preserves frames,
   mail, rights and remaining fuel. A replacement gets a new generation,
   no mail or rights and a fresh worker arena. An old handle resumes to 0.
 - **Time:** 4,096 instructions per isolated life on either path. Kitchen
@@ -70,7 +70,7 @@ her answer under 2.
   has no shared limit. Fuel is not preemption; an opt-in slice (`sys37`)
   is, by instruction count. An alarm wakes the hart; MEOW still chooses the
   next task.
-- **Evidence:** each live child reserves one of 16 Fond records. A fault
+- **Evidence:** each live child reserves one of 32 Fond records. A fault
   converts the reservation into a kept record outside the slot. Only
   explicit retirement frees it. A record is not a copy of the whole arena.
   See [supervision](supervision.md) for lifetime and exhaustion tests.
